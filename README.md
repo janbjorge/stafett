@@ -10,5 +10,5 @@ with retries, on the Postgres you already run. No Redis, no vendor lock-in.
 - `frontend/` — dashboard UI
 - `docs/`     — public documentation
 - `notes/`    — internal strategy & planning (see notes/README.md)
-- `deploy/`   — Dockerfile, one-click templates
+- `deploy/`   — Dockerfile, Fly.io config (`fly.toml`)
 - `examples/` — runnable example apps

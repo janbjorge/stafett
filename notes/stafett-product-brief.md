@@ -159,7 +159,7 @@ Ordered by how strongly the evidence supports them as adoption drivers.
 5. **Dead-letter queue with replay**
 6. **Scheduling** — delayed delivery and cron→HTTP
 7. **Dashboard** — adapt pgqueuer's FastAPI/htmx UI. Must include DLQ inspection, requeue/replay, and **per-endpoint delivery logs with full request/response** (the thing Zeplo and Defer users valued most)
-8. **One-command Docker Compose + a one-click Railway/Render template**
+8. **One-command Docker Compose + a Fly.io deploy path** (`fly.toml` + `fly launch` / `fly deploy`)
 
 ### Explicitly cut from v1
 
@@ -226,7 +226,7 @@ pgqueuer's original Show HN reached the front page — that audience is reachabl
 ### Launch essay
 Model on Brandur's River post. Lead with transactional enqueue, "no Redis," and the cost math. Frame each post around **one use case**, not a feature list.
 
-**Have the one-click template live at launch** so HN readers deploy in 60 seconds.
+**Have the Fly.io deploy path live at launch** so HN readers can `fly launch` in ~60 seconds. Local Docker Compose remains the primary self-host path.
 
 ### Priority tutorials
 

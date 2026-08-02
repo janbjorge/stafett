@@ -29,6 +29,8 @@ ruff check . && mypy .     # lint + types
   pooling breaks listeners. Never route the listener through the pool.
 - **Scope is frozen.** No DAGs/workflows, no multi-tenancy, no inbound webhook
   gateway, no hosted cloud. Ask before adding surface area.
+- **Infra:** local Docker Compose; reference deploy on Fly.io (`deploy/fly.toml`).
+  Listener DSN must stay direct / non-pooled on Fly Postgres too.
 - Keep the enqueue and status endpoints compatible with the MCP async task
   lifecycle (call-now, fetch-later). Don't break that shape.
 - Never log payloads, callback URLs with secrets, or signing keys.

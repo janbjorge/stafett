@@ -31,7 +31,7 @@
 
 **The gap is real and near-empty.** A self-hosted, open-source "QStash-on-Postgres" — POST a job, we call your HTTPS endpoint back with retries, backoff, HMAC signing, and a dead-letter queue — has no established occupant. QStash and Zeplo are cloud-only and proprietary. Webhook gateways (Svix, Convoy, Hookdeck Outpost) solve a different problem. Heavier platforms (Inngest, Trigger.dev, Hatchet, DBOS) are workflow engines. The only direct claimant is Spooled (launched Dec 2025, unproven) — which signals both demand and that the window is starting to close.
 
-**The MVP.** A new, separately-branded, Docker-deployable repo (not a feature buried inside the Python library), with eight items in scope and an explicit cut-list. Launch via Show HN + r/nextjs + the Supabase/Postgres communities with a one-click Railway/Render template live on day one.
+**The MVP.** A new, separately-branded, Docker-deployable repo (not a feature buried inside the Python library), with eight items in scope and an explicit cut-list. Launch via Show HN + r/nextjs + the Supabase/Postgres communities with a Fly.io deploy path (`fly.toml`) live on day one.
 
 **MCP.** Fast-follow and marketing angle, not a v1 feature. The durable opportunity is aligning the queue's API with the newly-accepted MCP async Tasks spec (SEP-1686, spec revision 2025-11-25) so the queue becomes the execution backbone for long-running MCP tool calls. Design for it now; build it after traction.
 
@@ -321,8 +321,8 @@ Ranked by winnability for a solo maintainer.
 
 ### GAP G — Marketplace / ecosystem distribution
 **Status: OPEN as a CHANNEL, not a product.**
-- Supabase pushes its own Queues/pgflow; Vercel/Railway marketplaces have templates but no dominant "self-hosted Postgres HTTP queue" one-click.
-- **Verdict:** use as a launch tactic (one-click Railway/Render template), not a standalone bet.
+- Supabase pushes its own Queues/pgflow; Vercel/Railway marketplaces have templates but no dominant "self-hosted Postgres HTTP queue" one-click. Fly.io is a strong fit for a solo-maintainer Docker app + optional Fly Postgres.
+- **Verdict:** use as a launch tactic (Compose locally + `fly launch` for a public demo), not a standalone bet.
 
 ### GAP H — Multi-tenant fairness, human-in-the-loop, email-sequence infra, cron-as-a-service
 **Status: MIXED.**
@@ -346,7 +346,7 @@ Ranked by winnability for a solo maintainer.
 5. **Dead-letter queue with replay**
 6. **Scheduling / delayed delivery / cron→HTTP**
 7. **The existing FastAPI/htmx dashboard**, adapted — DLQ inspection, requeue/replay, per-endpoint delivery logs with full request/response (the thing Zeplo/Defer users valued most)
-8. **One-command Docker Compose + a one-click Railway/Render template**
+8. **One-command Docker Compose + a Fly.io deploy path** (`fly.toml` + `fly launch` / `fly deploy`)
 
 ### Explicit cut-list for v1
 
@@ -369,7 +369,7 @@ Ranked by winnability for a solo maintainer.
 
 - **Channels:** Show HN (*"Show HN: Self-hosted QStash alternative on Postgres"*), r/nextjs, r/selfhosted, r/webdev, r/rails (the Solid Queue crowd), Lobsters, the Supabase/Neon communities, PyCoders Weekly (for the Python engine)
 - **Launch essay** modeled on Brandur's River post: lead with transactional enqueue + "no Redis" + the cost math (~$45→$110/mo Redis vs. ~$0.50/mo Postgres)
-- **One-click template live at launch** so HN readers deploy in 60 seconds
+- **Fly.io deploy path live at launch** so HN readers can `fly launch` in ~60 seconds
 - **Frame every post around one use case**, not a feature list
 
 ### Priority tutorials / example apps
@@ -469,7 +469,7 @@ BullMQ → taskforce.sh; River → River Pro/riverui. Core stays free and MIT; t
 6. Adapt the dashboard: DLQ inspect/requeue, per-endpoint delivery logs
 7. Write the three priority tutorials (Stripe webhooks, Next.js onboarding emails, outbox in any language)
 8. Publish the honest "when NOT to use this" page
-9. Ship Docker Compose + a one-click Railway/Render template
+9. Ship Docker Compose + Fly.io deploy path (`fly.toml`, Dockerfile)
 
 ### Launch (weeks 8–10)
 10. Show HN + r/nextjs + r/selfhosted + Supabase/Postgres communities + Lobsters

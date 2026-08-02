@@ -1,0 +1,138 @@
+# Stafett roadmap
+
+**Status:** pre-build (scaffold only). Aug 2026.
+**Infra:** local Docker Compose; reference / demo deploy on **Fly.io**.
+**Source of truth for scope:** `stafett-product-brief.md` §6–§9.
+
+---
+
+## Current state
+
+- Product thesis, cut-list, and competitive map: done
+- Repo layout + empty modules: done
+- Docs stubs (anti-personas, footguns): skeleton
+- Working code: nothing yet
+- Name: pending spelling test (parallel, not blocking)
+
+---
+
+## Phase 0 — Foundations (days 1–3)
+
+- [ ] `pyproject.toml` (FastAPI, pgqueuer, httpx, pydantic, pytest, ruff, mypy)
+- [ ] Config: DB URL, signing secret, **direct listener DSN** (non-pooled), retry defaults
+- [ ] Docker Compose: Postgres + API + worker
+- [ ] Schema via pgqueuer + Stafett delivery/DLQ tables
+- [ ] CLI skeleton: `stf run`
+- [ ] Spelling test in parallel (3 English-speaking devs)
+
+**Exit:** `docker compose up` → `/health` responds; pytest collects.
+
+---
+
+## Phase 1 — Vertical slice (week 1)
+
+- [ ] Job models shaped for MCP call-now / fetch-later (`job_id` + status URL)
+- [ ] `POST /enqueue`
+- [ ] `GET /jobs/{id}`
+- [ ] Push worker: dequeue → HTTPS POST → ack on 2xx
+- [ ] Tests: enqueue + successful delivery
+
+**Exit:** curl enqueue → callback hit → status = delivered.
+
+---
+
+## Phase 2 — Delivery reliability (weeks 2–3)
+
+The product. Every path needs a test.
+
+- [ ] Retries + exponential backoff
+- [ ] Max attempts → DLQ
+- [ ] HMAC via **Standard Webhooks** (no custom scheme)
+- [ ] Signature verification golden tests
+- [ ] DLQ replay (admin API first)
+- [ ] Delivery attempt log (status, latency, truncated response)
+
+**Exit:** fail → retry → DLQ → replay; signing verifies.
+
+---
+
+## Phase 3 — Scheduling + ops (week 4)
+
+- [ ] Delayed delivery (`execute_after`)
+- [ ] Cron → HTTP
+- [ ] Priority + dedupe key
+- [ ] OpenTelemetry / Prometheus export
+- [ ] Footgun docs: pgbouncer listener + concrete autovacuum settings
+
+**Exit:** cron fires callback; delayed job waits; metrics scrapeable.
+
+---
+
+## Phase 4 — Dashboard + Fly deploy (weeks 5–6)
+
+- [ ] Dashboard: backlog, DLQ inspect/replay, per-endpoint delivery logs
+  - Open: adapt pgqueuer FastAPI+htmx vs separate SPA (lean adapt-first)
+- [ ] Real `deploy/Dockerfile`
+- [ ] `deploy/fly.toml` filled out; `fly launch` / `fly deploy` documented
+- [ ] Fly Postgres (or attach existing): **listener uses direct DSN**, not pooled proxy
+- [ ] MIT LICENSE, README with SEO one-liner
+
+**Exit:** stranger can Compose locally *or* `fly launch` a working demo.
+
+---
+
+## Phase 5 — Launch readiness (weeks 7–8)
+
+- [ ] Examples: Stripe webhooks, Next.js onboarding email, outbox any-language
+- [ ] Docs hardened (idempotency / at-least-once everywhere)
+- [ ] Rough throughput smoke benchmark
+- [ ] Launch essay + Show HN title
+- [ ] Fly demo app live for HN readers
+
+**Exit:** cold-clone tutorials work; Fly path works; kill metrics defined.
+
+---
+
+## Phase 6 — Launch + 90-day gate
+
+Channels: Show HN, r/nextjs, r/selfhosted, Supabase/Neon, Lobsters.
+
+| Metric | Target |
+|---|---|
+| Stars | 500–1,000+ |
+| Reported deployments | 10+ |
+| External contributors | 3+ |
+| Docker pulls | thousands |
+
+**Miss:** fold HTTP layer into pgqueuer; do not build cloud.
+**Hit:** unlock fast-follows below.
+
+---
+
+## Fast-follows (post-validation only)
+
+1. MCP async task adapter (SEP-1686) — API already shaped for it
+2. Extend MCP server for enqueue/inspect
+3. TypeScript SDK, then Go
+4. Pull / long-poll endpoint
+5. Basic chaining / fan-out *if* issues demand it
+6. Benchmarks + partitioning if users hit limits
+
+Monetization deferred. Best solo fit later: separate commercial dashboard. Never gate the core queue.
+
+---
+
+## Infra notes (Fly.io)
+
+- **Local** = Compose. **Reference deploy / public demo** = Fly.
+- App + worker may be one process (`stf run`) or two Machines; prefer one process until scale forces a split.
+- Postgres: Fly Postgres is fine for demos; production users bring their own. Document both.
+- `LISTEN/NOTIFY` breaks under transaction pooling — set `LISTENER_DATABASE_URL` to a direct session. Call this out in Fly docs; it's the #1 footgun for serverless/pooled Postgres.
+- Secrets via `fly secrets` (signing key, DB URLs). Never log them.
+- Railway/Render marketplace templates are **out** for now; revisit only if Fly friction shows up at launch.
+
+---
+
+## Frozen non-goals
+
+Multi-tenant fairness · DAGs/workflows · inbound webhook gateway · hosted SaaS · SSO/RBAC · Kafka/SQS ingestion.
