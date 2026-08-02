@@ -1,0 +1,38 @@
+import uuid
+
+from fastapi.testclient import TestClient
+
+from stafett.app import create_app
+
+
+def test_enqueue_returns_202_with_status_url() -> None:
+    client = TestClient(create_app())
+    resp = client.post(
+        "/enqueue",
+        json={"callback_url": "https://example.com/hook", "payload": {"x": 1}},
+    )
+    assert resp.status_code == 202
+    body = resp.json()
+    assert body["status"] == "queued"
+    assert body["status_url"] == f"/jobs/{body['id']}"
+
+
+def test_enqueue_rejects_bad_url() -> None:
+    client = TestClient(create_app())
+    resp = client.post("/enqueue", json={"callback_url": "not-a-url"})
+    assert resp.status_code == 422
+
+
+def test_status_roundtrip_and_missing() -> None:
+    client = TestClient(create_app())
+    job_id = client.post(
+        "/enqueue", json={"callback_url": "https://example.com/hook"}
+    ).json()["id"]
+
+    ok = client.get(f"/jobs/{job_id}")
+    assert ok.status_code == 200
+    assert ok.json()["status"] == "queued"
+    assert ok.json()["attempts"] == 0
+
+    missing = client.get(f"/jobs/{uuid.uuid4()}")
+    assert missing.status_code == 404

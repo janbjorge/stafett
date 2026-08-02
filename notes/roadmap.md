@@ -22,6 +22,10 @@
   job); paid = dedicated Postgres + Stafett per customer. Build slice
   single-tenant first but put `tenant_id` on jobs from the start.
 - **0005** — `InMemoryBackend` is tests/demo only, not the free tier.
+- **0006** — Queries/Services: thin endpoints → services (unit of work) →
+  queries on a `Connection`. Pydantic only at the API edge; dataclasses inside.
+- **0007** — Hexagonal: `domain/` (pure) vs `adapters/` (fastapi/httpx/pgqueuer).
+  Import-guard test keeps the core clean. pgqueuer worker = input adapter.
 
 ## Phase 0 defaults (locked)
 
@@ -61,6 +65,22 @@ Code exit met; container run pending a live Docker daemon.
 - [ ] Tests: enqueue + successful delivery
 
 **Exit:** curl enqueue → callback hit → status = delivered.
+
+---
+
+## Phase 1.5 — Architecture reshape (before Phase 2)
+
+Behavior-preserving move to hexagonal (ADR 0007) + services (ADR 0006). No new
+features mixed in.
+
+- [ ] `domain/jobs/` (frozen-dataclass models, errors, ports/input+output, service)
+- [ ] `adapters/{api,queue,http}` — move existing api/queue/delivery under adapters
+- [ ] Extract `JobService`; endpoints call the service, not `QueueBackend`
+- [ ] `CallbackClientPort` + httpx adapter for delivery
+- [ ] Import-guard test: `domain` must not import adapters/pgqueuer/httpx/fastapi
+- [ ] Decide pgqueuer integration **A** (engine owns loop; recommended) vs **B**
+
+**Exit:** same 6 tests green after the move; guard test passes.
 
 ---
 
