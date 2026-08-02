@@ -1,15 +1,13 @@
-"""In-memory backend for tests and an optional ephemeral demo (decision 0005).
-
-Not durable, not multi-process — never the free tier.
-"""
+"""Ephemeral queue adapter for tests and demos only (ADR 0005)."""
 
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from datetime import UTC, datetime
 
-from stafett.models import Job, JobId, JobStatus, TenantId
-from stafett.queue.base import QueueBackend
+from stafett.domain.jobs.models import Job, JobId, JobStatus, TenantId
+from stafett.domain.jobs.ports.output import QueueBackend
 
 
 class InMemoryBackend(QueueBackend):
@@ -31,13 +29,17 @@ class InMemoryBackend(QueueBackend):
         now = datetime.now(UTC)
         claimed: list[Job] = []
         async with self._lock:
-            for job in self._jobs.values():
+            for job_id, job in self._jobs.items():
                 if len(claimed) >= limit:
                     break
                 if job.status is JobStatus.queued and job.execute_after <= now:
-                    job.status = JobStatus.delivering
-                    job.attempts += 1
-                    claimed.append(job)
+                    updated = replace(
+                        job,
+                        status=JobStatus.delivering,
+                        attempts=job.attempts + 1,
+                    )
+                    self._jobs[job_id] = updated
+                    claimed.append(updated)
         return claimed
 
     async def complete(
@@ -45,7 +47,9 @@ class InMemoryBackend(QueueBackend):
     ) -> None:
         async with self._lock:
             job = self._jobs.get(job_id)
-            if job is None:
-                return
-            job.status = status
-            job.attempts = attempts
+            if job is not None:
+                self._jobs[job_id] = replace(
+                    job,
+                    status=status,
+                    attempts=attempts,
+                )

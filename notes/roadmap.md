@@ -58,13 +58,15 @@ Code exit met; container run pending a live Docker daemon.
 
 ## Phase 1 — Vertical slice (week 1)
 
-- [ ] Job models shaped for MCP call-now / fetch-later (`job_id` + status URL)
-- [ ] `POST /enqueue`
-- [ ] `GET /jobs/{id}`
-- [ ] Push worker: dequeue → HTTPS POST → ack on 2xx
-- [ ] Tests: enqueue + successful delivery
+- [x] Job models shaped for MCP call-now / fetch-later (`job_id` + status URL)
+- [x] `POST /enqueue`
+- [x] `GET /jobs/{id}`
+- [x] Push worker: dequeue → HTTPS POST → ack on 2xx (in-memory adapter)
+- [x] Tests: enqueue + successful delivery
+- [ ] Pgqueuer adapter + Postgres integration test
 
-**Exit:** curl enqueue → callback hit → status = delivered.
+**Exit:** enqueue → callback hit → status = delivered is proven in-memory.
+Postgres integration remains before Phase 2.
 
 ---
 
@@ -73,14 +75,14 @@ Code exit met; container run pending a live Docker daemon.
 Behavior-preserving move to hexagonal (ADR 0007) + services (ADR 0006). No new
 features mixed in.
 
-- [ ] `domain/jobs/` (frozen-dataclass models, errors, ports/input+output, service)
-- [ ] `adapters/{api,queue,http}` — move existing api/queue/delivery under adapters
-- [ ] Extract `JobService`; endpoints call the service, not `QueueBackend`
-- [ ] `CallbackClientPort` + httpx adapter for delivery
-- [ ] Import-guard test: `domain` must not import adapters/pgqueuer/httpx/fastapi
+- [x] `domain/jobs/` (frozen-dataclass models, errors, ports/input+output, service)
+- [x] `adapters/{api,queue,http}` — move existing api/queue/delivery under adapters
+- [x] Extract `JobService`; endpoints call the service, not `QueueBackend`
+- [x] `CallbackClientPort` + httpx adapter for delivery
+- [x] Import-guard test: `domain` must not import adapters/pgqueuer/httpx/fastapi
 - [ ] Decide pgqueuer integration **A** (engine owns loop; recommended) vs **B**
 
-**Exit:** same 6 tests green after the move; guard test passes.
+**Exit:** 7 tests green after the move; guard test passes.
 
 ---
 

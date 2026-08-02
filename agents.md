@@ -18,9 +18,13 @@ Python 3.14 · uv (deps/venv) · FastAPI · pgqueuer (queue engine) · PostgreSQ
   HMAC/signing is cheap, so default (GIL) build is fine. Measure before switching.
 
 ## Layout
-- `backend/src/stafett/api/` — HTTP endpoints. Keep thin.
-- `backend/src/stafett/delivery/` — push worker, retry, signing, DLQ. **This is the product.**
-- `backend/src/stafett/db/` — schema and queries
+- `backend/src/stafett/domain/` — pure core: frozen dataclasses, services, ports.
+  Never import FastAPI, Pydantic, httpx, pgqueuer, or adapters here.
+- `backend/src/stafett/adapters/api/` — FastAPI + Pydantic input adapter. Keep thin.
+- `backend/src/stafett/adapters/queue/` — queue-engine output adapters and worker inputs.
+- `backend/src/stafett/adapters/http/` — callback transport output adapters.
+- `backend/src/stafett/adapters/persistence/` — Stafett-owned queries, once tables exist.
+- `backend/src/stafett/app.py` — composition root; wires adapters to domain ports.
 - `frontend/` — dashboard
 - `docs/` — public · `notes/` — internal, gitignored, never publish
 
@@ -41,8 +45,11 @@ pgq run …                     # delivery worker (pgqueuer CLI)
 - **Delivery is at-least-once.** Consumers must be idempotent — say so in every doc.
 - **LISTEN/NOTIFY needs a direct, non-pooled connection.** pgbouncer transaction
   pooling breaks listeners. Never route the listener through the pool.
-- **Scope is frozen.** No DAGs/workflows, no multi-tenancy, no inbound webhook
-  gateway, no hosted cloud. Ask before adding surface area.
+- **Scope is frozen.** No DAGs/workflows, inbound webhook gateway, or broad
+  enterprise surface. Free-tier tenancy is limited to ADR 0004; paid customers
+  get dedicated Stafett + Postgres. Ask before adding surface area.
+- Follow ADR 0006/0007: endpoints call input services, domain uses output ports,
+  Pydantic stays at the API boundary, and query classes accept connections.
 - **Infra:** local Docker Compose; reference deploy on Fly.io (`deploy/fly.toml`).
   Listener DSN must stay direct / non-pooled on Fly Postgres too.
 - Keep the enqueue and status endpoints compatible with the MCP async task
