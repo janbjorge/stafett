@@ -67,9 +67,14 @@ Do the same:
 - README front-loaded with the terms people actually search: postgres queue, background jobs, webhook delivery, serverless, no Redis
 - Consider a keyword .com: `stafettqueue.com` / `getstafett.com` (unchecked)
 
-### CLI naming
+### Process entrypoints
 
-pgqueuer ships as `pgq`. Do the same: package `stafett`, command **`stf`**. `stf run`, `stf enqueue`, `stf web`.
+No custom Stafett CLI. Run what we already ship as dependencies:
+
+- **API:** `gunicorn stafett.app:app -k uvicorn.workers.UvicornWorker`
+- **Delivery worker:** `pgq run …` (pgqueuer CLI)
+
+Consumer-facing surface is HTTP (`POST /enqueue`, status), not a CLI.
 
 ---
 
@@ -292,7 +297,7 @@ If traction appears, three models in order of fit for a solo maintainer:
 | Decision | Status |
 |---|---|
 | Name locked? | **No** — pending the three-developer spelling test |
-| CLI command | Proposed `stf`; not decided |
+| CLI command | **Dropped.** API via gunicorn; worker via `pgq`. No `stf`. |
 | Company name | **Deferred.** Not needed until incorporation. GitHub org can be `stafett` |
 | Keyword .com (`stafettqueue.com` etc.) | Unchecked |
 | `stafett.io` / `.sh` availability | Unverified |

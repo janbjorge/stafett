@@ -1,0 +1,47 @@
+# Local stack: Postgres + Stafett API.
+# Delivery worker service lands with the delivery vertical slice.
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: stafett
+      POSTGRES_PASSWORD: stafett
+      POSTGRES_DB: stafett
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stafett -d stafett"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+    command:
+      [
+        "gunicorn",
+        "stafett.app:app",
+        "-k",
+        "uvicorn.workers.UvicornWorker",
+        "-b",
+        "0.0.0.0:8000",
+      ]
+    environment:
+      STAFETT_DATABASE_URL: postgresql://stafett:stafett@db:5432/stafett
+      # Direct, non-pooled session for LISTEN/NOTIFY. Same DSN here because
+      # this local db is not pooled; override in any pgbouncer deployment.
+      STAFETT_LISTENER_DATABASE_URL: postgresql://stafett:stafett@db:5432/stafett
+      STAFETT_SIGNING_SECRET: whsec_local_dev_only
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:

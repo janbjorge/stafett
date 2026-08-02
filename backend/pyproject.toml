@@ -1,0 +1,48 @@
+[project]
+name = "stafett"
+version = "0.1.0"
+description = "HTTP job queue on Postgres — POST a job, we call your URL back."
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "fastapi>=0.141",
+    "gunicorn>=23.0",
+    "httpx>=0.28",
+    "pgqueuer>=1.3",
+    "pydantic-settings>=2.14",
+    "uvicorn[standard]>=0.52",
+]
+
+[dependency-groups]
+dev = [
+    "mypy>=1.14",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.25",
+    "ruff>=0.9",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/stafett"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+filterwarnings = [
+    # starlette/fastapi TestClient warns about httpx; not actionable for us yet.
+    "ignore:Using `httpx` with `starlette.testclient`.*:DeprecationWarning",
+]
+
+[tool.mypy]
+strict = true
+packages = ["stafett"]
+
+[tool.ruff]
+target-version = "py314"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]

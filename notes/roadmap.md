@@ -11,21 +11,44 @@
 - Product thesis, cut-list, and competitive map: done
 - Repo layout + empty modules: done
 - Docs stubs (anti-personas, footguns): skeleton
-- Working code: nothing yet
+- Phase 0 foundations: mostly done (see below)
 - Name: pending spelling test (parallel, not blocking)
+
+## Architecture decisions (see notes/decisions/)
+
+- **0003** — API/domain never import pgqueuer; access via a `QueueBackend` port
+  (`PgQueuerBackend` prod, `InMemoryBackend` tests/demo).
+- **0004** — Tiers: free = one shared Postgres (soft tenancy, `tenant_id` on every
+  job); paid = dedicated Postgres + Stafett per customer. Build slice
+  single-tenant first but put `tenant_id` on jobs from the start.
+- **0005** — `InMemoryBackend` is tests/demo only, not the free tier.
+
+## Phase 0 defaults (locked)
+
+No custom CLI · API via **gunicorn** + uvicorn workers · delivery via **`pgq run`** ·
+UUID job ids · htmx dashboard later · uv for deps · **Python 3.14** · Postgres 17 (local).
+
+**Perf stance (light):** IO-bound delivery on asyncio + uvloop; single pooled
+`httpx.AsyncClient`; no event-loop blocking; free-threaded build only if a
+CPU hotspot is measured. Add a rough jobs/sec benchmark in Phase 5.
 
 ---
 
 ## Phase 0 — Foundations (days 1–3)
 
-- [ ] `pyproject.toml` (FastAPI, pgqueuer, httpx, pydantic, pytest, ruff, mypy)
-- [ ] Config: DB URL, signing secret, **direct listener DSN** (non-pooled), retry defaults
-- [ ] Docker Compose: Postgres + API + worker
-- [ ] Schema via pgqueuer + Stafett delivery/DLQ tables
-- [ ] CLI skeleton: `stf run`
+- [x] `pyproject.toml` + `uv.lock` — managed with **uv** (`uv sync`, `uv run`); no custom CLI
+- [x] Config: DB URL, signing secret, **direct listener DSN** (non-pooled)
+- [x] FastAPI app + `GET /health`
+- [x] Process entrypoints: gunicorn (API) + `pgq` (worker later) — no `stf`
+- [x] Docker Compose: Postgres + API (config validates; build/up needs Docker daemon)
+- [x] Dockerfile (multi-stage, `uv sync`)
+- [x] Smoke test green (`uv run pytest`)
+- [ ] Schema via pgqueuer + Stafett delivery/DLQ tables — moved to Phase 1 (needs backend port)
 - [ ] Spelling test in parallel (3 English-speaking devs)
+- [ ] Verify `docker compose up` end-to-end once Docker daemon is running
 
-**Exit:** `docker compose up` → `/health` responds; pytest collects.
+**Exit:** `docker compose up` → `/health` responds; `uv run pytest` passes.
+Code exit met; container run pending a live Docker daemon.
 
 ---
 
@@ -125,7 +148,8 @@ Monetization deferred. Best solo fit later: separate commercial dashboard. Never
 ## Infra notes (Fly.io)
 
 - **Local** = Compose. **Reference deploy / public demo** = Fly.
-- App + worker may be one process (`stf run`) or two Machines; prefer one process until scale forces a split.
+- App (gunicorn) and worker (`pgq run`) may share a Machine or run as two;
+  prefer one Machine until scale forces a split.
 - Postgres: Fly Postgres is fine for demos; production users bring their own. Document both.
 - `LISTEN/NOTIFY` breaks under transaction pooling — set `LISTENER_DATABASE_URL` to a direct session. Call this out in Fly docs; it's the #1 footgun for serverless/pooled Postgres.
 - Secrets via `fly secrets` (signing key, DB URLs). Never log them.

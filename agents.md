@@ -6,7 +6,16 @@ to their HTTPS callback with retries, backoff, HMAC signing, and a dead-letter q
 **Status:** pre-alpha.
 
 ## Stack
-Python 3.11+ · FastAPI · pgqueuer (queue engine) · PostgreSQL · Docker
+Python 3.14 · uv (deps/venv) · FastAPI · pgqueuer (queue engine) · PostgreSQL · Docker
+
+## Performance (keep a light eye)
+- Delivery is IO-bound (HTTP callbacks). A single asyncio process on uvloop
+  saturates a DB connection before needing more processes — don't add process
+  fan-out speculatively.
+- Reuse one `httpx.AsyncClient` (pooled) for delivery; never one client per job.
+- Never block the event loop (no sync DB/HTTP/`time.sleep` in async paths).
+- 3.14 free-threaded build is an option only if a CPU-bound hotspot appears;
+  HMAC/signing is cheap, so default (GIL) build is fine. Measure before switching.
 
 ## Layout
 - `backend/src/stafett/api/` — HTTP endpoints. Keep thin.
@@ -17,9 +26,14 @@ Python 3.11+ · FastAPI · pgqueuer (queue engine) · PostgreSQL · Docker
 
 ## Commands
 ```bash
-docker compose up          # local stack
-pytest                     # tests
-ruff check . && mypy .     # lint + types
+docker compose up             # local stack
+uv sync                       # install deps into .venv
+uv run pytest                 # tests
+uv run ruff check . && uv run mypy .   # lint + types
+
+# run processes (no custom CLI — use the tools we already depend on)
+gunicorn stafett.app:app -k uvicorn.workers.UvicornWorker -b 0.0.0.0:8000
+pgq run …                     # delivery worker (pgqueuer CLI)
 ```
 
 ## Rules
