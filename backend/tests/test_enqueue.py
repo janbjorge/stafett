@@ -3,6 +3,7 @@ import uuid
 from fastapi.testclient import TestClient
 
 from stafett.app import create_app
+from stafett.domain.jobs import JobId
 
 
 def test_enqueue_returns_202_with_status_url() -> None:
@@ -34,5 +35,5 @@ def test_status_roundtrip_and_missing() -> None:
     assert ok.json()["status"] == "queued"
     assert ok.json()["attempts"] == 0
 
-    missing = client.get(f"/jobs/{uuid.uuid4()}")
+    missing = client.get(f"/jobs/{JobId(uuid.uuid4())}")
     assert missing.status_code == 404

@@ -26,6 +26,8 @@
   queries on a `Connection`. Pydantic only at the API edge; dataclasses inside.
 - **0007** — Hexagonal: `domain/` (pure) vs `adapters/` (fastapi/httpx/pgqueuer).
   Import-guard test keeps the core clean. pgqueuer worker = input adapter.
+- **0008** — Domain ids are `NewType` (`JobId`, `TenantId`); mypy blocks mixing
+  a raw `str`/`uuid` or swapping the two. Generate via `new_job_id()`.
 
 ## Phase 0 defaults (locked)
 

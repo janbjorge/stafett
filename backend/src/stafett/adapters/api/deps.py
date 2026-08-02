@@ -9,7 +9,7 @@ from fastapi import Depends, Request
 from stafett.domain.jobs.models import TenantId
 from stafett.domain.jobs.ports.input import JobServicePort
 
-DEFAULT_TENANT: TenantId = "default"
+DEFAULT_TENANT: TenantId = TenantId("default")
 
 
 def get_job_service(request: Request) -> JobServicePort:

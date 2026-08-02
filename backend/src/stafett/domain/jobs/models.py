@@ -10,9 +10,14 @@ import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import NewType
 
-JobId = uuid.UUID
-TenantId = str
+JobId = NewType("JobId", uuid.UUID)
+TenantId = NewType("TenantId", str)
+
+
+def new_job_id() -> JobId:
+    return JobId(uuid.uuid4())
 
 
 def utcnow() -> datetime:
@@ -41,7 +46,7 @@ class Job:
     callback_url: str
     payload: object = None
     headers: Mapping[str, str] = field(default_factory=dict)
-    id: JobId = field(default_factory=uuid.uuid4)
+    id: JobId = field(default_factory=new_job_id)
     status: JobStatus = JobStatus.queued
     attempts: int = 0
     created_at: datetime = field(default_factory=utcnow)

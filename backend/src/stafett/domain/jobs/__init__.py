@@ -5,6 +5,7 @@ from stafett.domain.jobs.models import (
     JobId,
     JobStatus,
     TenantId,
+    new_job_id,
 )
 from stafett.domain.jobs.service import DeliveryService, JobService
 
@@ -18,4 +19,5 @@ __all__ = [
     "JobService",
     "JobStatus",
     "TenantId",
+    "new_job_id",
 ]
