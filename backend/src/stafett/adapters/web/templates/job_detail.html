@@ -1,0 +1,66 @@
+{% extends "app_base.html" %}
+{% import "macros.html" as ui %}
+
+{% block main %}
+<a class="backlink" href="/app/jobs">&larr; Jobs</a>
+
+<div class="pagehead">
+  <div>
+    <div class="eyebrow">Job</div>
+    <h1 class="mono">{{ job.id | short_id }}</h1>
+  </div>
+  {{ ui.status_pill(job.status) }}
+</div>
+
+<div class="facts">
+  <div class="fact">
+    <div class="eyebrow">Endpoint</div>
+    <div class="fact-value">{{ job.callback_url | endpoint }}</div>
+  </div>
+  <div class="fact">
+    <div class="eyebrow">Created</div>
+    <div class="fact-value">{{ job.created_at | clocktime }}</div>
+  </div>
+  <div class="fact">
+    <div class="eyebrow">Attempts</div>
+    <div class="fact-value">{{ job.attempts }} of {{ max_attempts }}</div>
+  </div>
+  <div class="fact">
+    <div class="eyebrow">Next retry</div>
+    <div class="fact-value">
+      {{ job.execute_after | countdown if job.status == 'retrying' else '—' }}
+    </div>
+  </div>
+</div>
+
+{#
+  Product constraint, not decoration: this renders on every job regardless of
+  state. Stafett never stores or displays payloads, callback headers, or signing
+  keys, and delivery is at-least-once.
+#}
+<div class="notice">
+  Payload, callback headers, and signing keys are never stored or displayed.
+  Consumers must be idempotent — delivery is at-least-once.
+</div>
+
+{% if job.status == 'dead' %}
+<form method="post" action="/app/jobs/{{ job.id }}/replay"
+      data-confirm="Replay this job? Delivery is at-least-once, so the consumer may see it again.">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button class="btn danger" type="submit">Replay job</button>
+</form>
+{% endif %}
+
+<div>
+  <div class="eyebrow stack-label">Delivery log</div>
+  <table>
+    <thead>
+      <tr>
+        <th>Attempt</th><th>Disposition</th><th>HTTP</th>
+        <th>Latency</th><th>Response (truncated)</th><th>At</th>
+      </tr>
+    </thead>
+    {% include "fragments/attempt_rows.html" %}
+  </table>
+</div>
+{% endblock %}

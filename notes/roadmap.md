@@ -1,7 +1,7 @@
 # Stafett roadmap
 
-**Status:** Phase 2 in progress — retries/DLQ/attempt log + Standard Webhooks
-HMAC landed; DLQ replay remains. Aug 2026.
+**Status:** Phase 2 complete (DLQ replay landed) — Phase 4 dashboard largely
+built ahead of schedule. Aug 2026.
 **Infra:** local Docker Compose; reference / demo deploy on **Fly.io**.
 **Source of truth for scope:** `stafett-product-brief.md` §6–§9.
 
@@ -14,9 +14,19 @@ section at the end of a working session; keep it short and factual.
 
 **Last updated:** 2026-08-03
 
-**Next action:** DLQ replay admin API (Phase 2 exit: fail → retry → DLQ →
-replay). Auth + callback egress controls remain required before any public
-deploy.
+**Next action:** the SSRF / private-IP blocklist on `callback_url` and rate
+limits — the last blockers before any public deploy. API auth now exists
+(bearer tokens), so ADR 0004's auth item is closed but egress control is not.
+
+**Just landed:** a fidelity pass over the dashboard against the design reference.
+The overview's recent-jobs table is back to the design's five columns with a bare
+attempt count (the ledger keeps Created, the attempt budget, and the view link);
+the sparkline fades older buckets by opacity instead of drawing every bar at one
+weight; the delivery log no longer repeats a transport error in both the HTTP and
+Response columns; and the DLQ's wrapping form no longer eats the main column's
+28px rhythm. Inter is now fetched from Google Fonts (ADR 0023) — without it the
+design's 850 display weight silently fell back to the system face, which was the
+bulk of the visual mismatch.
 
 **Decision:** ADR 0009 chose **A: pgqueuer owns the loop**. The
 `stafett.deliver` input adapter calls `DeliveryService.deliver`; customers still
@@ -39,11 +49,49 @@ Unit suite plus Postgres integration via testcontainers (session container +
 per-test template DB), Ruff, and strict mypy green; test warnings are fatal.
 JSON encode/decode via orjson codecs.
 
-**Open (deferred, not Phase 2 core):** SSRF/private-IP blocklist on
-`callback_url`; API auth / rate limits (ADR 0004) before internet exposure;
-`worker_factory` / `production_lifespan` still lightly covered.
+**DLQ replay (Phase 2 exit, done):** replay resets a dead job to `queued` and
+advances `stafett_jobs.attempt_offset` to the attempts already spent. The worker
+computes `attempt_offset + engine attempts + 1`, so numbering stays monotonic
+and never collides with the `UNIQUE (job_id, attempt)` upsert on the attempt log
+— a replay extends history instead of overwriting it. The retry *budget* is
+per-cycle (`Job.cycle_attempts`), so a replayed job gets a fresh set of retries
+rather than dying on its first attempt. Re-enqueue uses a replay-qualified
+dedupe key, since the original `str(job.id)` would be swallowed as a duplicate.
 
-**Repo:** `main` is ahead of `origin/main` by the HMAC signing commit.
+**Control plane (Phase 4, done):** server-rendered dashboard at `/app` —
+overview (metrics, sparkline, endpoint health, recent jobs), jobs ledger with
+status chips / search / paging, job detail with delivery log, dead-letter queue
+with single and bulk replay, and API-token management with one-time secret
+reveal. Jinja2 + vendored htmx 2, no build step and no script CDN: the CSP is
+`default-src 'self'` with `frame-ancestors 'none'` and zero inline
+script/style — bar heights are CSS classes precisely because `style-src 'self'`
+also governs style attributes. The lone off-origin fetch is the Inter webfont
+from Google Fonts, which the design's 850 display weight requires (ADR 0023).
+Live updates arrive over SSE at `/events/jobs`:
+a Postgres trigger emits `pg_notify` (identifiers and status only, never
+payloads or URLs), one direct non-pooled `LISTEN` connection feeds a
+`JobEventBroker`, and that fans out to a bounded queue per browser.
+Filter-independent regions (metric strip, DLQ badge, freshness) are pushed as
+rendered HTML; the jobs and DLQ tables can't be pushed blind — the server does
+not know each client's filter — so they refetch their own fragment on the
+signal. `/docs` renders the repository Markdown, which means the interactive
+OpenAPI explorer moved to `/api-docs`.
+
+**Auth:** operator login via Starlette `SessionMiddleware` (itsdangerous, no
+hand-rolled crypto) with a session CSRF token on every POST, plus API bearer
+tokens (`stf_` prefix, only the SHA-256 digest stored, revocable,
+`last_used_at` stamped). Enforcement on `/enqueue` and `/jobs/{id}` is decided
+by the composition root: on for every Postgres deployment, off for the fully
+in-memory `create_app()` used by tests and demos. Requires
+`STAFETT_OPERATOR_PASSWORD` **and** `STAFETT_SESSION_SECRET` — config rejects
+one without the other, and the secret must be identical across gunicorn workers.
+
+**Open (deferred):** SSRF/private-IP blocklist on `callback_url`; rate limits;
+`worker_factory` / `production_lifespan` still lightly covered. Dark mode is
+explicitly out of scope for the dashboard.
+
+**Repo:** `main` is ahead of `origin/main` by the HMAC signing commit; the
+dashboard work is uncommitted.
 
 ---
 
@@ -87,6 +135,20 @@ JSON encode/decode via orjson codecs.
   check + persistence); no stdlib `json.loads`/`dumps` on those paths.
 - **0016** — Standard Webhooks HMAC via official `standardwebhooks`; sign
   orjson body bytes; `webhook-id` = job UUID (stable across retries).
+- **0018** — Control plane is server-rendered Jinja2 + vendored htmx inside
+  `adapters/web/` (not a pgqueuer fork, not an SPA); no build step, strict CSP
+  with no inline style or script; read projections behind a `JobReadPort`.
+- **0020** — Live updates originate in Postgres: `pg_notify` trigger → one
+  direct non-pooled `LISTEN` → broker fan-out → SSE. Filter-independent regions
+  are pushed as HTML; filter-dependent tables refetch their own fragment.
+- **0021** — Replay uses `attempt_offset`: log attempt numbers are absolute and
+  append-only, while the retry budget is per-cycle (`cycle_attempts`).
+- **0022** — Operator session via Starlette `SessionMiddleware` + CSRF; `stf_`
+  API tokens stored as SHA-256 digests. Bearer enforcement is decided by the
+  composition root — on for Postgres, off for the in-memory app.
+- **0023** — Inter is fetched from Google Fonts, widening the CSP by exactly two
+  origins, because the design's 850 display weight has no local substitute.
+  Supersedes 0018's no-webfont stance; nothing executable moves off-origin.
 
 ## Phase 0 defaults (locked)
 
@@ -155,10 +217,12 @@ The product. Every path needs a test.
 - [x] Max attempts → DLQ
 - [x] HMAC via **Standard Webhooks** (no custom scheme)
 - [x] Signature verification golden tests
-- [ ] DLQ replay (admin API first)
+- [x] DLQ replay (dashboard + single/bulk endpoints; `attempt_offset` keeps
+      attempt history intact and gives the replay a fresh retry budget)
 - [x] Delivery attempt log (status, latency, truncated response)
 
-**Exit:** fail → retry → DLQ → replay; signing verifies.
+**Exit:** met — fail → retry → DLQ → replay is proven end to end against
+Postgres in `tests/test_replay_history.py`; signing verifies.
 
 ---
 
@@ -176,9 +240,15 @@ The product. Every path needs a test.
 
 ## Phase 4 — Dashboard + Fly deploy (weeks 5–6)
 
-- [ ] Dashboard: backlog, DLQ inspect/replay, per-endpoint delivery logs
-  - Open: adapt pgqueuer FastAPI+htmx vs separate SPA (lean adapt-first)
-- [ ] Real `deploy/Dockerfile`
+- [x] Dashboard: backlog, DLQ inspect/replay, per-endpoint delivery logs
+  - Resolved: own Jinja2 + htmx server-rendered app under
+    `backend/src/stafett/adapters/web/`, not a pgqueuer fork and not an SPA.
+    Live traffic over SSE backed by Postgres LISTEN/NOTIFY.
+- [x] Operator login + API token management (session cookie, CSRF, `stf_` tokens)
+- [x] Real `deploy/Dockerfile` (multi-stage uv; also copies `docs/` and sets
+      `STAFETT_DOCS_DIR` for the in-app docs shell). `docker compose up --build`
+      verified: `/health`, `/`, `/docs`, `/app` login redirect, bearer-enforced
+      `/enqueue`, static assets, and the SSE stream all respond.
 - [ ] `deploy/fly.toml` filled out; `fly launch` / `fly deploy` documented
 - [ ] Fly Postgres (or attach existing): **listener uses direct DSN**, not pooled proxy
 - [ ] Edge request-body cap at 2 MiB (nginx/Fly), per ADR 0011

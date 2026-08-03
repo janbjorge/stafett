@@ -11,6 +11,18 @@ class JobNotFoundError(Exception):
         super().__init__(f"Job {job_id} not found")
 
 
+class JobNotReplayableError(Exception):
+    """Replay was requested for a job that is not in the dead-letter queue.
+
+    Raised when the guarded requeue matches no row, which also covers the race
+    where a concurrent replay already moved the job back onto the queue.
+    """
+
+    def __init__(self, job_id: JobId) -> None:
+        self.job_id = job_id
+        super().__init__(f"Job {job_id} is not in the dead-letter queue")
+
+
 class CallbackDeliveryError(Exception):
     """The callback transport could not complete a request."""
 

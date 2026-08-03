@@ -1,0 +1,7 @@
+{#
+  `data-since` carries the push time so app.js can tick the label every second.
+  Without that the text would only change when the next job transition arrives,
+  which on a quiet queue could be hours.
+#}
+<span class="timestamp" id="freshness" sse-swap="freshness" hx-swap="outerHTML"
+      data-since="{{ since.isoformat() }}">updated just now</span>

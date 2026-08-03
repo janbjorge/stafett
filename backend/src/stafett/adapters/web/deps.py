@@ -1,0 +1,49 @@
+"""Request-scoped access to the control plane's collaborators.
+
+Everything is read off ``app.state``, which the composition root populates, so
+the router never constructs an adapter itself (ADR 0007).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from fastapi import HTTPException, Request, status
+
+from stafett.adapters.web.events import JobEventBroker
+from stafett.domain.auth import ApiTokenService
+from stafett.domain.jobs.ports.input import JobServicePort
+from stafett.domain.jobs.ports.output import DeliveryAttemptLogPort, JobReadPort
+from stafett.domain.jobs.service import ReplayService
+
+
+class ControlPlaneUnavailableError(HTTPException):
+    """Raised when the dashboard is mounted but its collaborators are missing."""
+
+    def __init__(self, what: str) -> None:
+        super().__init__(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"control plane {what} is not configured",
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ControlPlane:
+    """The set of collaborators a control-plane request needs."""
+
+    jobs: JobServicePort
+    reads: JobReadPort
+    attempts: DeliveryAttemptLogPort
+    replay: ReplayService
+    tokens: ApiTokenService
+    # None when no Postgres listener is available, e.g. the in-memory dev app.
+    # The SSE endpoint reports 501 rather than pretending to stream.
+    broker: JobEventBroker | None = None
+
+
+def control_plane(request: Request) -> ControlPlane:
+    plane = getattr(request.app.state, "control_plane", None)
+    if plane is None:
+        raise ControlPlaneUnavailableError("backend")
+    assert isinstance(plane, ControlPlane)
+    return plane

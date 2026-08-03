@@ -1,0 +1,66 @@
+{% extends "app_base.html" %}
+
+{% block main %}
+<div class="pagehead">
+  <div>
+    <div class="eyebrow">Control plane</div>
+    <h1>API tokens</h1>
+  </div>
+</div>
+
+{% if error %}
+<div class="flash flash-error">{{ error }}</div>
+{% endif %}
+
+{#
+  One-time reveal. `created_secret` is handed to this render only, straight from
+  the create request, and is never read back from storage: only a SHA-256 digest
+  is persisted. Reloading this page cannot resurface it.
+#}
+{% if created_secret %}
+<div class="reveal">
+  <div class="eyebrow eyebrow-signal field-label">
+    New token created — shown once
+  </div>
+  <div class="reveal-row">
+    <span class="reveal-secret" id="new-secret">{{ created_secret }}</span>
+    <button class="btn ghost small" type="button" data-copy="#new-secret">Copy</button>
+  </div>
+</div>
+{% endif %}
+
+<form class="create-row" method="post" action="/app/tokens">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="grow">
+    <div class="eyebrow field-label">New token name</div>
+    <input class="input" type="text" name="name" placeholder="e.g. ci-deploy"
+           maxlength="{{ max_name_length }}" required>
+  </div>
+  <button class="btn" type="submit">Create token</button>
+</form>
+
+<table>
+  <thead>
+    <tr><th>Name</th><th>Prefix</th><th>Created</th><th>Last used</th><th></th></tr>
+  </thead>
+  <tbody>
+    {% for token in tokens %}
+    <tr>
+      <td>{{ token.name }}</td>
+      <td class="mono">{{ token.masked }}</td>
+      <td class="mono">{{ token.created_at | datestamp }}</td>
+      <td class="mono">{{ token.last_used_at | relative }}</td>
+      <td>
+        <form method="post" action="/app/tokens/{{ token.id }}/revoke"
+              data-confirm="Revoke “{{ token.name }}”? Any client using it will start failing immediately.">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <button class="revoke" type="submit">Revoke</button>
+        </form>
+      </td>
+    </tr>
+    {% else %}
+    <tr><td class="empty" colspan="5">No active tokens.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

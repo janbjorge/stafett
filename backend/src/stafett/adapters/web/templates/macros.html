@@ -1,0 +1,52 @@
+{#
+  Shared display fragments.
+
+  Status colour lives in the `status_class` filter so no template hardcodes a
+  design token: queued muted, delivering signal, retrying amber, delivered
+  green, dead red.
+#}
+
+{% macro status_dot(status) -%}
+<span class="status-dot {{ status | status_class }}"></span>{{ status | capitalize }}
+{%- endmacro %}
+
+{% macro status_pill(status) -%}
+<span class="status-pill {{ status | status_class }}">{{ status }}</span>
+{%- endmacro %}
+
+{% macro attempts(spent, budget) -%}
+{{ spent }}/{{ budget }}
+{%- endmacro %}
+
+{#
+  The ledger row carries the full picture: a Created column, the attempt count
+  against its budget, and an explicit "view" affordance.
+#}
+{% macro job_row(job, max_attempts) -%}
+<tr>
+  <td class="mono">{{ job.id | short_id }}</td>
+  <td class="mono">{{ job.callback_url | endpoint }}</td>
+  <td>{{ status_dot(job.status) }}</td>
+  <td>{{ attempts(job.attempts, max_attempts) }}</td>
+  <td class="mono">{{ job.created_at | clocktime }}</td>
+  <td class="mono">{{ job.updated_at | relative }}</td>
+  <td><a class="rowlink" href="/app/jobs/{{ job.id }}">view &rarr;</a></td>
+</tr>
+{%- endmacro %}
+
+{#
+  The overview's recent-jobs table is deliberately narrower: five columns, no
+  Created, and a bare attempt count rather than a budget. It has no "view"
+  column either, so the job id itself carries the link to the detail page.
+#}
+{% macro recent_row(job) -%}
+<tr>
+  <td class="mono">
+    <a class="cell-link" href="/app/jobs/{{ job.id }}">{{ job.id | short_id }}</a>
+  </td>
+  <td class="mono">{{ job.callback_url | endpoint }}</td>
+  <td>{{ status_dot(job.status) }}</td>
+  <td>{{ job.attempts }}</td>
+  <td class="mono">{{ job.updated_at | relative }}</td>
+</tr>
+{%- endmacro %}

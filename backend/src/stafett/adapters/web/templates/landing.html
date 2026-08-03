@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+
+{% block title %}Stafett — HTTP job queue on Postgres{% endblock %}
+
+{% block body %}
+<div class="landing">
+  <div class="eyebrow">HTTP job queue on Postgres</div>
+  <h1>Post a job. We call your URL back.</h1>
+  <p>
+    Stafett takes a job over HTTP and delivers it to your HTTPS callback with
+    retries, exponential backoff, Standard Webhooks HMAC signing, and a
+    dead-letter queue. No worker to run, no broker to operate — just Postgres.
+  </p>
+  <pre>curl -X POST https://your-stafett/enqueue \
+  -H 'Authorization: Bearer stf_…' \
+  -H 'Content-Type: application/json' \
+  -d '{"callback_url":"https://api.example.com/hooks/ship","payload":{"order":42}}'</pre>
+  <p>
+    Delivery is <strong>at-least-once</strong>: a callback can arrive more than
+    once, so your handler must be idempotent.
+  </p>
+  <div class="landing-actions">
+    <a class="btn" href="/app">Control plane</a>
+    <a class="btn ghost" href="/docs">Documentation</a>
+  </div>
+</div>
+{% endblock %}

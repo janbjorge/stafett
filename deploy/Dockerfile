@@ -26,6 +26,11 @@ ENV PATH="/app/.venv/bin:$PATH" \
 WORKDIR /app
 COPY --from=build /app /app
 
+# The Markdown docs are rendered by the in-app /docs shell but live at the
+# repository root, outside the installed package. STAFETT_DOCS_DIR points there.
+COPY docs/ /app/docs/
+ENV STAFETT_DOCS_DIR=/app/docs
+
 RUN useradd --create-home --uid 10001 app
 USER app
 

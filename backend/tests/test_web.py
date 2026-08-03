@@ -1,0 +1,534 @@
+"""Control-plane rendering, auth, CSRF, and replay through the HTTP surface."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterator
+
+import pytest
+from fastapi.testclient import TestClient
+
+from stafett.adapters.queue import InMemoryBackend
+from stafett.app import create_app
+from stafett.config import get_settings
+from stafett.domain.jobs import Job, JobStatus, TenantId
+
+OPERATOR_PASSWORD = "operator-test-password"
+SESSION_SECRET = "session-test-secret-with-enough-entropy"
+
+
+@pytest.fixture(autouse=True)
+def _control_plane_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    monkeypatch.setenv(
+        "STAFETT_DATABASE_URL", "postgresql://u:p@localhost:5432/stafett"
+    )
+    monkeypatch.setenv("STAFETT_SIGNING_SECRET", "whsec_test")
+    monkeypatch.setenv("STAFETT_OPERATOR_PASSWORD", OPERATOR_PASSWORD)
+    monkeypatch.setenv("STAFETT_SESSION_SECRET", SESSION_SECRET)
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+def _client(**kwargs: object) -> TestClient:
+    return TestClient(
+        create_app(session_secret=SESSION_SECRET, **kwargs),  # type: ignore[arg-type]
+        follow_redirects=False,
+    )
+
+
+def _logged_in(**kwargs: object) -> TestClient:
+    client = _client(**kwargs)
+    csrf = _csrf_from(client.get("/login").text)
+    response = client.post(
+        "/login", data={"password": OPERATOR_PASSWORD, "csrf": csrf}
+    )
+    assert response.status_code == 303
+    return client
+
+
+def _csrf_from(html: str) -> str:
+    match = re.search(r'name="csrf" value="([^"]+)"', html)
+    assert match is not None, "no CSRF token rendered"
+    return match.group(1)
+
+
+# ------------------------------------------------------------------- public
+
+
+def test_landing_renders_without_a_session() -> None:
+    response = _client().get("/")
+    assert response.status_code == 200
+    assert "Post a job" in response.text
+    # at-least-once delivery has to be stated wherever we describe delivery
+    assert "at-least-once" in response.text.lower()
+    assert response.headers["content-security-policy"].endswith(
+        "frame-ancestors 'none'"
+    )
+
+
+def test_docs_index_is_stafett_documentation_not_swagger() -> None:
+    client = _client()
+    response = client.get("/docs")
+    assert response.status_code == 200
+    assert "Quickstart" in response.text
+    assert "swagger" not in response.text.lower()
+
+    # The OpenAPI schema and its explorer stay reachable, just not on /docs.
+    assert client.get("/openapi.json").status_code == 200
+    assert client.get("/api-docs").status_code == 200
+
+
+def test_docs_page_renders_markdown_as_html() -> None:
+    # troubleshooting.md is one of the few docs with real content today.
+    response = _client().get("/docs/troubleshooting")
+    assert response.status_code == 200
+    assert "<h1" in response.text
+
+
+def test_empty_doc_stub_renders_a_placeholder_instead_of_a_blank_page() -> None:
+    response = _client().get("/docs/getting-started")
+    assert response.status_code == 200
+    assert "has not been written yet" in response.text
+
+
+def test_unknown_doc_slug_is_404() -> None:
+    assert _client().get("/docs/nope").status_code == 404
+
+
+# --------------------------------------------------------------------- auth
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["/app", "/app/jobs", "/app/dlq", "/app/tokens", "/events/jobs"],
+)
+def test_control_plane_requires_operator_login(path: str) -> None:
+    response = _client().get(path)
+    assert response.status_code == 303
+    assert response.headers["location"].startswith("/login?next=")
+
+
+def test_login_rejects_wrong_password() -> None:
+    client = _client()
+    csrf = _csrf_from(client.get("/login").text)
+    response = client.post("/login", data={"password": "nope", "csrf": csrf})
+    assert response.status_code == 200
+    assert "Incorrect password" in response.text
+    assert client.get("/app").status_code == 303
+
+
+def test_stale_login_token_re_renders_instead_of_dead_ending_in_403() -> None:
+    """A cleared cookie or a restart with a new signing key must be recoverable.
+
+    The form in front of the operator can never match, so a 403 would leave them
+    stuck on a page that cannot succeed.
+    """
+    client = _client()
+    response = client.post(
+        "/login", data={"password": OPERATOR_PASSWORD, "csrf": "stale-token"}
+    )
+
+    assert response.status_code == 200
+    assert "expired" in response.text
+    # And the re-rendered form carries a token that now works.
+    retried = client.post(
+        "/login",
+        data={"password": OPERATOR_PASSWORD, "csrf": _csrf_from(response.text)},
+    )
+    assert retried.status_code == 303
+    assert retried.headers["location"] == "/app"
+
+
+def test_shell_omits_sse_wiring_when_no_listener_backs_it() -> None:
+    """Otherwise the browser reconnects to a 501 forever (in-memory dev app)."""
+    markup = _logged_in().get("/app").text
+    assert "sse-connect" not in markup
+    # The polling fallback the tables already carry has to remain.
+    assert "every 10s" in markup
+
+
+def test_login_next_cannot_become_an_open_redirect() -> None:
+    client = _client()
+    csrf = _csrf_from(client.get("/login").text)
+    response = client.post(
+        "/login",
+        data={
+            "password": OPERATOR_PASSWORD,
+            "csrf": csrf,
+            "next": "https://evil.example.com/",
+        },
+    )
+    assert response.status_code == 303
+    assert response.headers["location"] == "/app"
+
+
+def test_logout_clears_the_session() -> None:
+    client = _logged_in()
+    csrf = _csrf_from(client.get("/app").text)
+    assert client.post("/logout", data={"csrf": csrf}).status_code == 303
+    assert client.get("/app").status_code == 303
+
+
+# -------------------------------------------------------------------- pages
+
+
+def test_overview_renders_metrics_and_recent_jobs() -> None:
+    backend = InMemoryBackend()
+    client = _logged_in(queue=backend)
+
+    client.post(
+        "/enqueue", json={"callback_url": "https://api.acme.dev/webhooks/ship"}
+    )
+    response = client.get("/app")
+
+    assert response.status_code == 200
+    assert "Control plane" in response.text
+    assert 'id="metrics"' in response.text
+    assert "api.acme.dev/webhooks/ship" in response.text
+    # Authenticated pages must not be cached by a shared proxy or the back button
+    assert response.headers["cache-control"] == "no-store"
+
+
+def test_overview_recent_jobs_is_narrower_than_the_ledger() -> None:
+    """The two tables are deliberately different shapes in the design.
+
+    Overview shows five columns and a bare attempt count; the ledger adds
+    Created, the attempt budget, and an explicit view column.
+    """
+    backend = InMemoryBackend()
+    client = _logged_in(queue=backend)
+    client.post("/enqueue", json={"callback_url": "https://api.acme.dev/hook"})
+
+    overview = client.get("/app").text
+    recent = overview.split('id="recent-rows"')[1].split("</tbody>")[0]
+    assert recent.count("<td") == 5
+    assert "view &rarr;" not in recent
+    # A bare count, not "0/5" — the budget belongs to the ledger only.
+    assert f"/{get_settings().max_delivery_attempts}" not in recent
+    # The id itself still has to reach the detail page.
+    assert 'class="cell-link" href="/app/jobs/' in recent
+
+    ledger = client.get("/app/jobs").text
+    rows = ledger.split('id="jobs-rows"')[1].split("</tbody>")[0]
+    assert rows.count("<td") == 7
+    assert "view &rarr;" in rows
+
+
+def test_jobs_ledger_filters_by_status_chip() -> None:
+    backend = InMemoryBackend()
+    client = _logged_in(queue=backend)
+    client.post("/enqueue", json={"callback_url": "https://api.acme.dev/hook"})
+
+    listed = client.get("/app/jobs")
+    assert listed.status_code == 200
+    assert "api.acme.dev/hook" in listed.text
+
+    # No job is dead, so the dead chip's fragment must come back empty.
+    fragment = client.get("/app/jobs/fragment?status=dead")
+    assert fragment.status_code == 200
+    assert "api.acme.dev/hook" not in fragment.text
+    assert "No jobs match this filter" in fragment.text
+
+
+def test_jobs_ledger_searches_by_endpoint() -> None:
+    client = _logged_in()
+    client.post("/enqueue", json={"callback_url": "https://api.acme.dev/hook"})
+    client.post("/enqueue", json={"callback_url": "https://other.example/hook"})
+
+    fragment = client.get("/app/jobs/fragment?q=acme")
+    assert "api.acme.dev/hook" in fragment.text
+    assert "other.example/hook" not in fragment.text
+
+
+def test_job_detail_always_states_the_privacy_and_idempotency_contract() -> None:
+    client = _logged_in()
+    job_id = client.post(
+        "/enqueue", json={"callback_url": "https://api.acme.dev/hook"}
+    ).json()["id"]
+
+    response = client.get(f"/app/jobs/{job_id}")
+    assert response.status_code == 200
+    assert (
+        "Payload, callback headers, and signing keys are never stored or displayed."
+        in response.text
+    )
+    assert "Consumers must be idempotent" in response.text
+    assert "delivery is at-least-once" in response.text
+
+
+def test_job_detail_404s_for_an_unknown_job() -> None:
+    client = _logged_in()
+    missing = "00000000-0000-4000-8000-000000000000"
+    assert client.get(f"/app/jobs/{missing}").status_code == 404
+
+
+def test_dlq_lists_dead_jobs_with_a_replay_control() -> None:
+    backend = InMemoryBackend()
+    client = _logged_in(queue=backend)
+    job = _dead_job(backend)
+
+    response = client.get("/app/dlq")
+    assert response.status_code == 200
+    assert "Dead-letter queue" in response.text
+    assert str(job.id) in response.text
+    assert "Replay selected (0)" in response.text
+
+
+def test_dlq_badge_only_appears_when_something_is_dead() -> None:
+    backend = InMemoryBackend()
+    client = _logged_in(queue=backend)
+
+    quiet = client.get("/app")
+    assert '<span id="dlq-badge" class="nav-badge" sse-swap="dlq-badge"' in quiet.text
+    assert ">1<" not in quiet.text
+
+    _dead_job(backend)
+    assert ">1<" in client.get("/app").text
+
+
+# ------------------------------------------------------------------- tokens
+
+
+def test_operator_can_create_use_and_revoke_api_token() -> None:
+    client = _logged_in(require_api_token=True)
+
+    page = client.get("/app/tokens")
+    created = client.post(
+        "/app/tokens",
+        data={"name": "ci-deploy", "csrf": _csrf_from(page.text)},
+    )
+    assert created.status_code == 200
+
+    secret_match = re.search(r'id="new-secret">(stf_[^<]+)<', created.text)
+    assert secret_match is not None, "one-time secret was not revealed"
+    secret = secret_match.group(1)
+
+    # The secret authenticates against the API.
+    enqueued = client.post(
+        "/enqueue",
+        json={"callback_url": "https://example.com/hook"},
+        headers={"Authorization": f"Bearer {secret}"},
+    )
+    assert enqueued.status_code == 202
+
+    # Reloading the page must never show the secret again.
+    reloaded = client.get("/app/tokens")
+    assert secret not in reloaded.text
+    assert "stf_" in reloaded.text  # the masked prefix still shows
+
+    token_id = re.search(r"/app/tokens/([0-9a-f-]{36})/revoke", reloaded.text)
+    assert token_id is not None
+    revoked = client.post(
+        f"/app/tokens/{token_id.group(1)}/revoke",
+        data={"csrf": _csrf_from(reloaded.text)},
+    )
+    assert revoked.status_code == 303
+
+    rejected = client.post(
+        "/enqueue",
+        json={"callback_url": "https://example.com/hook"},
+        headers={"Authorization": f"Bearer {secret}"},
+    )
+    assert rejected.status_code == 401
+
+
+def test_enqueue_requires_a_bearer_token_when_enforcement_is_on() -> None:
+    client = _client(require_api_token=True)
+    unauthenticated = client.post(
+        "/enqueue", json={"callback_url": "https://example.com/hook"}
+    )
+    assert unauthenticated.status_code == 401
+    assert unauthenticated.headers["www-authenticate"] == "Bearer"
+
+
+def test_token_name_is_validated() -> None:
+    client = _logged_in()
+    page = client.get("/app/tokens")
+    response = client.post(
+        "/app/tokens", data={"name": "   ", "csrf": _csrf_from(page.text)}
+    )
+    assert response.status_code == 200
+    assert "1 to 80 characters" in response.text
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["/app/tokens", "/logout"],
+)
+def test_token_mutation_rejects_missing_csrf(path: str) -> None:
+    client = _logged_in()
+    response = client.post(path, data={"name": "no-csrf"})
+    assert response.status_code == 403
+
+
+def test_csrf_token_rotates_on_login() -> None:
+    client = _client()
+    anonymous = _csrf_from(client.get("/login").text)
+    client.post("/login", data={"password": OPERATOR_PASSWORD, "csrf": anonymous})
+    assert _csrf_from(client.get("/app").text) != anonymous
+
+
+# ------------------------------------------------------------------- replay
+
+
+def test_operator_can_replay_dead_job() -> None:
+    backend = InMemoryBackend()
+    client = _logged_in(queue=backend)
+    job = _dead_job(backend)
+
+    detail = client.get(f"/app/jobs/{job.id}")
+    assert "Replay job" in detail.text
+
+    replayed = client.post(
+        f"/app/jobs/{job.id}/replay", data={"csrf": _csrf_from(detail.text)}
+    )
+    assert replayed.status_code == 303
+
+    status = client.get(f"/jobs/{job.id}").json()
+    assert status["status"] == "queued"
+    # History is preserved: the attempt counter does not reset.
+    assert status["attempts"] == 3
+
+
+def test_replaying_a_live_job_is_a_conflict() -> None:
+    client = _logged_in()
+    job_id = client.post(
+        "/enqueue", json={"callback_url": "https://example.com/hook"}
+    ).json()["id"]
+    page = client.get("/app/jobs")
+
+    response = client.post(
+        f"/app/jobs/{job_id}/replay", data={"csrf": _csrf_from(page.text)}
+    )
+    assert response.status_code == 409
+
+
+def test_bulk_replay_skips_jobs_that_are_no_longer_dead() -> None:
+    backend = InMemoryBackend()
+    client = _logged_in(queue=backend)
+    dead = _dead_job(backend)
+    live_id = client.post(
+        "/enqueue", json={"callback_url": "https://example.com/hook"}
+    ).json()["id"]
+
+    page = client.get("/app/dlq")
+    response = client.post(
+        "/app/dlq/replay",
+        data={
+            "csrf": _csrf_from(page.text),
+            "job_id": [str(dead.id), live_id],
+        },
+    )
+    assert response.status_code == 303
+    assert "Replayed+1" in response.headers["location"]
+    assert "1+skipped" in response.headers["location"]
+
+
+# ---------------------------------------------------------------------- SSE
+
+
+def test_sse_reports_unavailable_without_a_listener() -> None:
+    """The in-memory app has no Postgres to listen to, and says so."""
+    client = _logged_in()
+    assert client.get("/events/jobs").status_code == 501
+
+
+# ------------------------------------------------------------ static assets
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["/static/site.css", "/static/app.js", "/static/vendor/htmx.min.js"],
+)
+def test_vendored_assets_are_served_from_our_own_origin(path: str) -> None:
+    """No CDN, so the CSP can stay at default-src 'self'."""
+    response = _client().get(path)
+    assert response.status_code == 200
+    assert response.content
+
+
+def test_google_fonts_is_the_only_third_party_origin() -> None:
+    """Inter is fetched; everything executable stays vendored (ADR 0023)."""
+    markup = _logged_in().get("/app").text
+    assert "https://fonts.googleapis.com/css2?family=Inter" in markup
+    assert "https://unpkg.com" not in markup
+    assert "cdn.jsdelivr.net" not in markup
+    assert "esm.sh" not in markup
+
+
+def test_csp_allows_the_font_origins_and_nothing_else_third_party() -> None:
+    policy = _client().get("/").headers["content-security-policy"]
+    assert "style-src 'self' https://fonts.googleapis.com" in policy
+    assert "font-src 'self' https://fonts.gstatic.com" in policy
+    # The font origins must not gain the right to run code or take form posts.
+    assert "script-src 'self' 'inline-speculation-rules'" in policy
+    assert "form-action 'self'" in policy
+    assert "fonts.googleapis.com" not in policy.split("script-src")[1]
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["/", "/login", "/app", "/app/jobs", "/app/dlq", "/app/tokens", "/docs"],
+)
+def test_no_page_uses_an_inline_style_or_script(path: str) -> None:
+    """`style-src 'self'` covers style attributes, so an inline one is dead markup.
+
+    Same for inline scripts under `script-src 'self'`. The one exception is the
+    speculation-rules block, which is JSON data rather than executable script.
+    """
+    backend = InMemoryBackend()
+    client = _logged_in(queue=backend)
+    _dead_job(backend)
+
+    markup = client.get(path).text
+    assert 'style="' not in markup
+    assert "<style" not in markup
+    assert not re.search(r"<script(?![^>]*(?:src=|type=\"speculationrules\"))", markup)
+
+
+def test_sparkline_sizes_bars_with_classes_not_inline_heights() -> None:
+    client = _logged_in()
+    markup = client.get("/app").text
+    assert "bar bar-h-" in markup
+
+
+def test_versioned_static_assets_are_cached_immutably() -> None:
+    response = _client().get("/static/vendor/htmx.min.js?v=0.1.0")
+    assert response.headers["cache-control"] == "public, max-age=31536000, immutable"
+
+
+def test_csp_permits_speculation_rules_but_no_executable_inline_script() -> None:
+    policy = _client().get("/").headers["content-security-policy"]
+    assert "script-src 'self' 'inline-speculation-rules'" in policy
+    assert "unsafe-inline" not in policy
+    assert "unsafe-eval" not in policy
+
+
+def test_pages_are_compressed() -> None:
+    client = _logged_in()
+    response = client.get("/app", headers={"accept-encoding": "gzip"})
+    assert response.headers.get("content-encoding") == "gzip"
+
+
+def test_sse_is_never_compressed() -> None:
+    """gzip buffers a stream, which would stall live updates entirely."""
+    client = _logged_in()
+    # 501 here because the in-memory app has no listener, but the middleware
+    # decision is made on path before the route runs.
+    response = client.get("/events/jobs", headers={"accept-encoding": "gzip"})
+    assert "content-encoding" not in response.headers
+
+
+def _dead_job(backend: InMemoryBackend) -> Job:
+    """Store a job that has exhausted its retries."""
+    import asyncio
+
+    job = Job(
+        tenant_id=TenantId("default"),
+        callback_url="https://cb.northwind.app/sync",
+        status=JobStatus.dead,
+        attempts=3,
+    )
+    asyncio.run(backend.enqueue(job))
+    return job

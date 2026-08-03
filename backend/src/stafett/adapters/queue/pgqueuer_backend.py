@@ -9,6 +9,7 @@ import asyncpg
 from pgqueuer import AsyncpgDriver, Queries
 
 from stafett.adapters.persistence import JobQueries
+from stafett.domain.jobs.errors import JobNotReplayableError
 from stafett.domain.jobs.models import Job, JobId, JobStatus, TenantId, utcnow
 from stafett.domain.jobs.ports.output import QueueBackend
 
@@ -60,3 +61,25 @@ class PgQueuerBackend(QueueBackend):
                 status=status,
                 attempts=attempts,
             )
+
+    async def requeue(self, job: Job) -> None:
+        now = utcnow()
+        async with self._pool.acquire() as connection:
+            async with connection.transaction():
+                queries = JobQueries(connection)
+                if not await queries.requeue(job.id, execute_after=now):
+                    raise JobNotReplayableError(job.id)
+
+                # The original enqueue deduped on the bare job id. A replay is a
+                # deliberate second delivery of the same job, so the key is
+                # qualified by the replay generation: reusing the plain id would
+                # be swallowed as a duplicate.
+                queries_engine = Queries(
+                    AsyncpgDriver(cast(asyncpg.Connection, connection))
+                )
+                await queries_engine.enqueue(
+                    DELIVERY_ENTRYPOINT,
+                    str(job.id).encode(),
+                    execute_after=timedelta(),
+                    dedupe_key=f"{job.id}:replay:{job.attempts}",
+                )

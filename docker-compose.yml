@@ -52,6 +52,12 @@ services:
       # this local db is not pooled; override in any pgbouncer deployment.
       STAFETT_LISTENER_DATABASE_URL: postgresql://stafett:stafett@db:5432/stafett
       STAFETT_SIGNING_SECRET: whsec_local_dev_only
+      # Control plane at http://localhost:8000/app. Local-only credentials:
+      # a real deployment must supply its own, and the session secret has to be
+      # identical across API processes or gunicorn workers will reject each
+      # other's session cookies.
+      STAFETT_OPERATOR_PASSWORD: local_dev_only
+      STAFETT_SESSION_SECRET: local_dev_only_session_secret_change_me
     ports:
       - "8000:8000"
     depends_on:

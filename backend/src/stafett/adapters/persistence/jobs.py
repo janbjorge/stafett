@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Protocol
 
 import asyncpg
@@ -77,6 +78,29 @@ class JobQueries:
             attempts,
         )
 
+    async def requeue(self, job_id: JobId, *, execute_after: datetime) -> bool:
+        """Return a dead job to the queue, preserving its attempt history.
+
+        ``attempt_offset`` is advanced to the attempts already spent so the next
+        delivery cycle continues numbering instead of overwriting the existing
+        rows in ``stafett_delivery_attempts``.
+
+        Guarded on ``status = 'dead'`` so a double-submitted replay cannot
+        disturb a job that is already flying again.
+        """
+        result = await self.connection.execute(
+            """
+            UPDATE stafett_jobs
+            SET status = 'queued',
+                attempt_offset = attempts,
+                execute_after = $2
+            WHERE id = $1 AND status = 'dead'
+            """,
+            job_id,
+            execute_after,
+        )
+        return result == "UPDATE 1"
+
 
 def _job_from_record(row: asyncpg.Record) -> Job:
     # JSONB cells are decoded by the connection's orjson codec (ADR 0015).
@@ -95,4 +119,5 @@ def _job_from_record(row: asyncpg.Record) -> Job:
         attempts=row["attempts"],
         created_at=row["created_at"],
         execute_after=row["execute_after"],
+        attempt_offset=row["attempt_offset"],
     )

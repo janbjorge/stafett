@@ -51,3 +51,23 @@ class Job:
     attempts: int = 0
     created_at: datetime = field(default_factory=utcnow)
     execute_after: datetime = field(default_factory=utcnow)
+    # Attempts already spent before the current queue entry. A DLQ replay
+    # creates a fresh queue entry whose counter restarts at 1, so the offset is
+    # what keeps attempt numbers monotonic and stops a replay from overwriting
+    # earlier rows in the delivery log.
+    attempt_offset: int = 0
+
+    @property
+    def is_replayable(self) -> bool:
+        return self.status is JobStatus.dead
+
+    @property
+    def cycle_attempts(self) -> int:
+        """Attempts spent within the current delivery cycle.
+
+        ``attempts`` is absolute so the delivery log stays append-only across
+        replays, but the retry budget has to be per-cycle: a replayed job is an
+        operator deliberately granting another full set of retries, not a job
+        that has already burned them.
+        """
+        return self.attempts - self.attempt_offset

@@ -1,0 +1,11 @@
+{% import "macros.html" as ui %}
+<tbody id="recent-rows"
+       hx-get="/app/fragment/recent"
+       hx-trigger="sse:jobs-changed from:body, every 10s"
+       hx-swap="outerHTML transition:true">
+  {% for job in recent %}
+  {{ ui.recent_row(job) }}
+  {% else %}
+  <tr><td class="empty" colspan="5">Nothing enqueued yet.</td></tr>
+  {% endfor %}
+</tbody>

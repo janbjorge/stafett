@@ -1,0 +1,17 @@
+{% import "macros.html" as ui %}
+{#
+  Filter-dependent, so this cannot be pushed blind over SSE: the server has no
+  idea which status, search term, or page each client is looking at. Instead the
+  body listens for the change event and refetches itself with its own filters
+  still baked into hx-get.
+#}
+<tbody id="jobs-rows"
+       hx-get="{{ fragment_url }}"
+       hx-trigger="sse:jobs-changed from:body, every 10s"
+       hx-swap="outerHTML transition:true">
+  {% for job in page.items %}
+  {{ ui.job_row(job, max_attempts) }}
+  {% else %}
+  <tr><td class="empty" colspan="7">No jobs match this filter.</td></tr>
+  {% endfor %}
+</tbody>

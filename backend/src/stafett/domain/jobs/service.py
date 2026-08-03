@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from time import perf_counter_ns
@@ -13,7 +14,11 @@ from stafett.domain.jobs.delivery import (
     RetryPolicy,
     is_retryable,
 )
-from stafett.domain.jobs.errors import CallbackDeliveryError, JobNotFoundError
+from stafett.domain.jobs.errors import (
+    CallbackDeliveryError,
+    JobNotFoundError,
+    JobNotReplayableError,
+)
 from stafett.domain.jobs.models import (
     EnqueueJob,
     Job,
@@ -52,6 +57,54 @@ class JobService:
 
 
 @dataclass(frozen=True, slots=True)
+class ReplayService:
+    """Return dead-lettered jobs to the queue.
+
+    Replay is the exit from the dead-letter queue: a job that exhausted its
+    retries is deliberately given another delivery cycle, usually after the
+    operator has fixed the endpoint. Delivery remains at-least-once, so a
+    replayed job can reach a consumer that already saw it — consumers must be
+    idempotent.
+    """
+
+    queue: QueueBackend
+
+    async def replay(self, tenant_id: TenantId, job_id: JobId) -> Job:
+        job = await self.queue.get(tenant_id, job_id)
+        if job is None:
+            raise JobNotFoundError(job_id)
+        if not job.is_replayable:
+            raise JobNotReplayableError(job_id)
+        await self.queue.requeue(job)
+        return job
+
+    async def replay_many(
+        self, tenant_id: TenantId, job_ids: Sequence[JobId]
+    ) -> ReplayReport:
+        """Replay a selection, reporting per-job outcomes.
+
+        One unreplayable job must not abort the rest of a bulk selection: the
+        list an operator submits can go stale between render and submit.
+        """
+        replayed: list[JobId] = []
+        skipped: list[JobId] = []
+        for job_id in job_ids:
+            try:
+                await self.replay(tenant_id, job_id)
+            except (JobNotFoundError, JobNotReplayableError):
+                skipped.append(job_id)
+            else:
+                replayed.append(job_id)
+        return ReplayReport(replayed=tuple(replayed), skipped=tuple(skipped))
+
+
+@dataclass(frozen=True, slots=True)
+class ReplayReport:
+    replayed: Sequence[JobId] = ()
+    skipped: Sequence[JobId] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class DeliveryService:
     queue: QueueBackend
     callbacks: CallbackClientPort
@@ -81,9 +134,12 @@ class DeliveryService:
             disposition = DeliveryDisposition.delivered
             retry_delay = None
             status = JobStatus.delivered
-        elif is_retryable(status_code) and job.attempts < self.policy.max_attempts:
+        elif (
+            is_retryable(status_code)
+            and job.cycle_attempts < self.policy.max_attempts
+        ):
             disposition = DeliveryDisposition.retry
-            retry_delay = self.policy.delay_for(job.attempts)
+            retry_delay = self.policy.delay_for(job.cycle_attempts)
             status = JobStatus.retrying
         else:
             disposition = DeliveryDisposition.dead

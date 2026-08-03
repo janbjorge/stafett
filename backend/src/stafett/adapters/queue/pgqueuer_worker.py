@@ -48,11 +48,15 @@ def register_delivery_entrypoint(
         if job is None:
             raise ValueError("delivery job references missing Stafett state")
 
+        # pgqueuer counts attempts per queue entry, so a replayed job restarts
+        # at 1. Adding the stored offset keeps attempt numbers monotonic across
+        # replays; without it the upsert on (job_id, attempt) would overwrite
+        # the original delivery history.
         outcome = await delivery.deliver(
             replace(
                 job,
                 status=JobStatus.delivering,
-                attempts=engine_job.attempts + 1,
+                attempts=job.attempt_offset + engine_job.attempts + 1,
             )
         )
         if outcome.disposition is DeliveryDisposition.retry:

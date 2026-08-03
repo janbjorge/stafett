@@ -7,6 +7,7 @@ Loaded from ``STAFETT_*`` environment variables. Secrets are never logged;
 from __future__ import annotations
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Self
 
 from pydantic import Field, PostgresDsn, SecretStr, model_validator
@@ -35,6 +36,39 @@ class Settings(BaseSettings):
     # HMAC signing key (Standard Webhooks). Never log this.
     signing_secret: SecretStr = Field(
         validation_alias="STAFETT_SIGNING_SECRET",
+    )
+
+    # Operator password for the control plane at /app. Unset means nobody can
+    # log in: there is deliberately no default, since a shipped default password
+    # on an internet-facing dashboard is worse than a disabled one.
+    operator_password: SecretStr | None = Field(
+        default=None,
+        validation_alias="STAFETT_OPERATOR_PASSWORD",
+    )
+
+    # Signs the operator session cookie. Must be shared by every API process:
+    # gunicorn runs several workers, and a per-process value would invalidate a
+    # session on every request that lands on a different worker.
+    session_secret: SecretStr | None = Field(
+        default=None,
+        validation_alias="STAFETT_SESSION_SECRET",
+    )
+
+    # Where the Markdown documentation lives, for the in-app /docs shell. The
+    # files sit at the repository root rather than inside the package (they are
+    # also the source for the public docs site), so a container image has to say
+    # where it copied them. Unset falls back to the repository layout.
+    docs_dir: Path | None = Field(
+        default=None,
+        validation_alias="STAFETT_DOCS_DIR",
+    )
+
+    # Rows per page in the jobs ledger and the dead-letter queue.
+    dashboard_page_size: int = Field(
+        default=25,
+        ge=1,
+        le=200,
+        validation_alias="STAFETT_DASHBOARD_PAGE_SIZE",
     )
 
     # Callback delivery must be bounded: a stuck-but-alive endpoint would
@@ -83,6 +117,20 @@ class Settings(BaseSettings):
                 "retry max delay must be greater than or equal to initial delay"
             )
         return self
+
+    @model_validator(mode="after")
+    def _session_secret_present_when_dashboard_enabled(self) -> Self:
+        if self.operator_password is not None and self.session_secret is None:
+            raise ValueError(
+                "STAFETT_SESSION_SECRET is required when "
+                "STAFETT_OPERATOR_PASSWORD is set"
+            )
+        return self
+
+    @property
+    def dashboard_enabled(self) -> bool:
+        """Whether an operator can log in to the control plane."""
+        return self.operator_password is not None
 
     @property
     def listener_dsn(self) -> str:

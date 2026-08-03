@@ -1,0 +1,20 @@
+{# Filter-independent, so the server renders it and pushes it straight over SSE:
+   no refetch round-trip on every job transition. #}
+<div id="metrics" class="metrics" sse-swap="metrics" hx-swap="outerHTML">
+  <div class="metric">
+    <div class="eyebrow">Queued</div>
+    <div class="metric-value">{{ metrics.queued | compact }}</div>
+  </div>
+  <div class="metric">
+    <div class="eyebrow eyebrow-amber">Retrying</div>
+    <div class="metric-value amber">{{ metrics.retrying | compact }}</div>
+  </div>
+  <div class="metric">
+    <div class="eyebrow eyebrow-red">Dead</div>
+    <div class="metric-value red">{{ metrics.dead | compact }}</div>
+  </div>
+  <div class="metric">
+    <div class="eyebrow eyebrow-green">Delivered (24h)</div>
+    <div class="metric-value green">{{ metrics.delivered_24h | compact }}</div>
+  </div>
+</div>

@@ -2,41 +2,204 @@
 
 from __future__ import annotations
 
+import logging
+import secrets
 from collections.abc import AsyncIterator, Callable
-from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
 
 from fastapi import FastAPI
+from pydantic import ValidationError
+from starlette.middleware.sessions import SessionMiddleware
 
 from stafett import __version__
 from stafett.adapters.api import health, jobs
-from stafett.adapters.persistence import open_pool
+from stafett.adapters.persistence import (
+    PgApiTokenRepository,
+    PgDeliveryAttemptLog,
+    PgJobReadModel,
+    open_pool,
+)
+from stafett.adapters.persistence.tokens import MemoryApiTokenRepository
 from stafett.adapters.queue import InMemoryBackend, PgQueuerBackend
-from stafett.config import get_settings
-from stafett.domain.jobs.ports.output import QueueBackend
-from stafett.domain.jobs.service import JobService
+from stafett.adapters.queue.memory import InMemoryDeliveryLog
+from stafett.adapters.queue.memory_reads import InMemoryJobReadModel
+from stafett.adapters.web import routes as web_routes
+from stafett.adapters.web.deps import ControlPlane
+from stafett.adapters.web.events import JobEventBroker, open_broker
+from stafett.adapters.web.security import (
+    ImmutableStaticFiles,
+    SecurityHeadersMiddleware,
+    SseSafeGZipMiddleware,
+)
+from stafett.adapters.web.templating import STATIC
+from stafett.config import Settings, get_settings
+from stafett.domain.auth import ApiTokenRepository, ApiTokenService
+from stafett.domain.jobs.ports.output import (
+    DeliveryAttemptLogPort,
+    JobReadPort,
+    QueueBackend,
+)
+from stafett.domain.jobs.service import JobService, ReplayService
+
+_log = logging.getLogger(__name__)
 
 Lifespan = Callable[[FastAPI], AbstractAsyncContextManager[None]]
+
+# Session cookie name. Distinct from any API credential so the two can never be
+# confused in a proxy log.
+SESSION_COOKIE = "stafett_session"
+
+# Operator sessions are short-lived by design: the dashboard can revoke API
+# tokens and replay traffic, so an unattended browser should not stay logged in
+# indefinitely.
+SESSION_MAX_AGE_SECONDS = 12 * 60 * 60
+
+# Interactive OpenAPI explorer. Not on /docs: that belongs to the prose
+# documentation the sidebar links to.
+SWAGGER_URL = "/api-docs"
 
 
 def create_app(
     queue: QueueBackend | None = None,
     *,
+    reads: JobReadPort | None = None,
+    attempts: DeliveryAttemptLogPort | None = None,
+    tokens: ApiTokenRepository | None = None,
+    broker: JobEventBroker | None = None,
     lifespan: Lifespan | None = None,
+    session_secret: str | None = None,
+    require_api_token: bool = False,
 ) -> FastAPI:
-    app = FastAPI(title="Stafett", version=__version__, lifespan=lifespan)
-    app.state.job_service = JobService(
-        queue if queue is not None else InMemoryBackend()
+    """Assemble the app.
+
+    Called with no arguments this builds a fully in-memory instance: useful for
+    tests and demos, never for the shared free tier (ADR 0005). Live updates are
+    unavailable in that mode because there is no Postgres to listen to.
+
+    ``require_api_token`` gates bearer-token enforcement on ``/enqueue`` and
+    ``/jobs/{id}``. It is off by default so the in-memory app stays usable with
+    no setup, and on for every Postgres deployment.
+    """
+    app = FastAPI(
+        title="Stafett",
+        version=__version__,
+        lifespan=lifespan,
+        # /docs is the human documentation shell, so the interactive API
+        # explorer moves aside. Routes are matched in registration order and
+        # FastAPI registers its own first, so leaving this at the default would
+        # shadow the docs pages entirely.
+        docs_url=SWAGGER_URL,
+        redoc_url=None,
     )
+
+    backend = queue if queue is not None else InMemoryBackend()
+    attempt_log = attempts if attempts is not None else InMemoryDeliveryLog()
+    token_repository = tokens if tokens is not None else MemoryApiTokenRepository()
+
+    if reads is not None:
+        read_model = reads
+    elif isinstance(backend, InMemoryBackend) and isinstance(
+        attempt_log, InMemoryDeliveryLog
+    ):
+        read_model = InMemoryJobReadModel(backend, attempt_log)
+    else:
+        raise ValueError("a read model is required for non in-memory backends")
+
+    app.state.job_service = JobService(backend)
+    app.state.api_tokens = ApiTokenService(token_repository)
+    app.state.require_api_token = require_api_token
+    app.state.control_plane = ControlPlane(
+        jobs=app.state.job_service,
+        reads=read_model,
+        attempts=attempt_log,
+        replay=ReplayService(backend),
+        tokens=app.state.api_tokens,
+        broker=broker,
+    )
+
     app.include_router(health.router)
     app.include_router(jobs.router)
+    app.include_router(web_routes.router)
+    app.mount("/static", ImmutableStaticFiles(directory=STATIC), name="static")
+
+    # Starlette treats the last-added middleware as outermost, so the session
+    # is decoded before any route or the header pass runs.
+    app.add_middleware(SseSafeGZipMiddleware)
+    app.add_middleware(SecurityHeadersMiddleware)
+    app.add_middleware(
+        SessionMiddleware,
+        secret_key=_session_secret(session_secret),
+        session_cookie=SESSION_COOKIE,
+        max_age=SESSION_MAX_AGE_SECONDS,
+        same_site="lax",
+        https_only=False,
+    )
     return app
+
+
+def _session_secret(explicit: str | None) -> str:
+    if explicit is not None:
+        return explicit
+
+    settings = _settings_or_none()
+    if settings is not None and settings.session_secret is not None:
+        return settings.session_secret.get_secret_value()
+
+    # No usable secret. Normally that means the control plane cannot be logged
+    # into anyway (config requires the password and secret together), so an
+    # ephemeral key is harmless and keeps create_app() working with no
+    # environment at all.
+    #
+    # But _settings_or_none() also returns None when settings fail to validate
+    # for an *unrelated* missing field, and then a perfectly good
+    # STAFETT_SESSION_SECRET is ignored. Cookies get signed with a key that dies
+    # with the process, so every restart silently invalidates live sessions and
+    # login looks broken for a reason that has nothing to do with the session.
+    # Say so rather than failing mutely.
+    if settings is None:
+        _log.warning(
+            "Settings could not be loaded, so operator sessions are signed with "
+            "an ephemeral key: existing session cookies are rejected and will not "
+            "survive a restart. Check the required environment variables."
+        )
+    return secrets.token_urlsafe(32)
+
+
+def _settings_or_none() -> Settings | None:
+    try:
+        return get_settings()
+    except ValidationError:
+        # create_app() must work with no environment configured at all.
+        return None
 
 
 @asynccontextmanager
 async def production_lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
-    async with open_pool(str(settings.database_url)) as pool:
-        app.state.job_service = JobService(PgQueuerBackend(pool))
+    async with AsyncExitStack() as stack:
+        pool = await stack.enter_async_context(open_pool(str(settings.database_url)))
+
+        # LISTEN/NOTIFY needs its own direct, non-pooled session: pgbouncer
+        # transaction pooling silently breaks listeners.
+        broker = await stack.enter_async_context(open_broker(settings.listener_dsn))
+
+        backend = PgQueuerBackend(pool)
+        job_service = JobService(backend)
+        token_service = ApiTokenService(PgApiTokenRepository(pool))
+
+        app.state.job_service = job_service
+        app.state.api_tokens = token_service
+        # Postgres deployments are the ones that can be reached from the
+        # internet, so the API is credentialed there.
+        app.state.require_api_token = True
+        app.state.control_plane = ControlPlane(
+            jobs=job_service,
+            reads=PgJobReadModel(pool),
+            attempts=PgDeliveryAttemptLog(pool),
+            replay=ReplayService(backend),
+            tokens=token_service,
+            broker=broker,
+        )
         yield
 
 

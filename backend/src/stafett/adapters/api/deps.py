@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import Depends, Request
+from fastapi import Depends, HTTPException, Request, status
 
+from stafett.domain.auth import ApiTokenService
 from stafett.domain.jobs.models import TenantId
 from stafett.domain.jobs.ports.input import JobServicePort
 
@@ -17,9 +18,49 @@ def get_job_service(request: Request) -> JobServicePort:
     return service
 
 
-def current_tenant() -> TenantId:
-    # Replaced by API-key auth before the shared free tier is public.
-    return DEFAULT_TENANT
+async def current_tenant(request: Request) -> TenantId:
+    """Resolve the calling tenant from its bearer token.
+
+    Enforcement is decided by the composition root, not by this function: when
+    the app is assembled with a token repository (every Postgres deployment) a
+    valid ``Authorization: Bearer stf_…`` header is required. The fully
+    in-memory app built by ``create_app()`` for tests and local demos has no
+    token store and resolves to the default tenant so the API stays usable
+    without setting one up.
+    """
+    tokens = getattr(request.app.state, "api_tokens", None)
+    if not isinstance(tokens, ApiTokenService):
+        return DEFAULT_TENANT
+    if not getattr(request.app.state, "require_api_token", False):
+        return DEFAULT_TENANT
+
+    secret = _bearer_secret(request)
+    if secret is None:
+        raise _unauthorized("missing bearer token")
+
+    tenant = await tokens.authenticate(secret)
+    if tenant is None:
+        raise _unauthorized("invalid or revoked bearer token")
+    return tenant
+
+
+def _bearer_secret(request: Request) -> str | None:
+    header = request.headers.get("authorization")
+    if header is None:
+        return None
+    scheme, _, value = header.partition(" ")
+    if scheme.lower() != "bearer" or not value:
+        return None
+    return value.strip()
+
+
+def _unauthorized(detail: str) -> HTTPException:
+    # Never echo the presented credential back, not even truncated.
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail=detail,
+        headers={"www-authenticate": "Bearer"},
+    )
 
 
 JobServiceDependency = Annotated[JobServicePort, Depends(get_job_service)]

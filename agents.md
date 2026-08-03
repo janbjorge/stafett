@@ -29,8 +29,12 @@ Python 3.14 · uv (deps/venv) · FastAPI · pgqueuer (queue engine) · PostgreSQ
 - `backend/src/stafett/adapters/queue/` — queue-engine output adapters and worker inputs.
 - `backend/src/stafett/adapters/http/` — callback transport output adapters.
 - `backend/src/stafett/adapters/persistence/` — Stafett-owned queries, once tables exist.
+- `backend/src/stafett/adapters/web/` — server-rendered control plane: Jinja2 +
+ htmx input adapter, `templates/`, `static/`, and the SSE change feed. Templates
+ and assets live here (not `frontend/`) so they package with the app that serves
+ them.
 - `backend/src/stafett/app.py` — composition root; wires adapters to domain ports.
-- `frontend/` — dashboard
+- `frontend/` — signpost only; the dashboard code is `adapters/web/`. No build step.
 - `docs/` — public · `notes/` — internal planning, tracked in git but never
  published to the docs site or linked from the README
 
@@ -45,6 +49,10 @@ uv run ruff check . && uv run mypy .   # lint + types
 gunicorn stafett.app:app -k uvicorn.workers.UvicornWorker -b 0.0.0.0:8000
 pgq run …                     # delivery worker (pgqueuer CLI)
 ```
+
+Control plane: http://localhost:8000/app (needs `STAFETT_OPERATOR_PASSWORD` +
+`STAFETT_SESSION_SECRET`; compose sets dev-only values). `/docs` is the prose
+documentation shell, so the OpenAPI explorer lives at `/api-docs`.
 
 ## Rules
 - **Never invent crypto.** HMAC signing follows the Standard Webhooks spec.
@@ -62,7 +70,17 @@ pgq run …                     # delivery worker (pgqueuer CLI)
   lifecycle (call-now, fetch-later). Don't break that shape.
 - Never log payloads, callback URLs with secrets, or signing keys.
 - **JSON encode/decode is `orjson`.** No stdlib `json.loads` / `json.dumps` for
-  Stafett-owned job JSON (ADR 0015).
+ Stafett-owned job JSON (ADR 0015).
+- **Dashboard CSP is strict.** `default-src 'self'`, no `unsafe-inline`, no CDN.
+ That rules out inline `style` attributes as well as inline scripts — `style-src`
+ covers both — so dynamic sizing uses CSS classes. htmx is vendored under
+ `adapters/web/static/vendor/`; never add a CDN link for script. The only
+ off-origin fetch is the Inter webfont from Google Fonts (ADR 0023), which the
+ design depends on; `style-src`/`font-src` name those two origins and nothing
+ else. Don't widen the policy further without an ADR.
+- **A replay must not rewrite history.** `stafett_delivery_attempts` is
+ `UNIQUE (job_id, attempt)` and upserts, so attempt numbers are absolute
+ (`attempt_offset + engine attempts + 1`) while the retry budget is per-cycle.
 
 ## Style
 - Type hints everywhere, mypy strict. Pydantic models for all request/response bodies.
