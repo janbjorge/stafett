@@ -66,6 +66,7 @@ class DeliveryService:
                 job.callback_url,
                 payload=job.payload,
                 headers=job.headers,
+                msg_id=str(job.id),
             )
         except CallbackDeliveryError as exc:
             status_code = None

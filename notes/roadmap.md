@@ -1,7 +1,7 @@
 # Stafett roadmap
 
-**Status:** Phase 2 in progress — delivery retries/DLQ/attempt log landed; HMAC +
-replay remain. Aug 2026.
+**Status:** Phase 2 in progress — retries/DLQ/attempt log + Standard Webhooks
+HMAC landed; DLQ replay remains. Aug 2026.
 **Infra:** local Docker Compose; reference / demo deploy on **Fly.io**.
 **Source of truth for scope:** `stafett-product-brief.md` §6–§9.
 
@@ -14,31 +14,36 @@ section at the end of a working session; keep it short and factual.
 
 **Last updated:** 2026-08-03
 
-**Next action:** continue Phase 2 with Standard Webhooks HMAC signing and golden
-verification tests, then add the DLQ replay admin API. Auth + callback egress
-controls remain required before any public deploy.
+**Next action:** DLQ replay admin API (Phase 2 exit: fail → retry → DLQ →
+replay). Auth + callback egress controls remain required before any public
+deploy.
 
 **Decision:** ADR 0009 chose **A: pgqueuer owns the loop**. The
 `stafett.deliver` input adapter calls `DeliveryService.deliver`; customers still
 consume via outbound HTTP callbacks and run no connected worker. ADR 0010:
-resources via context managers, never call-site `try/finally`. ADR 0012–0015:
-delivery outcomes/retries, testcontainers Postgres, httpx2, orjson.
+resources via context managers, never call-site `try/finally`. ADR 0012–0016:
+delivery outcomes/retries, testcontainers Postgres, httpx2, orjson, Standard
+Webhooks HMAC via official `standardwebhooks` (sign orjson body bytes, not
+`json=`).
 
 **Done and proven:** in-memory and Postgres/pgqueuer
 `enqueue → deliver → status` slices. Selective retries cover transport failures,
 timeouts, 429, and 5xx; exponential backoff is globally configured; exhausted
 or non-retryable jobs become `dead`; each attempt records status, latency, and a
-truncated response. Stafett owns job/DLQ/attempt state while pgqueuer owns queue
-mechanics and re-queue timing (ADR 0012). HTTPS-only callbacks; worker httpx2
-timeouts default 30s total / 5s connect. Unit suite plus Postgres integration via
-testcontainers (session container + per-test template DB), Ruff, and strict mypy
-green; test warnings are fatal. JSON encode/decode via orjson codecs.
+truncated response. Outbound callbacks carry Standard Webhooks
+`webhook-id`/`webhook-timestamp`/`webhook-signature` (job UUID stable across
+retries); golden vector + live verify tests green. Stafett owns job/DLQ/attempt
+state while pgqueuer owns queue mechanics and re-queue timing (ADR 0012).
+HTTPS-only callbacks; worker httpx2 timeouts default 30s total / 5s connect.
+Unit suite plus Postgres integration via testcontainers (session container +
+per-test template DB), Ruff, and strict mypy green; test warnings are fatal.
+JSON encode/decode via orjson codecs.
 
 **Open (deferred, not Phase 2 core):** SSRF/private-IP blocklist on
 `callback_url`; API auth / rate limits (ADR 0004) before internet exposure;
 `worker_factory` / `production_lifespan` still lightly covered.
 
-**Repo:** `main` matches `origin/main`.
+**Repo:** `main` is ahead of `origin/main` by the HMAC signing commit.
 
 ---
 
@@ -80,6 +85,8 @@ green; test warnings are fatal. JSON encode/decode via orjson codecs.
   dropped. TLS now uses the system trust store; test warnings are fatal.
 - **0015** — `orjson` for all Stafett-owned JSON encode/decode (payload size
   check + persistence); no stdlib `json.loads`/`dumps` on those paths.
+- **0016** — Standard Webhooks HMAC via official `standardwebhooks`; sign
+  orjson body bytes; `webhook-id` = job UUID (stable across retries).
 
 ## Phase 0 defaults (locked)
 
@@ -146,8 +153,8 @@ The product. Every path needs a test.
 
 - [x] Retries + exponential backoff
 - [x] Max attempts → DLQ
-- [ ] HMAC via **Standard Webhooks** (no custom scheme)
-- [ ] Signature verification golden tests
+- [x] HMAC via **Standard Webhooks** (no custom scheme)
+- [x] Signature verification golden tests
 - [ ] DLQ replay (admin API first)
 - [x] Delivery attempt log (status, latency, truncated response)
 

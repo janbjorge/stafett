@@ -6,7 +6,7 @@ import httpx2
 from pgqueuer import PgQueuer
 from pgqueuer.types import QueueExecutionMode
 
-from stafett.adapters.http import HttpxCallbackClient
+from stafett.adapters.http import HttpxCallbackClient, StandardWebhooksSigner
 from stafett.adapters.persistence import (
     PgDeliveryAttemptLog,
     open_connection,
@@ -16,6 +16,9 @@ from stafett.adapters.queue.pgqueuer_backend import PgQueuerBackend
 from stafett.adapters.queue.pgqueuer_worker import register_delivery_entrypoint
 from stafett.domain.jobs import DeliveryService, Job, JobStatus, RetryPolicy, TenantId
 
+SIGNER = StandardWebhooksSigner.from_secret(
+    "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"
+)
 
 async def test_pgqueuer_delivers_enqueued_job_and_updates_status(dsn: str) -> None:
     hits: list[str] = []
@@ -46,7 +49,7 @@ async def test_pgqueuer_delivers_enqueued_job_and_updates_status(dsn: str) -> No
         ) as client:
             delivery = DeliveryService(
                 backend,
-                HttpxCallbackClient(client),
+                HttpxCallbackClient(client, SIGNER),
                 RetryPolicy(),
                 PgDeliveryAttemptLog(pool),
             )
@@ -100,7 +103,7 @@ async def test_pgqueuer_retries_then_moves_job_to_dlq(dsn: str) -> None:
         ) as client:
             delivery = DeliveryService(
                 backend,
-                HttpxCallbackClient(client),
+                HttpxCallbackClient(client, SIGNER),
                 RetryPolicy(
                     max_attempts=2,
                     initial_delay=timedelta(),

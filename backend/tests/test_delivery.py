@@ -1,6 +1,6 @@
 import httpx2
 
-from stafett.adapters.http import HttpxCallbackClient
+from stafett.adapters.http import HttpxCallbackClient, StandardWebhooksSigner
 from stafett.adapters.queue import (
     InMemoryBackend,
     InMemoryDeliveryLog,
@@ -16,7 +16,13 @@ from stafett.domain.jobs import (
 )
 
 TENANT = TenantId("t1")
+SIGNER = StandardWebhooksSigner.from_secret(
+    "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"
+)
 
+
+def _client(http: httpx2.AsyncClient) -> HttpxCallbackClient:
+    return HttpxCallbackClient(http, SIGNER)
 
 async def test_successful_delivery_marks_delivered() -> None:
     backend = InMemoryBackend()
@@ -37,7 +43,7 @@ async def test_successful_delivery_marks_delivered() -> None:
     async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as client:
         delivery = DeliveryService(
             backend,
-            HttpxCallbackClient(client),
+            _client(client),
             RetryPolicy(),
             attempt_log,
         )
@@ -68,7 +74,7 @@ async def test_server_error_marks_retrying() -> None:
     async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as client:
         delivery = DeliveryService(
             backend,
-            HttpxCallbackClient(client),
+            _client(client),
             RetryPolicy(),
             attempt_log,
         )
@@ -94,7 +100,7 @@ async def test_transport_error_marks_retrying() -> None:
     async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as client:
         delivery = DeliveryService(
             backend,
-            HttpxCallbackClient(client),
+            _client(client),
             RetryPolicy(),
             attempt_log,
         )
@@ -119,7 +125,7 @@ async def test_callback_timeout_marks_retrying() -> None:
     async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as client:
         delivery = DeliveryService(
             backend,
-            HttpxCallbackClient(client),
+            _client(client),
             RetryPolicy(),
             attempt_log,
         )
@@ -144,7 +150,7 @@ async def test_client_error_goes_directly_to_dead() -> None:
     async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as client:
         delivery = DeliveryService(
             backend,
-            HttpxCallbackClient(client),
+            _client(client),
             RetryPolicy(),
             attempt_log,
         )
@@ -170,7 +176,7 @@ async def test_retryable_error_goes_dead_at_max_attempts() -> None:
     async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as client:
         delivery = DeliveryService(
             backend,
-            HttpxCallbackClient(client),
+            _client(client),
             RetryPolicy(max_attempts=1),
             attempt_log,
         )

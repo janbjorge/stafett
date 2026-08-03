@@ -28,10 +28,13 @@ class CallbackClientPort(Protocol):
         *,
         payload: object,
         headers: Mapping[str, str],
+        msg_id: str,
     ) -> CallbackResult:
         """Return the callback response metadata.
 
-        Raise ``CallbackDeliveryError`` when transport fails.
+        ``msg_id`` is the stable webhook identifier (job id) used for
+        Standard Webhooks signing. Raise ``CallbackDeliveryError`` when
+        transport fails.
         """
         ...
 

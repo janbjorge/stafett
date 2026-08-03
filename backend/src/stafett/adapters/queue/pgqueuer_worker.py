@@ -12,7 +12,7 @@ import httpx2
 from pgqueuer import Job as PgQueuerJob
 from pgqueuer import PgQueuer, RetryRequested
 
-from stafett.adapters.http import HttpxCallbackClient
+from stafett.adapters.http import HttpxCallbackClient, StandardWebhooksSigner
 from stafett.adapters.persistence import (
     PgDeliveryAttemptLog,
     open_connection,
@@ -88,9 +88,12 @@ async def worker_factory() -> AsyncIterator[PgQueuer]:
             max_delay=timedelta(seconds=settings.retry_max_delay_seconds),
             multiplier=settings.retry_backoff_multiplier,
         )
+        signer = StandardWebhooksSigner.from_secret(
+            settings.signing_secret.get_secret_value()
+        )
         delivery = DeliveryService(
             backend,
-            HttpxCallbackClient(client),
+            HttpxCallbackClient(client, signer),
             policy,
             PgDeliveryAttemptLog(pool),
         )
