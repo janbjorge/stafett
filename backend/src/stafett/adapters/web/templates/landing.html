@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Stafett — HTTP job queue with signed, retried callbacks{% endblock %}
+{% block title %}Stafett: an HTTP job queue with signed, retried callbacks{% endblock %}
 
 {% block body %}
 <div class="landing">
@@ -9,8 +9,8 @@
   <p>
     Stafett takes a job over HTTP and delivers it to your HTTPS callback with
     retries, exponential backoff, Standard Webhooks HMAC signing, and a
-    dead-letter queue. There is no broker to operate, no worker to deploy, and
-    no SDK to install — an HTTP request in, an HTTP request out.
+    dead-letter queue. There is no broker to operate, no worker to deploy, no
+    SDK to install. Just an HTTP request in and an HTTP request out.
   </p>
   <pre>curl -X POST https://your-stafett/enqueue \
   -H 'Authorization: Bearer stf_…' \
@@ -51,7 +51,7 @@
         <div>
           <strong>We retry what deserves it.</strong> Connection failures,
           timeouts, <span class="mono">429</span> and <span class="mono">5xx</span>
-          are retried on an exponential backoff — one second, then doubling,
+          are retried on an exponential backoff: one second, then doubling,
           capped at five minutes. Other <span class="mono">4xx</span> responses
           are treated as your rejection and are not retried.
         </div>
@@ -100,7 +100,7 @@
           <span class="mono">GET /jobs/{id}</span> reports
           <span class="mono">queued</span>, <span class="mono">delivering</span>,
           <span class="mono">delivered</span>, <span class="mono">retrying</span>,
-          or <span class="mono">dead</span>, plus the attempts spent — the
+          or <span class="mono">dead</span>, plus the attempts spent. It's the
           call-now, fetch-later shape agents expect.
         </p>
       </div>
@@ -108,8 +108,8 @@
         <div class="eyebrow eyebrow-dense">A control plane</div>
         <p>
           Throughput and failure metrics, a searchable job ledger, the delivery
-          log for any single job, and the dead-letter queue — updating live as
-          jobs move.
+          log for any single job, and the dead-letter queue, all updating live
+          as jobs move.
         </p>
       </div>
       <div class="card">
@@ -147,14 +147,14 @@ content-type: application/json
     <ul class="landing-list">
       <li>sustained throughput far beyond ten thousand jobs a second;</li>
       <li>CPU- or GPU-heavy work, which belongs on dedicated workers;</li>
-      <li>multi-region writes — Stafett scales up, not out;</li>
+      <li>multi-region writes, since Stafett scales up, not out;</li>
       <li>DAGs, fan-out, or long-running orchestration;</li>
       <li>latency-sensitive interactive paths, which are better handled inline.</li>
     </ul>
   </section>
 
   <div class="landing-foot">
-    <span>Pre-alpha. Delivery is at-least-once — make your handlers idempotent.</span>
+    <span>Pre-alpha. Delivery is at-least-once, so make your handlers idempotent.</span>
     <a href="/docs">Read the documentation &rarr;</a>
   </div>
 </div>
