@@ -10,6 +10,7 @@ callback URL with credentials, or signing key.
 
 from __future__ import annotations
 
+import hashlib
 import tempfile
 from collections.abc import Mapping
 from datetime import datetime
@@ -27,6 +28,39 @@ from stafett.domain.jobs.models import utcnow
 
 TEMPLATES = Path(__file__).parent / "templates"
 STATIC = Path(__file__).parent / "static"
+
+
+def _digests(root: Path) -> Mapping[str, str]:
+    """Map each static file to a short digest of its contents.
+
+    ``ImmutableStaticFiles`` tells browsers to keep an asset for a year without
+    revalidating, so the URL has to change whenever the bytes do. The package
+    version cannot carry that: it is bumped by hand and sits still across
+    deploys, which would leave an edited stylesheet frozen in every browser that
+    had already loaded it. A content digest changes exactly when the file does,
+    and only then.
+
+    Built at import, so no request pays for the hashing and no request blocks the
+    event loop reading files. The assets cannot change under a running container.
+    """
+    if not root.is_dir():
+        return {}
+    return {
+        file.relative_to(root).as_posix(): hashlib.sha256(
+            file.read_bytes()
+        ).hexdigest()[:12]
+        for file in sorted(root.rglob("*"))
+        if file.is_file()
+    }
+
+
+ASSET_DIGESTS = _digests(STATIC)
+
+
+def asset_url(path: str) -> str:
+    """Content-addressed URL for a static asset."""
+    digest = ASSET_DIGESTS.get(path)
+    return f"/static/{path}?v={digest}" if digest else f"/static/{path}"
 
 # Status -> CSS modifier. Keeps colour semantics in one place so a template
 # never hardcodes a token: queued muted, delivering signal, retrying amber,

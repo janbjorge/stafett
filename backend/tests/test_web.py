@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 from collections.abc import Iterator
 
@@ -9,6 +10,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from stafett.adapters.queue import InMemoryBackend
+from stafett.adapters.web.routes import static
+from stafett.adapters.web.templating import STATIC
 from stafett.app import create_app, create_site_app
 from stafett.config import get_settings
 from stafett.domain.jobs import Job, JobStatus, TenantId
@@ -78,8 +81,27 @@ def test_public_site_exposes_only_marketing_docs_and_health() -> None:
 
     assert 'href="/app"' not in client.get("/").text
     docs = client.get("/docs").text
-    assert 'href="/app"' not in docs
-    assert 'href="/api-docs"' not in docs
+    # The site-only sidebar chrome must not advertise the dashboard or the
+    # OpenAPI explorer, even though shared Markdown may still mention them.
+    assert 'class="navitem" href="/app"' not in docs
+    assert ">OpenAPI explorer<" not in docs
+    assert "Control plane" not in docs
+
+
+def test_memory_app_exposes_dashboard_and_gates_the_api() -> None:
+    from stafett.app import memory_app
+
+    client = TestClient(memory_app, follow_redirects=False)
+
+    assert client.get("/").status_code == 200
+    assert client.get("/docs").status_code == 200
+    assert client.get("/health").status_code == 200
+    assert client.get("/api-docs").status_code == 200
+    assert client.get("/app").status_code == 303
+    assert client.get("/login").status_code == 200
+    assert client.post(
+        "/enqueue", json={"callback_url": "https://example.com/hook"}
+    ).status_code == 401
 
 
 def test_landing_explains_the_delivery_contract() -> None:
@@ -132,6 +154,56 @@ def test_docs_index_is_stafett_documentation_not_swagger() -> None:
     # The OpenAPI schema and its explorer stay reachable, just not on /docs.
     assert client.get("/openapi.json").status_code == 200
     assert client.get("/api-docs").status_code == 200
+
+
+def test_openapi_explorer_is_served_without_a_cdn_or_inline_script() -> None:
+    """FastAPI's own Swagger page violates the CSP, so we serve our own."""
+    client = _client()
+    page = client.get("/api-docs")
+    assert page.status_code == 200
+
+    assert 'id="swagger-ui"' in page.text
+    assert "/static/vendor/swagger-ui-bundle.js" in page.text
+    assert "/static/vendor/swagger-ui.css" in page.text
+    assert "/static/api-docs.js" in page.text
+    # Nothing off-origin, and no inline boot call.
+    assert "cdn.jsdelivr.net" not in page.text
+    assert "fastapi.tiangolo.com" not in page.text
+    assert "SwaggerUIBundle(" not in page.text
+
+    # The assets themselves have to exist on our origin.
+    for asset in (
+        "/static/vendor/swagger-ui-bundle.js",
+        "/static/vendor/swagger-ui.css",
+        "/static/api-docs.js",
+    ):
+        assert client.get(asset).status_code == 200
+
+    # And the spec the explorer loads.
+    assert client.get("/openapi.json").status_code == 200
+
+
+def test_docs_keep_the_control_plane_sidebar_for_an_operator() -> None:
+    """Swapping navigation mid-session shows up as a flicker under hx-boost."""
+    client = _logged_in()
+    shell = client.get("/app").text
+    docs = client.get("/docs/api-reference").text
+
+    for navitem in ("Overview", "Jobs", "Tokens", "Quickstart", "API reference"):
+        assert f">{navitem}<" in shell
+        assert f">{navitem}<" in docs
+
+    # The standalone docs navigation must not appear inside the operator shell.
+    assert "Stafett documentation" not in docs
+    assert ">Dashboard<" not in docs
+    # And the page still renders its content.
+    assert "api.stafett.dev" in docs
+
+
+def test_docs_use_the_public_shell_without_a_session() -> None:
+    docs = _client().get("/docs/api-reference").text
+    assert "Stafett documentation" in docs
+    assert ">Overview<" not in docs
 
 
 def test_docs_page_renders_markdown_as_html() -> None:
@@ -536,7 +608,16 @@ def test_csp_allows_the_font_origins_and_nothing_else_third_party() -> None:
 
 @pytest.mark.parametrize(
     "path",
-    ["/", "/login", "/app", "/app/jobs", "/app/dlq", "/app/tokens", "/docs"],
+    [
+        "/",
+        "/login",
+        "/app",
+        "/app/jobs",
+        "/app/dlq",
+        "/app/tokens",
+        "/docs",
+        "/api-docs",
+    ],
 )
 def test_no_page_uses_an_inline_style_or_script(path: str) -> None:
     """`style-src 'self'` covers style attributes, so an inline one is dead markup.
@@ -561,8 +642,54 @@ def test_sparkline_sizes_bars_with_classes_not_inline_heights() -> None:
 
 
 def test_versioned_static_assets_are_cached_immutably() -> None:
-    response = _client().get("/static/vendor/htmx.min.js?v=0.1.0")
+    response = _client().get(static("vendor/htmx.min.js"))
+    assert response.status_code == 200
     assert response.headers["cache-control"] == "public, max-age=31536000, immutable"
+
+
+def test_asset_urls_are_content_addressed_not_version_stamped() -> None:
+    """A year-long immutable cache is only safe if editing a file moves its URL.
+
+    The package version is bumped by hand and sits still across deploys, so
+    stamping it would freeze an edited asset in every browser that already had
+    it.
+    """
+    from stafett import __version__
+
+    css, js = static("site.css"), static("app.js")
+    assert f"?v={__version__}" not in css
+    assert css.split("?v=")[1] != js.split("?v=")[1]
+
+    # And the digest has to track the bytes actually on disk.
+    digest = hashlib.sha256((STATIC / "site.css").read_bytes()).hexdigest()[:12]
+    assert css == f"/static/site.css?v={digest}"
+
+
+def test_htmx_indicator_styles_come_from_the_stylesheet_not_an_injected_block() -> None:
+    """htmx inserts a <style> element for these unless configured otherwise.
+
+    `style-src 'self'` blocks that element, and site.css already carries the same
+    rules, so the injected copy is redundant as well as refused.
+    """
+    assert '"includeIndicatorStyles":false' in _logged_in().get("/app").text
+    assert ".htmx-indicator" in (STATIC / "site.css").read_text()
+
+
+def test_pages_declare_an_icon_so_the_browser_stops_probing_favicon_ico() -> None:
+    client = _client()
+    assert 'rel="icon"' in client.get("/").text
+    assert client.get(static("favicon.svg")).status_code == 200
+
+
+@pytest.mark.parametrize("path", ["/", "/docs", "/api-docs", "/login", "/app"])
+def test_rendered_pages_are_never_cached(path: str) -> None:
+    """Otherwise a deploy leaves stale HTML pointing at assets that have moved.
+
+    The default lives in the header middleware rather than at each route, so a
+    new page cannot forget it.
+    """
+    client = _logged_in()
+    assert client.get(path).headers["cache-control"] == "no-store"
 
 
 def test_csp_permits_speculation_rules_but_no_executable_inline_script() -> None:

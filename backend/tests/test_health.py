@@ -9,3 +9,8 @@ def test_health_ok() -> None:
     resp = client.get("/health")
     assert resp.status_code == 200
     assert resp.json() == {"status": "ok", "version": __version__}
+
+
+def test_health_is_excluded_from_openapi() -> None:
+    schema = TestClient(create_app()).get("/openapi.json").json()
+    assert "/health" not in schema["paths"]

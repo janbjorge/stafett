@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Path
 
-from stafett.adapters.api.deps import JobServiceDependency, TenantDependency
+from stafett.adapters.api.deps import (
+    JobServiceDependency,
+    TenantDependency,
+    bearer_scheme,
+)
 from stafett.adapters.api.schemas import (
     EnqueueRequest,
     EnqueueResponse,
@@ -13,15 +17,47 @@ from stafett.adapters.api.schemas import (
 from stafett.domain.jobs.errors import JobNotFoundError
 from stafett.domain.jobs.models import EnqueueJob, JobId
 
-router = APIRouter(tags=["jobs"])
+router = APIRouter(tags=["jobs"], dependencies=[Depends(bearer_scheme)])
+
+_UNAUTHORIZED_RESPONSE = {
+    "description": "Missing, invalid, or revoked bearer token.",
+    "content": {"application/json": {"example": {"detail": "missing bearer token"}}},
+}
 
 
-@router.post("/enqueue", status_code=202)
+@router.post(
+    "/enqueue",
+    status_code=202,
+    summary="Enqueue a job",
+    response_description="The job was accepted and will be delivered at least once.",
+    responses={
+        202: {
+            "content": {
+                "application/json": {
+                    "example": {
+                        "id": "018f3b7c-6c4a-7b32-9f21-2c0a5e4d9b11",
+                        "status": "queued",
+                        "status_url": "/jobs/018f3b7c-6c4a-7b32-9f21-2c0a5e4d9b11",
+                    }
+                }
+            }
+        },
+        401: _UNAUTHORIZED_RESPONSE,
+        422: {"description": "The request body failed validation."},
+    },
+)
 async def enqueue(
     body: EnqueueRequest,
     service: JobServiceDependency,
     tenant: TenantDependency,
 ) -> EnqueueResponse:
+    """Accept a job for delivery.
+
+    Stafett stores the job and POSTs your `payload` to `callback_url` with
+    retries, exponential backoff, and Standard Webhooks signing. Delivery is
+    **at-least-once**, so your handler must be idempotent. Poll `status_url` to
+    follow the outcome.
+    """
     job = await service.enqueue(
         tenant,
         EnqueueJob(
@@ -34,12 +70,29 @@ async def enqueue(
     return EnqueueResponse.from_job(job)
 
 
-@router.get("/jobs/{job_id}")
+@router.get(
+    "/jobs/{job_id}",
+    summary="Fetch job status",
+    response_description="The current status and attempt count for the job.",
+    responses={
+        401: _UNAUTHORIZED_RESPONSE,
+        404: {
+            "description": "No job with this id for the calling tenant.",
+            "content": {"application/json": {"example": {"detail": "job not found"}}},
+        },
+    },
+)
 async def get_job(
-    job_id: JobId,
     service: JobServiceDependency,
     tenant: TenantDependency,
+    job_id: JobId = Path(description="The job id returned by `POST /enqueue`."),
 ) -> JobStatusResponse:
+    """Report where a previously enqueued job is in its lifecycle.
+
+    This is the fetch-later half of the call-now, fetch-later contract: enqueue
+    returns immediately, and this endpoint reports `queued`, `delivering`,
+    `delivered`, `retrying`, or `dead`.
+    """
     try:
         job = await service.get(tenant, job_id)
     except JobNotFoundError as exc:

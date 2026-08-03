@@ -20,7 +20,6 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from markdown_it import MarkdownIt
 from sse_starlette.sse import EventSourceResponse
 
-from stafett import __version__
 from stafett.adapters.web import docs as docs_source
 from stafett.adapters.web.deps import ControlPlane, control_plane
 from stafett.adapters.web.security import (
@@ -32,7 +31,7 @@ from stafett.adapters.web.security import (
     no_store,
     operator_name,
 )
-from stafett.adapters.web.templating import build_environment
+from stafett.adapters.web.templating import asset_url, build_environment
 from stafett.config import Settings, get_settings
 from stafett.domain.auth import MAX_TOKEN_NAME_LENGTH, ApiTokenId
 from stafett.domain.jobs.errors import JobNotFoundError, JobNotReplayableError
@@ -64,8 +63,8 @@ ControlPlaneDependency = Annotated[ControlPlane, Depends(control_plane)]
 
 
 def static(path: str) -> str:
-    """Versioned static URL so a deploy busts any cached asset."""
-    return f"/static/{path}?v={__version__}"
+    """Content-addressed static URL, so editing an asset busts its cache."""
+    return asset_url(path)
 
 
 # The dashboard is single-tenant for now; ADR 0004 keeps tenant_id on every job
@@ -777,11 +776,44 @@ async def docs_page(request: Request, slug: str) -> Response:
     return await _docs_page(request, slug)
 
 
+@router.get("/api-docs")
+async def api_docs(request: Request) -> HTMLResponse:
+    """Serve the OpenAPI explorer with vendored assets.
+
+    Registered here rather than left to FastAPI so the page can reference the
+    Swagger bundle on our own origin and keep its boot call out of the markup.
+    """
+    return await _render(request, "api_docs.html", with_csrf=False)
+
+
+# Sidebar highlight for a docs page shown inside the control-plane shell.
+DOCS_ACTIVE = {
+    "getting-started": "docs-quickstart",
+    "api-reference": "docs-api",
+}
+
+
 async def _docs_page(request: Request, slug: str) -> Response:
     pages = docs_source.available()
     page = next((item for item in pages if item.slug == slug), None)
     if page is None:
         raise HTTPException(status_code=404, detail="documentation page not found")
+
+    content = _markdown.render(docs_source.read(page))
+
+    # An operator keeps the control-plane sidebar; swapping to the standalone
+    # docs navigation mid-session reads as a flicker under hx-boost.
+    if is_authenticated(request):
+        return no_store(
+            await _render(
+                request,
+                "docs_app.html",
+                active=DOCS_ACTIVE.get(slug),
+                page_title=page.title,
+                content=content,
+                dead_count=await _dead_count(request),
+            )
+        )
 
     return await _render(
         request,
@@ -789,7 +821,15 @@ async def _docs_page(request: Request, slug: str) -> Response:
         page_title=page.title,
         pages=pages,
         slug=slug,
-        content=_markdown.render(docs_source.read(page)),
+        content=content,
     )
+
+
+async def _dead_count(request: Request) -> int:
+    """DLQ badge count for the shell, or zero where no read model is wired."""
+    plane = getattr(request.app.state, "control_plane", None)
+    if not isinstance(plane, ControlPlane):
+        return 0
+    return (await plane.reads.metrics(current_tenant())).dead
 
 

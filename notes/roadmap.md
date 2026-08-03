@@ -19,7 +19,19 @@ section at the end of a working session; keep it short and factual.
 limits — the last blockers before any public deploy. API auth now exists
 (bearer tokens), so ADR 0004's auth item is closed but egress control is not.
 
-**Just landed:** ADR 0024 corrects the product thesis: Stafett is the hosted
+**Just landed:** the OpenAPI explorer is ours now. FastAPI's Swagger page pulls
+the bundle from a CDN and inlines its boot call, so the strict CSP blanked it:
+`/api-docs` is a template with `swagger-ui-dist` 5.29.0 vendored beside htmx and
+the boot call in `static/api-docs.js`. Three CSP/caching bugs it exposed are
+fixed too. Static URLs carry a content digest instead of `?v=<package version>`,
+which never moved across deploys and so froze edited assets behind a year-long
+`immutable`. Rendered HTML defaults to `no-store` in `SecurityHeadersMiddleware`
+rather than per route, which is how the explorer shipped cacheable in the first
+place. And htmx's injected indicator `<style>` is off via `<meta
+name="htmx-config">` — site.css already had those rules. `/health` is out of the
+schema, and there is a favicon. 193 tests, Ruff, and strict mypy green.
+
+**Earlier:** ADR 0024 corrects the product thesis: Stafett is the hosted
 relay customers pay us to operate. They enqueue at `api.stafett.dev`; Stafett
 owns the queue and calls their HTTPS endpoint with retries, signing, DLQ, and
 replay. The public landing/about pages now explain that direction, and `/docs`
@@ -27,15 +39,13 @@ is intentionally limited to a real hosted quickstart and API reference.
 Billing remains deferred under ADR 0017. All 178 tests, Ruff, and strict mypy
 are green.
 
-**Fly deploy prep:** scope was reduced to the landing page and public docs
-until the relay's public-deploy blockers are closed. `deploy/fly.toml` now runs
-the database-free `site_app` on one auto-stopping 256 MB Machine in `ams`; API,
-dashboard, worker, and migrations are not exposed. It is live at
-`https://stafett.fly.dev/`; all public routes and the negative API/dashboard
-route checks pass. The Docker runtime remains slim and reusable for the
-eventual relay. Operator runbook: `docs/deployment.md`.
+**Fly deploy prep:** live preview at `https://stafett.dev` now runs
+`memory_app` (landing + docs + control plane + token-gated API) on one
+auto-stopping 256 MB Machine. State is in-process only — auto-stop wipes
+jobs/tokens, and there is still no delivery worker. Operator secrets are set
+on Fly. Postgres/worker remain blocked on SSRF + rate limits.
 
-**Earlier:** a fidelity pass over the dashboard against the design reference.
+**Before that:** a fidelity pass over the dashboard against the design reference.
 The overview's recent-jobs table is back to the design's five columns with a bare
 attempt count (the ledger keeps Created, the attempt budget, and the view link);
 the sparkline fades older buckets by opacity instead of drawing every bar at one

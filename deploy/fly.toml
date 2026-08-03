@@ -15,17 +15,22 @@ swap_size_mb = 256
   dockerfile = "Dockerfile"
 
 [processes]
-  web = "gunicorn stafett.app:site_app -k uvicorn.workers.UvicornWorker -b 0.0.0.0:8000 --access-logfile - --graceful-timeout 25"
+  # In-memory preview: landing, docs, dashboard, and API in one process.
+  # No Postgres and no delivery worker — queued jobs are not delivered, and
+  # auto-stop wipes all in-process state (jobs, tokens).
+  web = "gunicorn stafett.app:memory_app -k uvicorn.workers.UvicornWorker -b 0.0.0.0:8000 --access-logfile - --graceful-timeout 25"
 
 [env]
   PORT = "8000"
   PRIMARY_REGION = "ams"
+  # Required by Settings; never opened by memory_app.
+  STAFETT_DATABASE_URL = "postgresql://memory:memory@127.0.0.1:1/memory"
 
 [http_service]
   processes = ["web"]
   internal_port = 8000
   force_https = true
-  # This deploy serves only public pages, so it can stop completely when idle.
+  # Preview can stop completely when idle. Expect cold starts and empty state.
   auto_stop_machines = "stop"
   auto_start_machines = true
   min_machines_running = 0

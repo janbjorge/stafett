@@ -6,11 +6,17 @@ from the public docs.
 Do not expose the service publicly until callback URL egress blocks private and
 unsafe destinations and API rate limits are in place.
 
-## Current public-site deployment
+## Current in-memory preview deployment
 
-The current Fly app serves only the landing page, about page, public docs,
-static assets, and `/health`. It has no database, queue worker, release
-migrations, API, OpenAPI explorer, login, or dashboard.
+The current Fly app runs `stafett.app:memory_app`: landing, about, public docs,
+the control plane at `/app`, OpenAPI at `/api-docs`, and the job API — all
+backed by in-process memory. There is no Postgres and no delivery worker.
+
+Consequences of that shape:
+
+- Auto-stop or restart wipes jobs and API tokens.
+- Enqueued jobs are visible in the dashboard but are not delivered.
+- `/enqueue` requires a bearer token created in the control plane.
 
 It runs one `shared-cpu-1x` Machine with 256 MB RAM and 256 MB swap. Fly Proxy
 stops the Machine when idle and starts it on the next request; expect a cold
@@ -18,13 +24,18 @@ start after idle periods.
 
 ```bash
 fly apps create stafett --org personal
+fly secrets set --app stafett \
+  STAFETT_SIGNING_SECRET='whsec_…' \
+  STAFETT_OPERATOR_PASSWORD='…' \
+  STAFETT_SESSION_SECRET='…'
 fly config validate --config deploy/fly.toml
 fly deploy --config deploy/fly.toml --ha=false
-curl https://stafett.fly.dev/health
+curl https://stafett.dev/health
 ```
 
-`--ha=false` prevents Fly's first deploy from creating a second Machine. No
-application secrets are required for this site-only mode.
+`--ha=false` prevents Fly's first deploy from creating a second Machine.
+`STAFETT_DATABASE_URL` is set in `fly.toml` to a dummy value that `memory_app`
+never opens.
 
 ## Future relay deployment
 

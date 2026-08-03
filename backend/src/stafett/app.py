@@ -56,8 +56,37 @@ SESSION_COOKIE = "stafett_session"
 SESSION_MAX_AGE_SECONDS = 12 * 60 * 60
 
 # Interactive OpenAPI explorer. Not on /docs: that belongs to the prose
-# documentation the sidebar links to.
+# documentation the sidebar links to. Served by our own route (see
+# ``adapters.web.routes``) rather than FastAPI's built-in page, which loads
+# Swagger UI from a CDN and inlines its boot call — both refused by the
+# dashboard CSP.
 SWAGGER_URL = "/api-docs"
+
+API_DESCRIPTION = """\
+Stafett is a hosted HTTP delivery queue. `POST /enqueue` a payload and an HTTPS
+callback URL; Stafett stores the job and calls you back with retries,
+exponential backoff, and [Standard Webhooks](https://www.standardwebhooks.com/)
+signing, then holds anything that runs out of attempts in a replayable
+dead-letter queue.
+
+**Delivery is at-least-once** — a callback can arrive more than once, so make
+your handler idempotent. The `webhook-id` header is the job id and is a stable
+idempotency key across retries.
+
+Authenticate with a tenant API token (`Authorization: Bearer stf_…`) created in
+the control plane.
+"""
+
+OPENAPI_TAGS = [
+    {
+        "name": "jobs",
+        "description": "Enqueue jobs and poll their delivery status.",
+    },
+    {
+        "name": "ops",
+        "description": "Operational probes. No authentication required.",
+    },
+]
 
 
 def create_app(
@@ -84,12 +113,16 @@ def create_app(
     app = FastAPI(
         title="Stafett",
         version=__version__,
+        summary="Hosted HTTP delivery queue: POST a job, we call your URL back.",
+        description=API_DESCRIPTION,
+        openapi_tags=OPENAPI_TAGS,
+        contact={"name": "Stafett", "url": "https://stafett.dev"},
+        license_info={"name": "MIT"},
         lifespan=lifespan,
-        # /docs is the human documentation shell, so the interactive API
-        # explorer moves aside. Routes are matched in registration order and
-        # FastAPI registers its own first, so leaving this at the default would
-        # shadow the docs pages entirely.
-        docs_url=SWAGGER_URL,
+        # Both built-in doc pages are off: /docs is the human documentation
+        # shell, and the explorer at SWAGGER_URL is served from our own
+        # CSP-clean template. The OpenAPI schema itself stays at /openapi.json.
+        docs_url=None,
         redoc_url=None,
     )
 
@@ -234,3 +267,7 @@ async def production_lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = create_app(lifespan=production_lifespan)
 site_app = create_site_app()
+# Preview / demo on Fly without Postgres. State lives in this process only:
+# auto-stop or restart wipes jobs and API tokens, and nothing delivers callbacks
+# until a real queue + worker are attached.
+memory_app = create_app(require_api_token=True)

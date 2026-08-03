@@ -5,12 +5,23 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, status
+from fastapi.security import HTTPBearer
 
 from stafett.domain.auth import ApiTokenService
 from stafett.domain.jobs.models import TenantId
 from stafett.domain.jobs.ports.input import JobServicePort
 
 DEFAULT_TENANT: TenantId = TenantId("default")
+
+# Documents the bearer scheme in OpenAPI (the "Authorize" button in the
+# explorer). ``auto_error=False`` keeps this purely descriptive: the actual
+# check stays in ``current_tenant`` so enforcement is decided by the
+# composition root, not the presence of a header.
+bearer_scheme = HTTPBearer(
+    auto_error=False,
+    scheme_name="StafettApiToken",
+    description="Tenant API token issued in the control plane, e.g. `stf_…`.",
+)
 
 
 def get_job_service(request: Request) -> JobServicePort:

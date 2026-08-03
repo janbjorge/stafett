@@ -5,6 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Stafett{% endblock %}</title>
 {#
+  htmx injects a <style> block for its indicator classes unless told not to,
+  which `style-src 'self'` refuses. site.css already carries those rules, so the
+  injected copy is redundant as well as blocked. htmx reads this meta at load;
+  it is configuration data, not an inline script.
+#}
+<meta name="htmx-config" content='{"includeIndicatorStyles":false}'>
+<link rel="icon" href="{{ static('favicon.svg') }}" type="image/svg+xml">
+{#
   Inter carries the design, including the 850 display weight behind the wordmark,
   the page headings, and the metric numbers. Nothing in the stack synthesises
   that weight, so the face has to be real. site.css still lists a local Inter and

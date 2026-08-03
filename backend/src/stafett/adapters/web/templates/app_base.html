@@ -51,6 +51,9 @@
       <div class="navlabel">Docs</div>
       <a class="navitem{{ ' active' if active == 'docs-quickstart' }}" href="/docs/getting-started">Quickstart</a>
       <a class="navitem{{ ' active' if active == 'docs-api' }}" href="/docs/api-reference">API reference</a>
+      {# Swagger UI boots its own scripts, so it needs a real navigation
+         rather than an hx-boost swap into this shell. #}
+      <a class="navitem" href="/api-docs" hx-boost="false">OpenAPI explorer</a>
     </div>
     <div class="sidebar-foot">
       {{ operator }} ·

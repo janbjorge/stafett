@@ -8,6 +8,10 @@ All job endpoints require:
 Authorization: Bearer stf_…
 ```
 
+Prefer to click around? The [interactive OpenAPI explorer](/api-docs) has the
+full schema, request/response examples, and a built-in "Authorize" button, and
+the raw spec is at [`/openapi.json`](/openapi.json).
+
 ## Enqueue
 
 `POST /enqueue`

@@ -31,10 +31,35 @@ HttpsUrl = Annotated[
 
 
 class EnqueueRequest(BaseModel):
-    callback_url: HttpsUrl
-    payload: JsonValue = None
-    headers: dict[str, str] = Field(default_factory=dict)
-    delay_seconds: int = Field(default=0, ge=0)
+    model_config = {
+        "json_schema_extra": {
+            "examples": [
+                {
+                    "callback_url": "https://api.example.com/hooks/ship",
+                    "payload": {"order": 42},
+                    "headers": {"x-source": "checkout"},
+                    "delay_seconds": 0,
+                }
+            ]
+        }
+    }
+
+    callback_url: HttpsUrl = Field(
+        description="HTTPS endpoint Stafett POSTs the signed payload to.",
+    )
+    payload: JsonValue = Field(
+        default=None,
+        description="Arbitrary JSON delivered verbatim. Up to 1 MiB encoded.",
+    )
+    headers: dict[str, str] = Field(
+        default_factory=dict,
+        description="Extra request headers to forward. Up to 50 entries.",
+    )
+    delay_seconds: int = Field(
+        default=0,
+        ge=0,
+        description="Seconds to wait before the first delivery attempt.",
+    )
 
     @field_validator("payload")
     @classmethod
@@ -60,9 +85,9 @@ class EnqueueRequest(BaseModel):
 
 
 class EnqueueResponse(BaseModel):
-    id: JobId
-    status: JobStatus
-    status_url: str
+    id: JobId = Field(description="Stable job id. Also the Standard Webhooks id.")
+    status: JobStatus = Field(description="Lifecycle state, `queued` on accept.")
+    status_url: str = Field(description="Relative path to poll for job status.")
 
     @classmethod
     def from_job(cls, job: Job) -> EnqueueResponse:
@@ -74,10 +99,12 @@ class EnqueueResponse(BaseModel):
 
 
 class JobStatusResponse(BaseModel):
-    id: JobId
-    status: JobStatus
-    attempts: int
-    created_at: datetime
+    id: JobId = Field(description="The job id.")
+    status: JobStatus = Field(
+        description="One of queued, delivering, delivered, retrying, dead.",
+    )
+    attempts: int = Field(description="Delivery attempts made so far.")
+    created_at: datetime = Field(description="When the job was enqueued (UTC).")
 
     @classmethod
     def from_job(cls, job: Job) -> JobStatusResponse:
@@ -90,5 +117,5 @@ class JobStatusResponse(BaseModel):
 
 
 class HealthResponse(BaseModel):
-    status: str
-    version: str
+    status: str = Field(description="Always `ok` when the process is serving.")
+    version: str = Field(description="Running Stafett version.")

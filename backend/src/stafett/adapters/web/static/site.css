@@ -973,6 +973,15 @@ td.mono {
   line-height: 1.7;
 }
 
+/* OpenAPI explorer page. Swagger UI ships its own layout, so this only supplies
+   the outer gutter and the link back to the prose reference. */
+.explorer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 24px 24px 48px;
+}
+
 .prose h1,
 .prose h2,
 .prose h3 {

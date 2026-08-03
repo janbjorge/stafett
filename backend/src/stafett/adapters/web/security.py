@@ -22,6 +22,13 @@ SSE_PATH_PREFIX = "/events/"
 
 STATIC_CACHE_CONTROL = "public, max-age=31536000, immutable"
 
+# Default for everything that is not a static file. Rendered HTML is
+# session-dependent — a docs page swaps its whole shell once an operator logs in
+# — and it embeds content-addressed asset URLs, so a copy kept across a deploy
+# would go on requesting assets that have moved. Static responses set their own
+# far-future policy and keep it, because an explicit header wins below.
+DEFAULT_CACHE_CONTROL = "no-store"
+
 # All executable code is served from this origin: htmx and the
 # progressive-enhancement script are vendored. No 'unsafe-inline' anywhere.
 #
@@ -55,6 +62,7 @@ CONTENT_SECURITY_POLICY = "; ".join(
 )
 
 SECURITY_HEADERS = {
+    "cache-control": DEFAULT_CACHE_CONTROL,
     "content-security-policy": CONTENT_SECURITY_POLICY,
     "x-content-type-options": "nosniff",
     "referrer-policy": "same-origin",
@@ -112,12 +120,12 @@ class SseSafeGZipMiddleware:
 
 
 class ImmutableStaticFiles(StaticFiles):
-    """Serve versioned assets with a far-future immutable cache.
+    """Serve content-addressed assets with a far-future immutable cache.
 
-    Every asset URL carries a ``?v=<version>`` built by ``routes.static``, so a
-    deploy changes the URL and the old entry can never be served. That makes it
-    safe to skip revalidation entirely rather than paying a 304 round-trip per
-    asset per page load.
+    Every asset URL carries a ``?v=<digest of the file>`` built by
+    ``routes.static``, so editing an asset changes its URL and the stale entry
+    can never be served again. That makes it safe to skip revalidation entirely
+    rather than paying a 304 round-trip per asset per page load.
     """
 
     def file_response(self, *args: object, **kwargs: object) -> Response:
@@ -165,8 +173,11 @@ def csrf_valid(request: Request, submitted: str | None) -> bool:
 def no_store(response: Response) -> Response:
     """Mark a response uncacheable.
 
-    Applied to authenticated pages so a shared cache or the browser's back
-    button cannot resurface operator data after log-out.
+    ``SecurityHeadersMiddleware`` already defaults every non-static response to
+    this, so calling it is belt and braces. It stays on the authenticated pages
+    because there it is a requirement — a shared cache or the browser's back
+    button must not resurface operator data after log-out — rather than the
+    freshness convenience the default provides.
     """
     response.headers["cache-control"] = "no-store"
     return response

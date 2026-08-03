@@ -53,4 +53,4 @@ handler idempotent. The stable `webhook-id` is the Stafett job ID and is the
 recommended idempotency key.
 
 See the [API reference](/docs/api-reference) for fields, limits, and retry
-behavior.
+behavior, or try the [interactive OpenAPI explorer](/api-docs).
