@@ -5,6 +5,11 @@ to their HTTPS callback with retries, backoff, HMAC signing, and a dead-letter q
 
 **Status:** pre-alpha.
 
+## Start here
+Read `notes/roadmap.md` first — the **Session handoff** block at the top holds the
+current state, the open blocker, and the next action. Decisions live in
+`notes/decisions/` as numbered ADRs. Update the handoff block before you finish.
+
 ## Stack
 Python 3.14 · uv (deps/venv) · FastAPI · pgqueuer (queue engine) · PostgreSQL · Docker
 

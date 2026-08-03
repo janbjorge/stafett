@@ -1,6 +1,6 @@
 # Stafett roadmap
 
-**Status:** pre-build (scaffold only). Aug 2026.
+**Status:** Phase 1 in progress — in-memory slice works, Postgres pending. Aug 2026.
 **Infra:** local Docker Compose; reference / demo deploy on **Fly.io**.
 **Source of truth for scope:** `stafett-product-brief.md` §6–§9.
 
