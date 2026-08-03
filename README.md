@@ -1,9 +1,9 @@
 # Stafett
 
-HTTP job queue on Postgres. POST a job, we call your URL back — reliably,
-with retries, on the Postgres you already run. No Redis, no vendor lock-in.
+Hosted HTTP delivery queue. POST a job to Stafett, and we call your URL back
+with retries, Standard Webhooks signing, and a dead-letter queue.
 
-> Status: pre-alpha. Nothing works yet.
+> Status: pre-alpha.
 
 ## Repo layout
 - `backend/`  — the HTTP server + delivery engine (Python, pgqueuer)

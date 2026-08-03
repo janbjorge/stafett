@@ -3,7 +3,8 @@
 **Status:** Phase 2 complete (DLQ replay landed) — Phase 4 dashboard largely
 built ahead of schedule. Aug 2026.
 **Infra:** local Docker Compose; reference / demo deploy on **Fly.io**.
-**Source of truth for scope:** `stafett-product-brief.md` §6–§9.
+**Source of truth for product direction:** ADR 0024. The older product brief
+remains research context but its self-host-first thesis is superseded.
 
 ---
 
@@ -18,13 +19,21 @@ section at the end of a working session; keep it short and factual.
 limits — the last blockers before any public deploy. API auth now exists
 (bearer tokens), so ADR 0004's auth item is closed but egress control is not.
 
-**Just landed:** the public landing page now explains the product instead of
-just naming it — how it works in four steps, a six-card capability grid, a signed
-callback example with the three Standard Webhooks headers, and an honest "when
-not to use" list. It also stops leading with the storage engine: buyers don't
-care that the queue is Postgres, so neither the title, the eyebrow, nor the body
-says so, and a test asserts the word stays off that page. README and `docs/`
-still name Postgres deliberately — that audience is self-hosting it.
+**Just landed:** ADR 0024 corrects the product thesis: Stafett is the hosted
+relay customers pay us to operate. They enqueue at `api.stafett.dev`; Stafett
+owns the queue and calls their HTTPS endpoint with retries, signing, DLQ, and
+replay. The public landing/about pages now explain that direction, and `/docs`
+is intentionally limited to a real hosted quickstart and API reference.
+Billing remains deferred under ADR 0017. All 178 tests, Ruff, and strict mypy
+are green.
+
+**Fly deploy prep:** scope was reduced to the landing page and public docs
+until the relay's public-deploy blockers are closed. `deploy/fly.toml` now runs
+the database-free `site_app` on one auto-stopping 256 MB Machine in `ams`; API,
+dashboard, worker, and migrations are not exposed. It is live at
+`https://stafett.fly.dev/`; all public routes and the negative API/dashboard
+route checks pass. The Docker runtime remains slim and reusable for the
+eventual relay. Operator runbook: `docs/deployment.md`.
 
 **Earlier:** a fidelity pass over the dashboard against the design reference.
 The overview's recent-jobs table is back to the design's five columns with a bare
@@ -98,8 +107,8 @@ one without the other, and the secret must be identical across gunicorn workers.
 `worker_factory` / `production_lifespan` still lightly covered. Dark mode is
 explicitly out of scope for the dashboard.
 
-**Repo:** `main` is ahead of `origin/main` by the HMAC signing commit; the
-dashboard work is uncommitted.
+**Repo:** the hosted-product ADR, public web copy, and minimal docs pass are
+uncommitted.
 
 ---
 
@@ -257,9 +266,11 @@ Postgres in `tests/test_replay_history.py`; signing verifies.
       `STAFETT_DOCS_DIR` for the in-app docs shell). `docker compose up --build`
       verified: `/health`, `/`, `/docs`, `/app` login redirect, bearer-enforced
       `/enqueue`, static assets, and the SSE stream all respond.
-- [ ] `deploy/fly.toml` filled out; `fly launch` / `fly deploy` documented
+- [x] `deploy/fly.toml` filled out; `fly launch` / `fly deploy` documented
+- [ ] Authenticated `fly config validate` and first `fly deploy` verified
 - [ ] Fly Postgres (or attach existing): **listener uses direct DSN**, not pooled proxy
-- [ ] Edge request-body cap at 2 MiB (nginx/Fly), per ADR 0011
+- [ ] Whole-request cap at 2 MiB, per ADR 0011. Fly Proxy has no configurable
+      body-size limit; enforce it in application middleware or add an edge proxy.
 - [ ] MIT LICENSE, README with SEO one-liner
 
 **Exit:** stranger can Compose locally *or* `fly launch` a working demo.
@@ -321,4 +332,6 @@ Monetization deferred. Best solo fit later: separate commercial dashboard. Never
 
 ## Frozen non-goals
 
-Multi-tenant fairness · DAGs/workflows · inbound webhook gateway · hosted SaaS · SSO/RBAC · Kafka/SQS ingestion.
+Multi-tenant fairness beyond ADR 0004's hosted tier plan · DAGs/workflows ·
+inbound webhook gateway · SSO/RBAC · Kafka/SQS ingestion. Hosted product
+direction is governed by ADR 0024.

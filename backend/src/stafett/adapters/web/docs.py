@@ -1,13 +1,14 @@
-"""Serve the repository's Markdown docs through the app shell.
+"""Serve the public Markdown docs through the app shell.
 
-``/docs`` renders the same files that make up the public documentation, so the
-sidebar's Quickstart and API reference links resolve inside the dashboard
-instead of pointing off-site. The directory is optional: an image that does not
-bundle ``docs/`` simply has no documentation routes.
+Only the small, usable hosted-service guide is public for now. Draft deployment,
+troubleshooting, and tutorial files remain in the repository without appearing
+in navigation or resolving through this route. The directory is optional: an
+image that does not bundle ``docs/`` simply has no documentation routes.
 """
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -21,15 +22,11 @@ from stafett.config import get_settings
 # because the docs are not part of the installed package.
 REPO_DOCS = Path(__file__).parents[5] / "docs"
 
-# Reading order for the sidebar. Anything not listed follows alphabetically, so
-# a new doc appears without touching this file.
-PREFERRED_ORDER = (
+# Public pages and their sidebar order. New Markdown stays private until it is
+# deliberately added here.
+PUBLIC_SLUGS = (
     "getting-started",
     "api-reference",
-    "configuration",
-    "deployment",
-    "when-not-to-use",
-    "troubleshooting",
 )
 
 # The dashboard sidebar uses the product's wording, which is not always the
@@ -63,6 +60,13 @@ def _title_of(path: Path) -> str:
 
 
 def directory() -> Path:
+    # Site-only containers intentionally omit the database and signing settings,
+    # so the full Settings model cannot validate there. Honor the docs override
+    # independently before trying the normal application configuration.
+    configured_path = os.environ.get("STAFETT_DOCS_DIR")
+    if configured_path:
+        return Path(configured_path)
+
     try:
         configured = get_settings().docs_dir
     except ValidationError:
@@ -79,16 +83,15 @@ def available() -> tuple[DocPage, ...]:
     if not docs.is_dir():
         return ()
 
+    paths = {path.stem: path for path in docs.glob("*.md")}
     pages = [
-        DocPage(slug=path.stem, title=_title_of(path), path=path)
-        for path in sorted(docs.glob("*.md"))
+        DocPage(slug=slug, title=_title_of(paths[slug]), path=paths[slug])
+        for slug in PUBLIC_SLUGS
+        if slug in paths
     ]
 
     def rank(page: DocPage) -> tuple[int, str]:
-        try:
-            return (PREFERRED_ORDER.index(page.slug), "")
-        except ValueError:
-            return (len(PREFERRED_ORDER), page.slug)
+        return (PUBLIC_SLUGS.index(page.slug), "")
 
     return tuple(sorted(pages, key=rank))
 

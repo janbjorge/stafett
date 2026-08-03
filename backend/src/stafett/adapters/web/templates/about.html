@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+
+{% block title %}About Stafett{% endblock %}
+
+{% block body %}
+<div class="landing">
+  <div class="eyebrow">About</div>
+  <h1>Stafett is Norwegian for relay race.</h1>
+  <p>
+    Say it sta-FETT. A relay runner carries the baton for one leg, hands it
+    off cleanly, and confirms the exchange. That is the whole product: Stafett
+    accepts a job from your app, carries it to your HTTPS endpoint, confirms the
+    handoff, and reruns the leg if the baton drops.
+  </p>
+
+  <section class="landing-section">
+    <div class="eyebrow">Why it exists</div>
+    <p>
+      Every codebase eventually grows the same machinery: a retry loop, a
+      backoff table, a signature scheme, and a page that answers "what happened
+      to job 42". It gets rebuilt per project and tested by outages. Stafett
+      hosts that machinery behind one HTTP API, so any language can enqueue
+      work without operating a queue or deploying a delivery worker.
+    </p>
+    <p>
+      The delivery engine is <a href="https://github.com/janbjorge/pgqueuer">pgqueuer</a>,
+      an open-source job-queue library by the same maintainer. Stafett wraps it
+      in plain HTTP and a delivery contract: at-least-once, signed, retried,
+      and never silently dropped.
+    </p>
+  </section>
+
+  <section class="landing-section">
+    <div class="eyebrow">How it is built</div>
+    <p>
+      Boring on purpose. One focused delivery service, limits stated up front,
+      and a public <a href="/#when-not-to-use">"when not to use"</a> list.
+      Stafett is pre-alpha and developed in the open; the delivery contract is
+      the part we treat as stable.
+    </p>
+  </section>
+
+  <div class="landing-foot">
+    <span>Send us a job. We call your URL back.</span>
+    <a href="/">Back to the front page &rarr;</a>
+  </div>
+</div>
+{% endblock %}

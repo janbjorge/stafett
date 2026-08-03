@@ -1,18 +1,17 @@
 {% extends "base.html" %}
 
-{% block title %}Stafett: an HTTP job queue with signed, retried callbacks{% endblock %}
+{% block title %}Stafett: hosted HTTP delivery with retries{% endblock %}
 
 {% block body %}
 <div class="landing">
-  <div class="eyebrow">HTTP job queue</div>
-  <h1>Post a job. We call your URL back.</h1>
+  <div class="eyebrow">Hosted HTTP delivery queue</div>
+  <h1>Send us a job. We call your URL back.</h1>
   <p>
-    Stafett takes a job over HTTP and delivers it to your HTTPS callback with
-    retries, exponential backoff, Standard Webhooks HMAC signing, and a
-    dead-letter queue. There is no broker to operate, no worker to deploy, no
-    SDK to install. Just an HTTP request in and an HTTP request out.
+    Stafett hosts the queue and delivery machinery for you. Send us a payload
+    and an HTTPS callback URL; we handle retries, exponential backoff, Standard
+    Webhooks signing, delivery history, and the dead-letter queue.
   </p>
-  <pre>curl -X POST https://your-stafett/enqueue \
+  <pre>curl -X POST https://api.stafett.dev/enqueue \
   -H 'Authorization: Bearer stf_…' \
   -H 'Content-Type: application/json' \
   -d '{"callback_url":"https://api.example.com/hooks/ship","payload":{"order":42}}'</pre>
@@ -21,7 +20,9 @@
     once, so your handler must be idempotent.
   </p>
   <div class="landing-actions">
+    {% if not public_site_only %}
     <a class="btn" href="/app">Control plane</a>
+    {% endif %}
     <a class="btn ghost" href="/docs">Documentation</a>
   </div>
 
@@ -31,19 +32,18 @@
       <li>
         <span class="step-n">01</span>
         <div>
-          <strong>You enqueue.</strong> A bearer-authenticated
-          <span class="mono">POST /enqueue</span> returns
+          <strong>You enqueue with us.</strong>
+          <span class="mono">POST https://api.stafett.dev/enqueue</span> returns
           <span class="mono">202</span> with a job id and a status URL. Set
-          <span class="mono">delay_seconds</span> to schedule the call for later.
+          <span class="mono">delay_seconds</span> to schedule it for later.
         </div>
       </li>
       <li>
         <span class="step-n">02</span>
         <div>
-          <strong>We deliver.</strong> Your payload is POSTed to your HTTPS
-          callback, signed, with any extra headers you attached. A
-          <span class="mono">2xx</span> means delivered; the client gives up
-          after 30s total, 5s to connect.
+          <strong>We deliver.</strong> Stafett POSTs your payload to the HTTPS
+          callback you supplied and signs the request. A
+          <span class="mono">2xx</span> means delivered.
         </div>
       </li>
       <li>
@@ -51,18 +51,17 @@
         <div>
           <strong>We retry what deserves it.</strong> Connection failures,
           timeouts, <span class="mono">429</span> and <span class="mono">5xx</span>
-          are retried on an exponential backoff: one second, then doubling,
-          capped at five minutes. Other <span class="mono">4xx</span> responses
-          are treated as your rejection and are not retried.
+          back off exponentially: one second, doubling, capped at five minutes.
+          Any other response is your rejection and goes straight to the
+          dead-letter queue.
         </div>
       </li>
       <li>
         <span class="step-n">04</span>
         <div>
-          <strong>Nothing disappears.</strong> A job that exhausts its attempt
-          budget lands in the dead-letter queue with every attempt logged. Fix
-          the endpoint, replay it from the dashboard, and the job gets a fresh
-          set of retries.
+          <strong>Nothing disappears.</strong> A job that runs out of attempts
+          lands in the dead-letter queue with every attempt logged. Fix the
+          endpoint, replay, and it gets a fresh set of retries.
         </div>
       </li>
     </ol>
@@ -74,24 +73,23 @@
       <div class="card">
         <div class="eyebrow eyebrow-dense">Retries and backoff</div>
         <p>
-          An attempt budget (five by default) with exponential backoff, applied
-          only to failures worth repeating. Every attempt records its status
-          code, latency, and a truncated response body.
+          Five attempts by default, exponential backoff, applied only to
+          failures worth repeating. Every attempt records its status code,
+          latency, and response.
         </p>
       </div>
       <div class="card">
         <div class="eyebrow eyebrow-dense">Signed callbacks</div>
         <p>
-          Standard Webhooks HMAC over the exact bytes we send, so you can verify
-          with an off-the-shelf library instead of hand-rolled crypto. No
-          invented scheme.
+          Standard Webhooks HMAC over the exact bytes we send. Verify with an
+          off-the-shelf library, not hand-rolled crypto.
         </p>
       </div>
       <div class="card">
         <div class="eyebrow eyebrow-dense">Dead-letter queue</div>
         <p>
-          Exhausted jobs are held, not dropped. Replay one or replay a whole
-          selection once the endpoint is healthy again.
+          Exhausted jobs are held, not dropped. Replay one or a whole selection
+          once the endpoint is healthy again.
         </p>
       </div>
       <div class="card">
@@ -100,16 +98,14 @@
           <span class="mono">GET /jobs/{id}</span> reports
           <span class="mono">queued</span>, <span class="mono">delivering</span>,
           <span class="mono">delivered</span>, <span class="mono">retrying</span>,
-          or <span class="mono">dead</span>, plus the attempts spent. It's the
-          call-now, fetch-later shape agents expect.
+          or <span class="mono">dead</span>. Call now, fetch later.
         </p>
       </div>
       <div class="card">
         <div class="eyebrow eyebrow-dense">A control plane</div>
         <p>
-          Throughput and failure metrics, a searchable job ledger, the delivery
-          log for any single job, and the dead-letter queue, all updating live
-          as jobs move.
+          Inspect the queue we run for you: live throughput and failure metrics,
+          a searchable job ledger, delivery logs, and dead-letter replay.
         </p>
       </div>
       <div class="card">
@@ -125,9 +121,9 @@
   <section class="landing-section">
     <div class="eyebrow">Verifying a callback</div>
     <p>
-      Each delivery carries the three Standard Webhooks headers. The job id is
-      the <span class="mono">webhook-id</span> and stays the same across every
-      retry, which makes it the natural key for your idempotency check.
+      Every delivery carries the three Standard Webhooks headers. The
+      <span class="mono">webhook-id</span> is the job id and stays the same
+      across retries: use it as your idempotency key.
     </p>
     <pre>POST /hooks/ship HTTP/1.1
 webhook-id: 018f3b7c-6c4a-7b32-9f21-2c0a5e4d9b11
@@ -138,16 +134,19 @@ content-type: application/json
 {"order":42}</pre>
   </section>
 
-  <section class="landing-section">
+  <section class="landing-section" id="when-not-to-use">
     <div class="eyebrow">When not to use Stafett</div>
     <p>
-      Stafett is a delivery queue, not a workflow engine. Reach for something
-      else when you need:
+      Stafett is a delivery queue, not a compute platform or a workflow
+      engine. We store the job and POST to your HTTPS callback; your service
+      does the work. Reach for something else when you need:
     </p>
     <ul class="landing-list">
-      <li>sustained throughput far beyond ten thousand jobs a second;</li>
-      <li>CPU- or GPU-heavy work, which belongs on dedicated workers;</li>
-      <li>multi-region writes, since Stafett scales up, not out;</li>
+      <li>
+        a handler that stays open for minutes — return quickly and finish
+        long work asynchronously in your own process;
+      </li>
+      <li>an active-active multi-region queue;</li>
       <li>DAGs, fan-out, or long-running orchestration;</li>
       <li>latency-sensitive interactive paths, which are better handled inline.</li>
     </ul>
@@ -155,7 +154,8 @@ content-type: application/json
 
   <div class="landing-foot">
     <span>Pre-alpha. Delivery is at-least-once, so make your handlers idempotent.</span>
-    <a href="/docs">Read the documentation &rarr;</a>
+    <a href="/about">About Stafett</a>
+    <a href="/docs">Get started &rarr;</a>
   </div>
 </div>
 {% endblock %}

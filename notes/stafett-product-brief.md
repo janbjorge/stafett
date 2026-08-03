@@ -1,5 +1,8 @@
 # Stafett — Product Brief
 
+> **Superseded product direction:** ADR 0024 makes the hosted relay the product.
+> The self-host-first thesis below remains research context, not current scope.
+
 **Status:** Pre-build. Domain secured (`stafett.dev`), name provisional pending spelling test.
 **Date:** August 2026
 **Engine:** pgqueuer (Python, PostgreSQL, MIT)

@@ -1,7 +1,27 @@
 .git
 .DS_Store
+.pytest_cache
+
+# Local tooling and caches — never needed in the image.
 backend/.mypy_cache
 backend/.pytest_cache
 backend/.ruff_cache
 backend/.venv
+backend/.coverage
+backend/.coverage.*
+backend/htmlcov
 backend/**/__pycache__
+backend/**/*.py[cod]
+
+# Tests stay out of the production image.
+backend/tests
+
+# Repo content that is not part of the runtime.
+notes
+examples
+frontend
+AGENTS.md
+LICENSE
+Makefile
+/README.md
+Token dashboard design directions

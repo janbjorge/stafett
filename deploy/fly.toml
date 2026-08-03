@@ -1,34 +1,47 @@
-# Fly.io app config — fill in during `fly launch`.
-# Infra choice (Aug 2026): Fly is the reference deploy path for now.
-# Local primary path remains Docker Compose.
+# Deploy from the repository root:
+#   fly deploy --config deploy/fly.toml --ha=false
 #
-# LISTEN/NOTIFY: the delivery worker's listener must use a direct,
-# non-pooled Postgres connection. Do not point LISTENER_DATABASE_URL
-# at a transaction-pooled proxy.
-
-app = "stafett" # rename on first launch
+# `app` is a globally unique Fly name. Change it before creating the app if the
+# name belongs to another organization.
+app = "stafett"
 primary_region = "ams"
+kill_signal = "SIGTERM"
+kill_timeout = "30s"
+# Cushion brief RSS spikes on the 256mb Machine. Prefer scaling memory if
+# swap is hot under steady load.
+swap_size_mb = 256
 
 [build]
   dockerfile = "Dockerfile"
 
+[processes]
+  web = "gunicorn stafett.app:site_app -k uvicorn.workers.UvicornWorker -b 0.0.0.0:8000 --access-logfile - --graceful-timeout 25"
+
 [env]
   PORT = "8000"
+  PRIMARY_REGION = "ams"
 
 [http_service]
+  processes = ["web"]
   internal_port = 8000
   force_https = true
+  # This deploy serves only public pages, so it can stop completely when idle.
   auto_stop_machines = "stop"
   auto_start_machines = true
-  min_machines_running = 1
+  min_machines_running = 0
 
   [[http_service.checks]]
     interval = "15s"
     timeout = "2s"
-    grace_period = "10s"
+    grace_period = "15s"
     method = "GET"
     path = "/health"
+    # Harmless for direct Machine checks; required if the app itself ever
+    # redirects HTTP→HTTPS (Fly's check client does not follow redirects).
+    [http_service.checks.headers]
+      X-Forwarded-Proto = "https"
 
 [[vm]]
+  processes = ["web"]
   size = "shared-cpu-1x"
-  memory = "512mb"
+  memory = "256mb"

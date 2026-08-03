@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from stafett.adapters.queue import InMemoryBackend
-from stafett.app import create_app
+from stafett.app import create_app, create_site_app
 from stafett.config import get_settings
 from stafett.domain.jobs import Job, JobStatus, TenantId
 
@@ -59,12 +59,27 @@ def _csrf_from(html: str) -> str:
 def test_landing_renders_without_a_session() -> None:
     response = _client().get("/")
     assert response.status_code == 200
-    assert "Post a job" in response.text
+    assert "Send us a job" in response.text
     # at-least-once delivery has to be stated wherever we describe delivery
     assert "at-least-once" in response.text.lower()
     assert response.headers["content-security-policy"].endswith(
         "frame-ancestors 'none'"
     )
+
+
+def test_public_site_exposes_only_marketing_docs_and_health() -> None:
+    client = TestClient(create_site_app(), follow_redirects=False)
+
+    for path in ("/", "/about", "/docs", "/docs/api-reference", "/health"):
+        assert client.get(path).status_code == 200
+
+    for path in ("/enqueue", "/api-docs", "/login", "/app"):
+        assert client.get(path).status_code == 404
+
+    assert 'href="/app"' not in client.get("/").text
+    docs = client.get("/docs").text
+    assert 'href="/app"' not in docs
+    assert 'href="/api-docs"' not in docs
 
 
 def test_landing_explains_the_delivery_contract() -> None:
@@ -81,9 +96,28 @@ def test_landing_explains_the_delivery_contract() -> None:
         assert topic in body, f"landing page no longer covers {topic}"
 
 
+def test_landing_points_customers_at_the_hosted_relay() -> None:
+    body = _client().get("/").text.lower()
+    assert "https://api.stafett.dev/enqueue" in body
+    assert "you enqueue with us" in body
+    assert "https://your-stafett" not in body
+    assert "self-host" not in body
+
+
 def test_landing_does_not_lead_with_the_storage_engine() -> None:
     """Which database backs the queue is our problem, not the reader's."""
     assert "postgres" not in _client().get("/").text.lower()
+
+
+def test_about_renders_without_a_session() -> None:
+    response = _client().get("/about")
+    assert response.status_code == 200
+    body = response.text.lower()
+    # The page exists to explain the name and where the project comes from.
+    assert "relay" in body
+    assert "pgqueuer" in body
+    # at-least-once delivery has to be stated wherever we describe delivery
+    assert "at-least-once" in body
 
 
 def test_docs_index_is_stafett_documentation_not_swagger() -> None:
@@ -91,6 +125,8 @@ def test_docs_index_is_stafett_documentation_not_swagger() -> None:
     response = client.get("/docs")
     assert response.status_code == 200
     assert "Quickstart" in response.text
+    assert "API reference" in response.text
+    assert "OpenAPI explorer" in response.text
     assert "swagger" not in response.text.lower()
 
     # The OpenAPI schema and its explorer stay reachable, just not on /docs.
@@ -99,20 +135,32 @@ def test_docs_index_is_stafett_documentation_not_swagger() -> None:
 
 
 def test_docs_page_renders_markdown_as_html() -> None:
-    # troubleshooting.md is one of the few docs with real content today.
-    response = _client().get("/docs/troubleshooting")
+    response = _client().get("/docs/api-reference")
     assert response.status_code == 200
     assert "<h1" in response.text
+    assert "api.stafett.dev" in response.text
 
 
-def test_empty_doc_stub_renders_a_placeholder_instead_of_a_blank_page() -> None:
+def test_quickstart_is_real_hosted_service_documentation() -> None:
     response = _client().get("/docs/getting-started")
     assert response.status_code == 200
-    assert "has not been written yet" in response.text
+    assert "https://api.stafett.dev/enqueue" in response.text
+    assert "at-least-once" in response.text
+    assert "has not been written yet" not in response.text
 
 
-def test_unknown_doc_slug_is_404() -> None:
-    assert _client().get("/docs/nope").status_code == 404
+@pytest.mark.parametrize(
+    "slug",
+    [
+        "configuration",
+        "deployment",
+        "troubleshooting",
+        "when-not-to-use",
+        "nope",
+    ],
+)
+def test_unpublished_or_unknown_doc_slug_is_404(slug: str) -> None:
+    assert _client().get(f"/docs/{slug}").status_code == 404
 
 
 # --------------------------------------------------------------------- auth

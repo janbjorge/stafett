@@ -12,8 +12,11 @@
       <a class="navitem{{ ' active' if item.slug == slug }}"
          href="/docs/{{ item.slug }}">{{ item.nav_label }}</a>
       {% endfor %}
+      {% if not public_site_only %}
+      <a class="navitem" href="/api-docs">OpenAPI explorer</a>
       <div class="navlabel">Control plane</div>
       <a class="navitem" href="/app">Dashboard</a>
+      {% endif %}
     </div>
     <div class="sidebar-foot">Stafett documentation</div>
   </nav>

@@ -39,6 +39,7 @@ from stafett.domain.jobs.errors import JobNotFoundError, JobNotReplayableError
 from stafett.domain.jobs.models import Job, JobId, JobStatus, TenantId, utcnow
 
 router = APIRouter(include_in_schema=False)
+public_router = APIRouter(include_in_schema=False)
 
 # Built once per process. Templates compile on first use and are cached in
 # memory; the bytecode cache means a fresh worker does not recompile.
@@ -119,6 +120,7 @@ async def _render(
         csrf=csrf_token(request) if with_csrf else "",
         operator=operator_name(request),
         url_for_events="/events/jobs" if _live_updates_available(request) else None,
+        public_site_only=getattr(request.app.state, "public_site_only", False),
         **context,
     )
     return HTMLResponse(body)
@@ -215,9 +217,14 @@ def _ledger_query(
 # ------------------------------------------------------------------- landing
 
 
-@router.get("/")
+@public_router.get("/")
 async def landing(request: Request) -> HTMLResponse:
     return await _render(request, "landing.html", with_csrf=False)
+
+
+@public_router.get("/about")
+async def about(request: Request) -> HTMLResponse:
+    return await _render(request, "about.html", with_csrf=False)
 
 
 # --------------------------------------------------------------------- login
@@ -757,7 +764,7 @@ def _one_line(markup: str) -> str:
 # ---------------------------------------------------------------------- docs
 
 
-@router.get("/docs")
+@public_router.get("/docs")
 async def docs_index(request: Request) -> Response:
     pages = docs_source.available()
     if not pages:
@@ -765,7 +772,7 @@ async def docs_index(request: Request) -> Response:
     return await _docs_page(request, pages[0].slug)
 
 
-@router.get("/docs/{slug}")
+@public_router.get("/docs/{slug}")
 async def docs_page(request: Request, slug: str) -> Response:
     return await _docs_page(request, slug)
 

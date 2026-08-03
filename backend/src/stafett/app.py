@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import secrets
 from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
@@ -119,6 +120,7 @@ def create_app(
 
     app.include_router(health.router)
     app.include_router(jobs.router)
+    app.include_router(web_routes.public_router)
     app.include_router(web_routes.router)
     app.mount("/static", ImmutableStaticFiles(directory=STATIC), name="static")
 
@@ -135,6 +137,33 @@ def create_app(
         https_only=False,
     )
     return app
+
+
+def create_site_app() -> FastAPI:
+    """Assemble the public landing and documentation site without a database."""
+    site = FastAPI(
+        title="Stafett",
+        version=__version__,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+    )
+    site.state.public_site_only = True
+    site.include_router(health.router)
+    site.include_router(web_routes.public_router)
+    site.mount("/static", ImmutableStaticFiles(directory=STATIC), name="static")
+
+    site.add_middleware(SseSafeGZipMiddleware)
+    site.add_middleware(SecurityHeadersMiddleware)
+    site.add_middleware(
+        SessionMiddleware,
+        secret_key=secrets.token_urlsafe(32),
+        session_cookie=SESSION_COOKIE,
+        max_age=SESSION_MAX_AGE_SECONDS,
+        same_site="lax",
+        https_only=False,
+    )
+    return site
 
 
 def _session_secret(explicit: str | None) -> str:
@@ -156,7 +185,7 @@ def _session_secret(explicit: str | None) -> str:
     # with the process, so every restart silently invalidates live sessions and
     # login looks broken for a reason that has nothing to do with the session.
     # Say so rather than failing mutely.
-    if settings is None:
+    if settings is None and os.environ.get("STAFETT_SESSION_SECRET"):
         _log.warning(
             "Settings could not be loaded, so operator sessions are signed with "
             "an ephemeral key: existing session cookies are rejected and will not "
@@ -204,3 +233,4 @@ async def production_lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = create_app(lifespan=production_lifespan)
+site_app = create_site_app()
