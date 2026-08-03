@@ -6,6 +6,35 @@
 
 ---
 
+## Session handoff
+
+Rolling state for whoever (human or agent) picks this up next. Update this
+section at the end of a working session; keep it short and factual.
+
+**Last updated:** 2026-08-03
+
+**Next action:** decide pgqueuer integration **A** vs **B** (see blocker below),
+then build the Postgres/pgqueuer adapter to close Phase 1.
+
+**Open blocker — pgqueuer integration A vs B.** Gates the Postgres adapter, which
+gates all of Phase 2 (retries, DLQ, signing). Recommendation is **A: pgqueuer owns
+the loop**, entering as an input adapter that calls `DeliveryService.deliver`, so
+retries/backoff/cron/dedupe come from the engine rather than being rebuilt. The
+hexagonal reshape (ADR 0007) already put the worker outside the core, so A is a
+clean fit. Record the outcome as an ADR.
+
+**Done and proven:** in-memory `enqueue → deliver → status` slice, hexagonal
+layout with the import-guard test, `NewType` ids, 100% line coverage on what
+exists. `uv run pytest`, `ruff check`, and `mypy` are all green.
+
+**Environment caveat:** the Docker daemon has been down locally, so
+`docker compose up` and any Postgres-backed integration test are written-but-
+unverified. Start the daemon before trusting Phase 0's container exit criteria.
+
+**Repo:** `main` tracks `origin/main`. `.DS_Store` is gitignored and untracked.
+
+---
+
 ## Current state
 
 - Product thesis, cut-list, and competitive map: done

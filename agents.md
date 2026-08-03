@@ -26,7 +26,8 @@ Python 3.14 · uv (deps/venv) · FastAPI · pgqueuer (queue engine) · PostgreSQ
 - `backend/src/stafett/adapters/persistence/` — Stafett-owned queries, once tables exist.
 - `backend/src/stafett/app.py` — composition root; wires adapters to domain ports.
 - `frontend/` — dashboard
-- `docs/` — public · `notes/` — internal, gitignored, never publish
+- `docs/` — public · `notes/` — internal planning, tracked in git but never
+ published to the docs site or linked from the README
 
 ## Commands
 ```bash

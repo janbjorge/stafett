@@ -1,9 +1,15 @@
-Internal planning. Gitignored by default.
+Internal planning. Tracked in git, but not published to the docs site or
+linked from the public README.
 
 - `stafett-product-brief.md` — product scope, personas, MVP, launch
 - `pgqueuer-strategy-dossier.md` — market research / competitive map
-- `roadmap.md` — phased build plan (Compose local, Fly.io deploy)
+- `roadmap.md` — phased build plan, plus the **Session handoff** section at the
+  top that tracks current state, the open blocker, and the next action
+- `decisions/` — ADRs, numbered and append-only
 
-Decide deliberately whether this goes public — it contains competitive
-analysis and monetization thinking. Building in public is a valid choice,
-but make it on purpose. To publish, remove `notes/` from .gitignore.
+These files contain competitive analysis and monetization thinking. They live
+in the repo so plans and code review together, which means anyone with repo
+access can read them. Keep that in mind before making the repo public.
+
+Update the Session handoff block in `roadmap.md` at the end of a working
+session so the next one starts with accurate state.
