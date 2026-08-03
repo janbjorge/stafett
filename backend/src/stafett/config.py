@@ -36,6 +36,24 @@ class Settings(BaseSettings):
         validation_alias="STAFETT_SIGNING_SECRET",
     )
 
+    # Callback delivery must be bounded: a stuck-but-alive endpoint would
+    # otherwise hold a worker slot forever. The default is generous enough for
+    # genuinely slow handlers; long-running execution is out of scope, so
+    # raising this far is a signal the workload belongs elsewhere.
+    delivery_timeout_seconds: float = Field(
+        default=30.0,
+        gt=0,
+        validation_alias="STAFETT_DELIVERY_TIMEOUT_SECONDS",
+    )
+
+    # Separate, short bound: a host that never completes a TCP/TLS handshake
+    # is dead, not slow.
+    delivery_connect_timeout_seconds: float = Field(
+        default=5.0,
+        gt=0,
+        validation_alias="STAFETT_DELIVERY_CONNECT_TIMEOUT_SECONDS",
+    )
+
     @property
     def listener_dsn(self) -> str:
         """Effective listener DSN, falling back to the primary connection."""

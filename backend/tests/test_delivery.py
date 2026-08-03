@@ -71,6 +71,24 @@ async def test_transport_error_marks_failed() -> None:
     assert got.status is JobStatus.failed
 
 
+async def test_callback_timeout_marks_failed() -> None:
+    backend = InMemoryBackend()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("callback too slow", request=request)
+
+    job = Job(tenant_id=TENANT, callback_url="https://example.com/slow")
+    await backend.enqueue(job)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        delivery = DeliveryService(backend, HttpxCallbackClient(client))
+        await PollingWorker(backend, delivery).poll_once()
+
+    got = await backend.get(TENANT, job.id)
+    assert got is not None
+    assert got.status is JobStatus.failed
+
+
 async def test_acquire_due_respects_batch_limit() -> None:
     backend = InMemoryBackend()
     for i in range(3):

@@ -24,6 +24,12 @@ def test_enqueue_rejects_bad_url() -> None:
     assert resp.status_code == 422
 
 
+def test_enqueue_requires_https_callback() -> None:
+    client = TestClient(create_app())
+    resp = client.post("/enqueue", json={"callback_url": "http://example.com/hook"})
+    assert resp.status_code == 422
+
+
 def test_status_roundtrip_and_missing() -> None:
     client = TestClient(create_app())
     job_id = client.post(

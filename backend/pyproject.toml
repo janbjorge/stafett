@@ -5,6 +5,7 @@ description = "HTTP job queue on Postgres — POST a job, we call your URL back.
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
+    "asyncpg>=0.31.0",
     "fastapi>=0.141",
     "gunicorn>=23.0",
     "httpx>=0.28",
@@ -15,6 +16,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "asyncpg-stubs>=0.31.3",
     "mypy>=1.14",
     "pytest>=8.3",
     "pytest-asyncio>=0.25",

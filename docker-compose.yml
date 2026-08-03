@@ -1,5 +1,4 @@
-# Local stack: Postgres + Stafett API.
-# Delivery worker service lands with the delivery vertical slice.
+# Local stack: Postgres + Stafett API and delivery worker.
 
 services:
   db:
@@ -17,6 +16,22 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  schema:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+    command:
+      [
+        "sh",
+        "-c",
+        "(pgq --pg-dsn \"$$STAFETT_DATABASE_URL\" verify --expect present >/dev/null 2>&1 || pgq --pg-dsn \"$$STAFETT_DATABASE_URL\" install) && python -m stafett.adapters.persistence.schema",
+      ]
+    environment:
+      STAFETT_DATABASE_URL: postgresql://stafett:stafett@db:5432/stafett
+    depends_on:
+      db:
+        condition: service_healthy
 
   api:
     build:
@@ -40,8 +55,26 @@ services:
     ports:
       - "8000:8000"
     depends_on:
-      db:
-        condition: service_healthy
+      schema:
+        condition: service_completed_successfully
+
+  worker:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+    command:
+      [
+        "pgq",
+        "run",
+        "stafett.adapters.queue.pgqueuer_worker:worker_factory",
+      ]
+    environment:
+      STAFETT_DATABASE_URL: postgresql://stafett:stafett@db:5432/stafett
+      STAFETT_LISTENER_DATABASE_URL: postgresql://stafett:stafett@db:5432/stafett
+      STAFETT_SIGNING_SECRET: whsec_local_dev_only
+    depends_on:
+      schema:
+        condition: service_completed_successfully
 
 volumes:
   pgdata:

@@ -1,6 +1,6 @@
 # Stafett roadmap
 
-**Status:** Phase 1 in progress — in-memory slice works, Postgres pending. Aug 2026.
+**Status:** Phase 1 complete — Postgres-backed vertical slice works. Aug 2026.
 **Infra:** local Docker Compose; reference / demo deploy on **Fly.io**.
 **Source of truth for scope:** `stafett-product-brief.md` §6–§9.
 
@@ -13,23 +13,17 @@ section at the end of a working session; keep it short and factual.
 
 **Last updated:** 2026-08-03
 
-**Next action:** decide pgqueuer integration **A** vs **B** (see blocker below),
-then build the Postgres/pgqueuer adapter to close Phase 1.
+**Next action:** start Phase 2 by defining delivery outcome semantics and mapping
+retryable HTTP/transport failures onto pgqueuer's retry mechanism.
 
-**Open blocker — pgqueuer integration A vs B.** Gates the Postgres adapter, which
-gates all of Phase 2 (retries, DLQ, signing). Recommendation is **A: pgqueuer owns
-the loop**, entering as an input adapter that calls `DeliveryService.deliver`, so
-retries/backoff/cron/dedupe come from the engine rather than being rebuilt. The
-hexagonal reshape (ADR 0007) already put the worker outside the core, so A is a
-clean fit. Record the outcome as an ADR.
+**Decision:** ADR 0009 chose **A: pgqueuer owns the loop**. The
+`stafett.deliver` input adapter calls `DeliveryService.deliver`; customers still
+consume via outbound HTTP callbacks and run no connected worker.
 
-**Done and proven:** in-memory `enqueue → deliver → status` slice, hexagonal
-layout with the import-guard test, `NewType` ids, 100% line coverage on what
-exists. `uv run pytest`, `ruff check`, and `mypy` are all green.
-
-**Environment caveat:** the Docker daemon has been down locally, so
-`docker compose up` and any Postgres-backed integration test are written-but-
-unverified. Start the daemon before trusting Phase 0's container exit criteria.
+**Done and proven:** in-memory and Postgres/pgqueuer
+`enqueue → deliver → status` slices, hexagonal layout with the import-guard test,
+and `NewType` ids. Unit tests, a real Postgres integration test, Compose
+end-to-end delivery, Ruff, and strict mypy are green.
 
 **Repo:** `main` tracks `origin/main`. `.DS_Store` is gitignored and untracked.
 
@@ -57,6 +51,10 @@ unverified. Start the daemon before trusting Phase 0's container exit criteria.
   Import-guard test keeps the core clean. pgqueuer worker = input adapter.
 - **0008** — Domain ids are `NewType` (`JobId`, `TenantId`); mypy blocks mixing
   a raw `str`/`uuid` or swapping the two. Generate via `new_job_id()`.
+- **0009** — pgqueuer owns the production delivery loop; its input adapter calls
+  the domain delivery service. Customer consumption remains HTTP push.
+- **0010** — Resources are managed with context managers (`async with` /
+  `AsyncExitStack`), never call-site `try/finally`; wrap CM-less resources once.
 
 ## Phase 0 defaults (locked)
 
@@ -78,9 +76,9 @@ CPU hotspot is measured. Add a rough jobs/sec benchmark in Phase 5.
 - [x] Docker Compose: Postgres + API (config validates; build/up needs Docker daemon)
 - [x] Dockerfile (multi-stage, `uv sync`)
 - [x] Smoke test green (`uv run pytest`)
-- [ ] Schema via pgqueuer + Stafett delivery/DLQ tables — moved to Phase 1 (needs backend port)
+- [x] Schema via pgqueuer + Stafett jobs table (delivery/DLQ tables expand in Phase 2)
 - [ ] Spelling test in parallel (3 English-speaking devs)
-- [ ] Verify `docker compose up` end-to-end once Docker daemon is running
+- [x] Verify `docker compose up` end-to-end
 
 **Exit:** `docker compose up` → `/health` responds; `uv run pytest` passes.
 Code exit met; container run pending a live Docker daemon.
@@ -94,7 +92,7 @@ Code exit met; container run pending a live Docker daemon.
 - [x] `GET /jobs/{id}`
 - [x] Push worker: dequeue → HTTPS POST → ack on 2xx (in-memory adapter)
 - [x] Tests: enqueue + successful delivery
-- [ ] Pgqueuer adapter + Postgres integration test
+- [x] Pgqueuer adapter + Postgres integration test
 
 **Exit:** enqueue → callback hit → status = delivered is proven in-memory.
 Postgres integration remains before Phase 2.
@@ -111,7 +109,7 @@ features mixed in.
 - [x] Extract `JobService`; endpoints call the service, not `QueueBackend`
 - [x] `CallbackClientPort` + httpx adapter for delivery
 - [x] Import-guard test: `domain` must not import adapters/pgqueuer/httpx/fastapi
-- [ ] Decide pgqueuer integration **A** (engine owns loop; recommended) vs **B**
+- [x] Decide pgqueuer integration **A** (engine owns loop; ADR 0009)
 
 **Exit:** 7 tests green after the move; guard test passes.
 

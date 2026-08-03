@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Annotated
 
-from pydantic import AnyHttpUrl, BaseModel, Field, JsonValue
+from pydantic import AnyHttpUrl, BaseModel, Field, JsonValue, UrlConstraints
 
 from stafett.domain.jobs.models import Job, JobId, JobStatus
 
+HttpsUrl = Annotated[AnyHttpUrl, UrlConstraints(allowed_schemes=["https"])]
+
 
 class EnqueueRequest(BaseModel):
-    callback_url: AnyHttpUrl
+    callback_url: HttpsUrl
     payload: JsonValue = None
     headers: dict[str, str] = Field(default_factory=dict)
     delay_seconds: int = Field(default=0, ge=0)

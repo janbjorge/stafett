@@ -1,0 +1,62 @@
+"""Postgres/pgqueuer output adapter."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from typing import cast
+
+import asyncpg
+from pgqueuer import AsyncpgDriver, Queries
+
+from stafett.adapters.persistence import JobQueries
+from stafett.domain.jobs.models import Job, JobId, JobStatus, TenantId, utcnow
+from stafett.domain.jobs.ports.output import QueueBackend
+
+DELIVERY_ENTRYPOINT = "stafett.deliver"
+
+
+class PgQueuerBackend(QueueBackend):
+    def __init__(self, pool: asyncpg.Pool) -> None:
+        self._pool = pool
+
+    async def enqueue(self, job: Job) -> None:
+        delay = max(job.execute_after - utcnow(), timedelta())
+        async with self._pool.acquire() as connection:
+            async with connection.transaction():
+                await JobQueries(connection).insert(job)
+                # PoolConnectionProxy is fine at runtime; AsyncpgDriver's type
+                # only accepts Connection.
+                queries = Queries(
+                    AsyncpgDriver(cast(asyncpg.Connection, connection))
+                )
+                await queries.enqueue(
+                    DELIVERY_ENTRYPOINT,
+                    str(job.id).encode(),
+                    execute_after=delay,
+                    dedupe_key=str(job.id),
+                )
+
+    async def get(self, tenant_id: TenantId, job_id: JobId) -> Job | None:
+        async with self._pool.acquire() as connection:
+            return await JobQueries(connection).get(tenant_id, job_id)
+
+    async def get_by_id(self, job_id: JobId) -> Job | None:
+        async with self._pool.acquire() as connection:
+            return await JobQueries(connection).get_by_id(job_id)
+
+    async def acquire_due(self, *, limit: int) -> list[Job]:
+        raise NotImplementedError("pgqueuer owns the production dequeue loop")
+
+    async def complete(
+        self,
+        job_id: JobId,
+        *,
+        status: JobStatus,
+        attempts: int,
+    ) -> None:
+        async with self._pool.acquire() as connection:
+            await JobQueries(connection).complete(
+                job_id,
+                status=status,
+                attempts=attempts,
+            )
