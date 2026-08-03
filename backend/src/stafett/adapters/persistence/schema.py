@@ -8,12 +8,13 @@ from pathlib import Path
 
 from stafett.adapters.persistence.connections import open_connection
 
-MIGRATION = Path(__file__).parents[4] / "migrations" / "0001_jobs.sql"
+MIGRATIONS = Path(__file__).parents[4] / "migrations"
 
 
 async def install_jobs_schema(database_url: str) -> None:
     async with open_connection(database_url) as connection:
-        await connection.execute(MIGRATION.read_text())
+        for migration in sorted(MIGRATIONS.glob("*.sql")):
+            await connection.execute(migration.read_text())
 
 
 def main() -> None:

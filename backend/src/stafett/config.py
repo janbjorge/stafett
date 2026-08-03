@@ -7,8 +7,9 @@ Loaded from ``STAFETT_*`` environment variables. Secrets are never logged;
 from __future__ import annotations
 
 from functools import lru_cache
+from typing import Self
 
-from pydantic import Field, PostgresDsn, SecretStr
+from pydantic import Field, PostgresDsn, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -53,6 +54,35 @@ class Settings(BaseSettings):
         gt=0,
         validation_alias="STAFETT_DELIVERY_CONNECT_TIMEOUT_SECONDS",
     )
+
+    max_delivery_attempts: int = Field(
+        default=5,
+        ge=1,
+        validation_alias="STAFETT_MAX_DELIVERY_ATTEMPTS",
+    )
+    retry_initial_delay_seconds: float = Field(
+        default=1.0,
+        gt=0,
+        validation_alias="STAFETT_RETRY_INITIAL_DELAY_SECONDS",
+    )
+    retry_max_delay_seconds: float = Field(
+        default=300.0,
+        gt=0,
+        validation_alias="STAFETT_RETRY_MAX_DELAY_SECONDS",
+    )
+    retry_backoff_multiplier: float = Field(
+        default=2.0,
+        gt=1,
+        validation_alias="STAFETT_RETRY_BACKOFF_MULTIPLIER",
+    )
+
+    @model_validator(mode="after")
+    def _retry_delays_are_ordered(self) -> Self:
+        if self.retry_max_delay_seconds < self.retry_initial_delay_seconds:
+            raise ValueError(
+                "retry max delay must be greater than or equal to initial delay"
+            )
+        return self
 
     @property
     def listener_dsn(self) -> str:

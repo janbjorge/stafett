@@ -74,3 +74,71 @@ def test_listener_dsn_uses_explicit_override(
 
     settings = get_settings()
     assert settings.listener_dsn.endswith("/stafett_direct")
+
+
+def test_retry_policy_defaults_and_overrides(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(
+        "STAFETT_DATABASE_URL", "postgresql://u:p@localhost:5432/stafett"
+    )
+    monkeypatch.setenv("STAFETT_SIGNING_SECRET", "whsec_test")
+    retry_variables = (
+        "STAFETT_MAX_DELIVERY_ATTEMPTS",
+        "STAFETT_RETRY_INITIAL_DELAY_SECONDS",
+        "STAFETT_RETRY_MAX_DELAY_SECONDS",
+        "STAFETT_RETRY_BACKOFF_MULTIPLIER",
+    )
+    for variable in retry_variables:
+        monkeypatch.delenv(variable, raising=False)
+
+    defaults = Settings()  # type: ignore[call-arg]
+    assert defaults.max_delivery_attempts == 5
+    assert defaults.retry_initial_delay_seconds == 1.0
+    assert defaults.retry_max_delay_seconds == 300.0
+    assert defaults.retry_backoff_multiplier == 2.0
+
+    monkeypatch.setenv("STAFETT_MAX_DELIVERY_ATTEMPTS", "8")
+    monkeypatch.setenv("STAFETT_RETRY_INITIAL_DELAY_SECONDS", "3")
+    monkeypatch.setenv("STAFETT_RETRY_MAX_DELAY_SECONDS", "60")
+    monkeypatch.setenv("STAFETT_RETRY_BACKOFF_MULTIPLIER", "1.5")
+    configured = Settings()  # type: ignore[call-arg]
+    assert configured.max_delivery_attempts == 8
+    assert configured.retry_initial_delay_seconds == 3.0
+    assert configured.retry_max_delay_seconds == 60.0
+    assert configured.retry_backoff_multiplier == 1.5
+
+
+@pytest.mark.parametrize(
+    ("variable", "value"),
+    [
+        ("STAFETT_MAX_DELIVERY_ATTEMPTS", "0"),
+        ("STAFETT_RETRY_INITIAL_DELAY_SECONDS", "0"),
+        ("STAFETT_RETRY_BACKOFF_MULTIPLIER", "1"),
+    ],
+)
+def test_retry_policy_rejects_invalid_values(
+    monkeypatch: pytest.MonkeyPatch,
+    variable: str,
+    value: str,
+) -> None:
+    monkeypatch.setenv(
+        "STAFETT_DATABASE_URL", "postgresql://u:p@localhost:5432/stafett"
+    )
+    monkeypatch.setenv("STAFETT_SIGNING_SECRET", "whsec_test")
+    monkeypatch.setenv(variable, value)
+    with pytest.raises(ValidationError):
+        Settings()  # type: ignore[call-arg]
+
+
+def test_retry_policy_rejects_max_delay_below_initial(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(
+        "STAFETT_DATABASE_URL", "postgresql://u:p@localhost:5432/stafett"
+    )
+    monkeypatch.setenv("STAFETT_SIGNING_SECRET", "whsec_test")
+    monkeypatch.setenv("STAFETT_RETRY_INITIAL_DELAY_SECONDS", "10")
+    monkeypatch.setenv("STAFETT_RETRY_MAX_DELAY_SECONDS", "5")
+    with pytest.raises(ValidationError):
+        Settings()  # type: ignore[call-arg]

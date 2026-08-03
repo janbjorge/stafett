@@ -13,10 +13,9 @@ section at the end of a working session; keep it short and factual.
 
 **Last updated:** 2026-08-03
 
-**Next action:** start Phase 2 by defining delivery outcome semantics and mapping
-retryable HTTP/transport failures (including timeouts) onto pgqueuer's
-`RetryRequested` / terminal-failure path. Auth + callback egress controls before
-any public deploy.
+**Next action:** continue Phase 2 with Standard Webhooks HMAC signing and golden
+verification tests, then add the DLQ replay admin API. Auth + callback egress
+controls remain required before any public deploy.
 
 **Decision:** ADR 0009 chose **A: pgqueuer owns the loop**. The
 `stafett.deliver` input adapter calls `DeliveryService.deliver`; customers still
@@ -24,19 +23,20 @@ consume via outbound HTTP callbacks and run no connected worker. ADR 0010:
 resources via context managers, never call-site `try/finally`.
 
 **Done and proven:** in-memory and Postgres/pgqueuer
-`enqueue → deliver → status` slices. Stafett owns `stafett_jobs` (public UUID /
-status / tenant / callback); pgqueuer owns queue tables for the delivery loop —
-both written in one transaction. HTTPS-only callbacks; worker httpx timeouts
-default 30s total / 5s connect (`STAFETT_DELIVERY_*`). Unit suite green
-(~85% line coverage; ~95% with `STAFETT_TEST_DATABASE_URL`); Compose
-end-to-end, Ruff, and strict mypy green. Committed as `0fc2647` on `main`
-(ahead of `origin/main` by 1; not pushed).
+`enqueue → deliver → status` slices. Selective retries cover transport failures,
+timeouts, 429, and 5xx; exponential backoff is globally configured; exhausted
+or non-retryable jobs become `dead`; each attempt records status, latency, and a
+truncated response. Stafett owns job/DLQ/attempt state while pgqueuer owns queue
+mechanics and re-queue timing (ADR 0012). HTTPS-only callbacks; worker httpx
+timeouts default 30s total / 5s connect. Unit suite plus Postgres integration via
+testcontainers (session container + per-test template DB), Ruff, and strict mypy
+green.
 
 **Open (deferred, not Phase 2 core):** SSRF/private-IP blocklist on
 `callback_url`; API auth / rate limits (ADR 0004) before internet exposure;
 `worker_factory` / `production_lifespan` still lightly covered.
 
-**Repo:** `main` is ahead of `origin/main` by 1. `.DS_Store` is gitignored.
+**Repo:** Phase 2 reliability changes are currently uncommitted on `main`.
 
 ---
 
@@ -69,6 +69,11 @@ end-to-end, Ruff, and strict mypy green. Committed as `0fc2647` on `main`
 - **0011** — Layered request size limits: app caps `payload` at 1 MiB (+ URL /
   header caps); edge (nginx/Fly) clips whole body at 2 MiB. Wire the edge cap at
   Fly setup (Phase 4).
+- **0012** — Delivery outcomes: domain classifies delivered/retry/dead, adapter
+  raises pgqueuer `RetryRequested`; selective retry (transport/timeout/429/5xx),
+  global backoff, `dead` = DLQ, per-attempt log.
+- **0013** — Postgres tests via testcontainers (session container + per-test
+  template clone); Docker daemon required, no external-DSN escape hatch.
 
 ## Phase 0 defaults (locked)
 
@@ -133,12 +138,12 @@ features mixed in.
 
 The product. Every path needs a test.
 
-- [ ] Retries + exponential backoff
-- [ ] Max attempts → DLQ
+- [x] Retries + exponential backoff
+- [x] Max attempts → DLQ
 - [ ] HMAC via **Standard Webhooks** (no custom scheme)
 - [ ] Signature verification golden tests
 - [ ] DLQ replay (admin API first)
-- [ ] Delivery attempt log (status, latency, truncated response)
+- [x] Delivery attempt log (status, latency, truncated response)
 
 **Exit:** fail → retry → DLQ → replay; signing verifies.
 

@@ -13,3 +13,7 @@ class JobNotFoundError(Exception):
 
 class CallbackDeliveryError(Exception):
     """The callback transport could not complete a request."""
+
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
+        super().__init__(reason)

@@ -4,7 +4,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import timedelta
+from time import perf_counter_ns
 
+from stafett.domain.jobs.delivery import (
+    DeliveryAttempt,
+    DeliveryDisposition,
+    DeliveryOutcome,
+    RetryPolicy,
+    is_retryable,
+)
 from stafett.domain.jobs.errors import CallbackDeliveryError, JobNotFoundError
 from stafett.domain.jobs.models import (
     EnqueueJob,
@@ -14,7 +22,11 @@ from stafett.domain.jobs.models import (
     TenantId,
     utcnow,
 )
-from stafett.domain.jobs.ports.output import CallbackClientPort, QueueBackend
+from stafett.domain.jobs.ports.output import (
+    CallbackClientPort,
+    DeliveryAttemptLogPort,
+    QueueBackend,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,20 +55,59 @@ class JobService:
 class DeliveryService:
     queue: QueueBackend
     callbacks: CallbackClientPort
+    policy: RetryPolicy
+    attempt_log: DeliveryAttemptLogPort
 
-    async def deliver(self, job: Job) -> None:
+    async def deliver(self, job: Job) -> DeliveryOutcome:
+        started_at = perf_counter_ns()
+        error: str | None
         try:
-            status_code = await self.callbacks.post(
+            result = await self.callbacks.post(
                 job.callback_url,
                 payload=job.payload,
                 headers=job.headers,
             )
-        except CallbackDeliveryError:
-            status = JobStatus.failed
+        except CallbackDeliveryError as exc:
+            status_code = None
+            response_snippet = None
+            error = exc.reason
         else:
-            status = (
-                JobStatus.delivered
-                if 200 <= status_code < 300
-                else JobStatus.failed
+            status_code = result.status_code
+            response_snippet = result.body_snippet
+            error = None
+
+        if status_code is not None and 200 <= status_code < 300:
+            disposition = DeliveryDisposition.delivered
+            retry_delay = None
+            status = JobStatus.delivered
+        elif is_retryable(status_code) and job.attempts < self.policy.max_attempts:
+            disposition = DeliveryDisposition.retry
+            retry_delay = self.policy.delay_for(job.attempts)
+            status = JobStatus.retrying
+        else:
+            disposition = DeliveryDisposition.dead
+            retry_delay = None
+            status = JobStatus.dead
+
+        outcome = DeliveryOutcome(
+            disposition=disposition,
+            attempt=job.attempts,
+            status_code=status_code,
+            error=error,
+            latency_ms=(perf_counter_ns() - started_at) // 1_000_000,
+            response_snippet=response_snippet,
+            retry_delay=retry_delay,
+        )
+        await self.attempt_log.record(
+            DeliveryAttempt(
+                job_id=job.id,
+                attempt=outcome.attempt,
+                disposition=outcome.disposition,
+                status_code=outcome.status_code,
+                error=outcome.error,
+                latency_ms=outcome.latency_ms,
+                response_snippet=outcome.response_snippet,
             )
+        )
         await self.queue.complete(job.id, status=status, attempts=job.attempts)
+        return outcome

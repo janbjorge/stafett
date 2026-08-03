@@ -1,29 +1,23 @@
 from __future__ import annotations
 
-import os
 from datetime import timedelta
 
 import httpx
-import pytest
-from pgqueuer import AsyncpgPoolDriver, PgQueuer, Queries
+from pgqueuer import PgQueuer
 from pgqueuer.types import QueueExecutionMode
 
 from stafett.adapters.http import HttpxCallbackClient
-from stafett.adapters.persistence import open_connection, open_pool
-from stafett.adapters.persistence.schema import install_jobs_schema
+from stafett.adapters.persistence import (
+    PgDeliveryAttemptLog,
+    open_connection,
+    open_pool,
+)
 from stafett.adapters.queue.pgqueuer_backend import PgQueuerBackend
 from stafett.adapters.queue.pgqueuer_worker import register_delivery_entrypoint
-from stafett.domain.jobs import DeliveryService, Job, JobStatus, TenantId
-
-DATABASE_URL = os.getenv("STAFETT_TEST_DATABASE_URL")
+from stafett.domain.jobs import DeliveryService, Job, JobStatus, RetryPolicy, TenantId
 
 
-@pytest.mark.skipif(
-    DATABASE_URL is None,
-    reason="set STAFETT_TEST_DATABASE_URL to run the Postgres integration test",
-)
-async def test_pgqueuer_delivers_enqueued_job_and_updates_status() -> None:
-    assert DATABASE_URL is not None
+async def test_pgqueuer_delivers_enqueued_job_and_updates_status(dsn: str) -> None:
     hits: list[str] = []
 
     def callback(request: httpx.Request) -> httpx.Response:
@@ -37,17 +31,9 @@ async def test_pgqueuer_delivers_enqueued_job_and_updates_status() -> None:
     )
 
     async with (
-        open_pool(DATABASE_URL, max_size=4) as pool,
-        open_connection(DATABASE_URL) as listener,
+        open_pool(dsn, max_size=4) as pool,
+        open_connection(dsn) as listener,
     ):
-        queries = Queries(AsyncpgPoolDriver(pool))
-        if not await queries.has_table(queries.qbe.settings.queue_table):
-            await queries.install()
-        await queries.clear_queue()
-        await install_jobs_schema(DATABASE_URL)
-        async with pool.acquire() as connection:
-            await connection.execute("TRUNCATE stafett_jobs")
-
         backend = PgQueuerBackend(pool)
         await backend.enqueue(job)
 
@@ -58,7 +44,12 @@ async def test_pgqueuer_delivers_enqueued_job_and_updates_status() -> None:
         async with httpx.AsyncClient(
             transport=httpx.MockTransport(callback)
         ) as client:
-            delivery = DeliveryService(backend, HttpxCallbackClient(client))
+            delivery = DeliveryService(
+                backend,
+                HttpxCallbackClient(client),
+                RetryPolicy(),
+                PgDeliveryAttemptLog(pool),
+            )
             pgqueuer = PgQueuer.from_asyncpg_connection(listener)
             register_delivery_entrypoint(pgqueuer, backend, delivery)
             await pgqueuer.qm.run(
@@ -72,3 +63,75 @@ async def test_pgqueuer_delivers_enqueued_job_and_updates_status() -> None:
         assert delivered.status is JobStatus.delivered
         assert delivered.attempts == 1
         assert hits == ["https://customer.example/jobs"]
+        async with pool.acquire() as connection:
+            attempt_count = await connection.fetchval(
+                """
+                SELECT count(*)
+                FROM stafett_delivery_attempts
+                WHERE job_id = $1
+                """,
+                job.id,
+            )
+        assert attempt_count == 1
+
+
+async def test_pgqueuer_retries_then_moves_job_to_dlq(dsn: str) -> None:
+    hits = 0
+
+    def callback(request: httpx.Request) -> httpx.Response:
+        nonlocal hits
+        hits += 1
+        return httpx.Response(503)
+
+    job = Job(
+        tenant_id=TenantId("integration"),
+        callback_url="https://customer.example/failing",
+    )
+
+    async with (
+        open_pool(dsn, max_size=4) as pool,
+        open_connection(dsn) as listener,
+    ):
+        backend = PgQueuerBackend(pool)
+        await backend.enqueue(job)
+
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(callback)
+        ) as client:
+            delivery = DeliveryService(
+                backend,
+                HttpxCallbackClient(client),
+                RetryPolicy(
+                    max_attempts=2,
+                    initial_delay=timedelta(),
+                    max_delay=timedelta(),
+                ),
+                PgDeliveryAttemptLog(pool),
+            )
+            pgqueuer = PgQueuer.from_asyncpg_connection(listener)
+            register_delivery_entrypoint(pgqueuer, backend, delivery)
+            await pgqueuer.qm.run(
+                mode=QueueExecutionMode.drain,
+                dequeue_timeout=timedelta(milliseconds=100),
+                log_aggregation_interval=timedelta(0),
+            )
+
+        dead = await backend.get(job.tenant_id, job.id)
+        assert dead is not None
+        assert dead.status is JobStatus.dead
+        assert dead.attempts == 2
+        assert hits == 2
+        async with pool.acquire() as connection:
+            attempts = await connection.fetch(
+                """
+                SELECT attempt, disposition, status_code
+                FROM stafett_delivery_attempts
+                WHERE job_id = $1
+                ORDER BY attempt
+                """,
+                job.id,
+            )
+        assert [tuple(row) for row in attempts] == [
+            (1, "retry", 503),
+            (2, "dead", 503),
+        ]

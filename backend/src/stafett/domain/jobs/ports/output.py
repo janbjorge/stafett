@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Protocol
 
+from stafett.domain.jobs.delivery import CallbackResult, DeliveryAttempt
 from stafett.domain.jobs.models import Job, JobId, JobStatus, TenantId
 
 
@@ -27,9 +28,13 @@ class CallbackClientPort(Protocol):
         *,
         payload: object,
         headers: Mapping[str, str],
-    ) -> int:
-        """Return the callback's HTTP status code.
+    ) -> CallbackResult:
+        """Return the callback response metadata.
 
         Raise ``CallbackDeliveryError`` when transport fails.
         """
         ...
+
+
+class DeliveryAttemptLogPort(Protocol):
+    async def record(self, attempt: DeliveryAttempt) -> None: ...

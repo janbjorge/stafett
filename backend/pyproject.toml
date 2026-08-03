@@ -22,6 +22,7 @@ dev = [
     "pytest-asyncio>=0.25",
     "pytest-cov>=7.1.0",
     "ruff>=0.9",
+    "testcontainers>=4.15.0",
 ]
 
 [build-system]
@@ -33,6 +34,7 @@ packages = ["src/stafett"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 filterwarnings = [
     # starlette/fastapi TestClient warns about httpx; not actionable for us yet.

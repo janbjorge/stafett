@@ -6,8 +6,9 @@ import asyncio
 from dataclasses import replace
 from datetime import UTC, datetime
 
+from stafett.domain.jobs.delivery import DeliveryAttempt
 from stafett.domain.jobs.models import Job, JobId, JobStatus, TenantId
-from stafett.domain.jobs.ports.output import QueueBackend
+from stafett.domain.jobs.ports.output import DeliveryAttemptLogPort, QueueBackend
 
 
 class InMemoryBackend(QueueBackend):
@@ -53,3 +54,13 @@ class InMemoryBackend(QueueBackend):
                     status=status,
                     attempts=attempts,
                 )
+
+
+class InMemoryDeliveryLog(DeliveryAttemptLogPort):
+    def __init__(self) -> None:
+        self.attempts: list[DeliveryAttempt] = []
+        self._lock = asyncio.Lock()
+
+    async def record(self, attempt: DeliveryAttempt) -> None:
+        async with self._lock:
+            self.attempts.append(attempt)

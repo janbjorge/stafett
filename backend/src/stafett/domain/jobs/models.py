@@ -28,7 +28,7 @@ class JobStatus(enum.StrEnum):
     queued = "queued"
     delivering = "delivering"
     delivered = "delivered"
-    failed = "failed"
+    retrying = "retrying"
     dead = "dead"
 
 

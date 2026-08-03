@@ -7,8 +7,11 @@ from dataclasses import dataclass
 
 import httpx
 
+from stafett.domain.jobs.delivery import CallbackResult
 from stafett.domain.jobs.errors import CallbackDeliveryError
 from stafett.domain.jobs.ports.output import CallbackClientPort
+
+MAX_RESPONSE_SNIPPET_BYTES = 512
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,7 +24,7 @@ class HttpxCallbackClient(CallbackClientPort):
         *,
         payload: object,
         headers: Mapping[str, str],
-    ) -> int:
+    ) -> CallbackResult:
         try:
             response = await self.client.post(
                 callback_url,
@@ -29,5 +32,12 @@ class HttpxCallbackClient(CallbackClientPort):
                 headers=headers,
             )
         except httpx.HTTPError as exc:
-            raise CallbackDeliveryError from exc
-        return response.status_code
+            raise CallbackDeliveryError(type(exc).__name__) from exc
+        snippet = response.content[:MAX_RESPONSE_SNIPPET_BYTES].decode(
+            response.encoding or "utf-8",
+            errors="replace",
+        )
+        return CallbackResult(
+            status_code=response.status_code,
+            body_snippet=snippet or None,
+        )

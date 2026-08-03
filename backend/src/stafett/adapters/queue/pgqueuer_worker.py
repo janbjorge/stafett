@@ -6,18 +6,24 @@ import uuid
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import replace
+from datetime import timedelta
 
 import httpx
 from pgqueuer import Job as PgQueuerJob
-from pgqueuer import PgQueuer
+from pgqueuer import PgQueuer, RetryRequested
 
 from stafett.adapters.http import HttpxCallbackClient
-from stafett.adapters.persistence import open_connection, open_pool
+from stafett.adapters.persistence import (
+    PgDeliveryAttemptLog,
+    open_connection,
+    open_pool,
+)
 from stafett.adapters.queue.pgqueuer_backend import (
     DELIVERY_ENTRYPOINT,
     PgQueuerBackend,
 )
 from stafett.config import get_settings
+from stafett.domain.jobs.delivery import DeliveryDisposition, RetryPolicy
 from stafett.domain.jobs.models import JobId, JobStatus
 from stafett.domain.jobs.ports.input import DeliveryServicePort
 from stafett.domain.jobs.service import DeliveryService
@@ -42,13 +48,18 @@ def register_delivery_entrypoint(
         if job is None:
             raise ValueError("delivery job references missing Stafett state")
 
-        await delivery.deliver(
+        outcome = await delivery.deliver(
             replace(
                 job,
                 status=JobStatus.delivering,
                 attempts=engine_job.attempts + 1,
             )
         )
+        if outcome.disposition is DeliveryDisposition.retry:
+            if outcome.retry_delay is None:
+                raise RuntimeError("retry outcome has no delay")
+            reason = outcome.error or f"HTTP {outcome.status_code}"
+            raise RetryRequested(delay=outcome.retry_delay, reason=reason)
 
 
 @asynccontextmanager
@@ -69,7 +80,20 @@ async def worker_factory() -> AsyncIterator[PgQueuer]:
         )
 
         backend = PgQueuerBackend(pool)
-        delivery = DeliveryService(backend, HttpxCallbackClient(client))
+        policy = RetryPolicy(
+            max_attempts=settings.max_delivery_attempts,
+            initial_delay=timedelta(
+                seconds=settings.retry_initial_delay_seconds
+            ),
+            max_delay=timedelta(seconds=settings.retry_max_delay_seconds),
+            multiplier=settings.retry_backoff_multiplier,
+        )
+        delivery = DeliveryService(
+            backend,
+            HttpxCallbackClient(client),
+            policy,
+            PgDeliveryAttemptLog(pool),
+        )
         pgqueuer = PgQueuer.from_asyncpg_connection(listener)
         register_delivery_entrypoint(pgqueuer, backend, delivery)
         yield pgqueuer
