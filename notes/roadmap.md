@@ -14,18 +14,29 @@ section at the end of a working session; keep it short and factual.
 **Last updated:** 2026-08-03
 
 **Next action:** start Phase 2 by defining delivery outcome semantics and mapping
-retryable HTTP/transport failures onto pgqueuer's retry mechanism.
+retryable HTTP/transport failures (including timeouts) onto pgqueuer's
+`RetryRequested` / terminal-failure path. Auth + callback egress controls before
+any public deploy.
 
 **Decision:** ADR 0009 chose **A: pgqueuer owns the loop**. The
 `stafett.deliver` input adapter calls `DeliveryService.deliver`; customers still
-consume via outbound HTTP callbacks and run no connected worker.
+consume via outbound HTTP callbacks and run no connected worker. ADR 0010:
+resources via context managers, never call-site `try/finally`.
 
 **Done and proven:** in-memory and Postgres/pgqueuer
-`enqueue → deliver → status` slices, hexagonal layout with the import-guard test,
-and `NewType` ids. Unit tests, a real Postgres integration test, Compose
-end-to-end delivery, Ruff, and strict mypy are green.
+`enqueue → deliver → status` slices. Stafett owns `stafett_jobs` (public UUID /
+status / tenant / callback); pgqueuer owns queue tables for the delivery loop —
+both written in one transaction. HTTPS-only callbacks; worker httpx timeouts
+default 30s total / 5s connect (`STAFETT_DELIVERY_*`). Unit suite green
+(~85% line coverage; ~95% with `STAFETT_TEST_DATABASE_URL`); Compose
+end-to-end, Ruff, and strict mypy green. Committed as `0fc2647` on `main`
+(ahead of `origin/main` by 1; not pushed).
 
-**Repo:** `main` tracks `origin/main`. `.DS_Store` is gitignored and untracked.
+**Open (deferred, not Phase 2 core):** SSRF/private-IP blocklist on
+`callback_url`; API auth / rate limits (ADR 0004) before internet exposure;
+`worker_factory` / `production_lifespan` still lightly covered.
+
+**Repo:** `main` is ahead of `origin/main` by 1. `.DS_Store` is gitignored.
 
 ---
 
