@@ -113,9 +113,9 @@ def test_naive_timestamp_treated_as_utc() -> None:
         GOLDEN_MSG_ID, GOLDEN_PAYLOAD.encode(), timestamp=naive
     ) == SIGNER.sign_headers(GOLDEN_MSG_ID, GOLDEN_PAYLOAD.encode(), timestamp=aware)
     assert (
-        SIGNER.sign_headers(
-            GOLDEN_MSG_ID, GOLDEN_PAYLOAD.encode(), timestamp=naive
-        )["webhook-signature"]
+        SIGNER.sign_headers(GOLDEN_MSG_ID, GOLDEN_PAYLOAD.encode(), timestamp=naive)[
+            "webhook-signature"
+        ]
         == GOLDEN_SIGNATURE
     )
 
@@ -133,9 +133,7 @@ def test_non_utc_timezone_converted_before_signing() -> None:
 
 def test_different_timestamps_produce_different_signatures() -> None:
     body = GOLDEN_PAYLOAD.encode()
-    first = SIGNER.sign_headers(
-        GOLDEN_MSG_ID, body, timestamp=GOLDEN_TIMESTAMP
-    )
+    first = SIGNER.sign_headers(GOLDEN_MSG_ID, body, timestamp=GOLDEN_TIMESTAMP)
     second = SIGNER.sign_headers(
         GOLDEN_MSG_ID, body, timestamp=GOLDEN_TIMESTAMP + timedelta(seconds=1)
     )
@@ -219,9 +217,7 @@ async def test_delivery_signs_body_and_overrides_spoofed_headers() -> None:
     backend = InMemoryBackend()
     await backend.enqueue(job)
 
-    async with httpx2.AsyncClient(
-        transport=_capture_transport(captured)
-    ) as client:
+    async with httpx2.AsyncClient(transport=_capture_transport(captured)) as client:
         delivery = DeliveryService(
             backend,
             HttpxCallbackClient(client, SIGNER),
@@ -258,9 +254,7 @@ async def test_delivery_signs_edge_case_payloads(
 ) -> None:
     captured: list[httpx2.Request] = []
 
-    async with httpx2.AsyncClient(
-        transport=_capture_transport(captured)
-    ) as client:
+    async with httpx2.AsyncClient(transport=_capture_transport(captured)) as client:
         await HttpxCallbackClient(client, SIGNER).post(
             "https://example.com/hook",
             payload=payload,
@@ -288,9 +282,7 @@ async def test_webhook_id_stable_across_retry_attempts() -> None:
     backend = InMemoryBackend()
     await backend.enqueue(job)
 
-    async with httpx2.AsyncClient(
-        transport=httpx2.MockTransport(handler)
-    ) as client:
+    async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as client:
         delivery = DeliveryService(
             backend,
             HttpxCallbackClient(client, SIGNER),
@@ -328,9 +320,7 @@ async def test_signed_body_is_exactly_orjson_bytes() -> None:
     captured: list[httpx2.Request] = []
     payload = {"z": 1, "a": True, "n": None}
 
-    async with httpx2.AsyncClient(
-        transport=_capture_transport(captured)
-    ) as client:
+    async with httpx2.AsyncClient(transport=_capture_transport(captured)) as client:
         await HttpxCallbackClient(client, SIGNER).post(
             "https://example.com/hook",
             payload=payload,

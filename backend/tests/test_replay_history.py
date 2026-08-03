@@ -35,9 +35,7 @@ from stafett.domain.jobs.delivery import DeliveryAttempt, DeliveryDisposition
 from stafett.domain.jobs.models import utcnow
 from stafett.domain.jobs.service import ReplayService
 
-SIGNER = StandardWebhooksSigner.from_secret(
-    "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"
-)
+SIGNER = StandardWebhooksSigner.from_secret("whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw")
 TENANT = TenantId("integration")
 EXHAUSTED_ATTEMPTS = 3
 
@@ -110,9 +108,7 @@ async def test_replay_is_rejected_for_a_job_that_is_not_dead(dsn: str) -> None:
             # Guarded on status='dead', so a queued job matches no row. This is
             # also what makes a double-submitted replay safe.
             assert (
-                await JobQueries(connection).requeue(
-                    job.id, execute_after=utcnow()
-                )
+                await JobQueries(connection).requeue(job.id, execute_after=utcnow())
                 is False
             )
 
@@ -172,9 +168,7 @@ async def test_replayed_job_delivers_and_keeps_a_full_attempt_log(
         assert delivered.attempts == 3
 
         async with pool.acquire() as connection:
-            history = await DeliveryAttemptLogQueries(connection).list_for_job(
-                job.id
-            )
+            history = await DeliveryAttemptLogQueries(connection).list_for_job(job.id)
 
     assert [(a.attempt, a.disposition.value) for a in history] == [
         (1, "retry"),

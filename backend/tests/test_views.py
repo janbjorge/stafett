@@ -122,9 +122,7 @@ def test_endpoint_delivered_rate_of_an_idle_endpoint_is_full() -> None:
 def _throughput(counts: list[int]) -> Throughput:
     now = utcnow()
     return Throughput(
-        buckets=tuple(
-            ThroughputBucket(start=now, count=count) for count in counts
-        )
+        buckets=tuple(ThroughputBucket(start=now, count=count) for count in counts)
     )
 
 

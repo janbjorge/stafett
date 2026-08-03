@@ -16,13 +16,12 @@ from stafett.domain.jobs import (
 )
 
 TENANT = TenantId("t1")
-SIGNER = StandardWebhooksSigner.from_secret(
-    "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"
-)
+SIGNER = StandardWebhooksSigner.from_secret("whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw")
 
 
 def _client(http: httpx2.AsyncClient) -> HttpxCallbackClient:
     return HttpxCallbackClient(http, SIGNER)
+
 
 async def test_successful_delivery_marks_delivered() -> None:
     backend = InMemoryBackend()

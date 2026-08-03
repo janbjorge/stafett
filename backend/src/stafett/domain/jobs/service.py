@@ -93,7 +93,7 @@ class ReplayService:
         for job_id in job_ids:
             try:
                 await self.replay(tenant_id, job_id)
-            except (JobNotFoundError, JobNotReplayableError):
+            except JobNotFoundError, JobNotReplayableError:
                 skipped.append(job_id)
             else:
                 replayed.append(job_id)
@@ -137,8 +137,7 @@ class DeliveryService:
             retry_delay = None
             status = JobStatus.delivered
         elif (
-            is_retryable(status_code)
-            and job.cycle_attempts < self.policy.max_attempts
+            is_retryable(status_code) and job.cycle_attempts < self.policy.max_attempts
         ):
             disposition = DeliveryDisposition.retry
             retry_delay = self.policy.delay_for(job.cycle_attempts)

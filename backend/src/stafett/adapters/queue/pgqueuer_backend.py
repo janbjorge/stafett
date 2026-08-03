@@ -28,9 +28,7 @@ class PgQueuerBackend(QueueBackend):
                 await JobQueries(connection).insert(job)
                 # PoolConnectionProxy is fine at runtime; AsyncpgDriver's type
                 # only accepts Connection.
-                queries = Queries(
-                    AsyncpgDriver(cast(asyncpg.Connection, connection))
-                )
+                queries = Queries(AsyncpgDriver(cast(asyncpg.Connection, connection)))
                 try:
                     await queries.enqueue(
                         DELIVERY_ENTRYPOINT,

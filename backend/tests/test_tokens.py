@@ -119,8 +119,7 @@ async def test_secrets_are_unique_across_creations(
     service: ApiTokenService,
 ) -> None:
     secrets_seen = {
-        (await service.create(TENANT, f"token-{index}")).secret
-        for index in range(25)
+        (await service.create(TENANT, f"token-{index}")).secret for index in range(25)
     }
     assert len(secrets_seen) == 25
 

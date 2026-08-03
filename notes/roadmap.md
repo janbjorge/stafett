@@ -19,13 +19,15 @@ section at the end of a working session; keep it short and factual.
 **Next action:** SSRF / private-IP blocklist on `callback_url` and rate limits —
 the last blockers before any public Postgres-backed deploy.
 
-**Just landed:** Phase 3 scheduling (minus OTel). Delayed delivery proven
-(memory + Postgres ETA assert without draining undued rows). Enqueue accepts
-`priority` (-100..100) and `dedupe_key` (409 on conflict). Cron → HTTP via
-ADR 0027: `stafett_schedules`, `ScheduleService`, minute ticker
-`stafett.tick_schedules`, REST `/schedules`, control plane `/app/schedules`.
-Footgun docs filled (pgbouncer listener + concrete autovacuum). OpenTelemetry
-stays deferred.
+**Just landed:** GitHub Actions CI at `.github/workflows/ci.yml` — parallel
+`lint` (`ruff check`, `ruff format --check`, strict mypy) and `test` (`pytest`
+with Docker for testcontainers) on push/PR to `main`. Also Phase 3 scheduling
+(minus OTel): delayed delivery proven (memory + Postgres ETA assert without
+draining undued rows); enqueue accepts `priority` (-100..100) and `dedupe_key`
+(409 on conflict); cron → HTTP via ADR 0027 (`stafett_schedules`,
+`ScheduleService`, minute ticker `stafett.tick_schedules`, REST `/schedules`,
+control plane `/app/schedules`). Footgun docs filled (pgbouncer listener +
+concrete autovacuum). OpenTelemetry stays deferred.
 
 **Earlier (committed `a1265ba`, deployed to Fly):** the OpenAPI explorer is
 ours now (ADR 0025). FastAPI's Swagger page pulls the bundle from a CDN and
