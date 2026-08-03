@@ -30,9 +30,7 @@ class ScheduleRepository(Protocol):
 
     async def delete(self, tenant_id: TenantId, schedule_id: ScheduleId) -> bool: ...
 
-    async def claim_due(
-        self, *, now: datetime, limit: int = 100
-    ) -> Sequence[DueFire]:
+    async def claim_due(self, *, now: datetime, limit: int = 100) -> Sequence[DueFire]:
         """Atomically claim enabled schedules whose ``next_run_at`` is due.
 
         Implementations must advance ``next_run_at`` / ``last_enqueued_at`` as
@@ -48,14 +46,10 @@ class ScheduleServicePort(Protocol):
         self, tenant_id: TenantId, command: CreateSchedule
     ) -> Schedule: ...
 
-    async def get(
-        self, tenant_id: TenantId, schedule_id: ScheduleId
-    ) -> Schedule: ...
+    async def get(self, tenant_id: TenantId, schedule_id: ScheduleId) -> Schedule: ...
 
     async def list(self, tenant_id: TenantId) -> Sequence[Schedule]: ...
 
-    async def delete(
-        self, tenant_id: TenantId, schedule_id: ScheduleId
-    ) -> None: ...
+    async def delete(self, tenant_id: TenantId, schedule_id: ScheduleId) -> None: ...
 
     async def tick(self, *, now: datetime | None = None) -> Sequence[Job]: ...

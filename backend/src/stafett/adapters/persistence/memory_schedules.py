@@ -51,9 +51,7 @@ class InMemoryScheduleRepository(ScheduleRepository):
             del self._schedules[schedule_id]
             return True
 
-    async def claim_due(
-        self, *, now: datetime, limit: int = 100
-    ) -> Sequence[DueFire]:
+    async def claim_due(self, *, now: datetime, limit: int = 100) -> Sequence[DueFire]:
         async with self._lock:
             due = sorted(
                 (

@@ -48,9 +48,7 @@ _UNAUTHORIZED_RESPONSE = {
                 "A job with this `dedupe_key` is already queued or in flight."
             ),
             "content": {
-                "application/json": {
-                    "example": {"detail": "dedupe key already active"}
-                }
+                "application/json": {"example": {"detail": "dedupe key already active"}}
             },
         },
         422: {"description": "The request body failed validation."},

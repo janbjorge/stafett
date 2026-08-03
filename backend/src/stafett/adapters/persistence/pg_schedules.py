@@ -36,11 +36,7 @@ class PgScheduleRepository(ScheduleRepository):
         async with self.pool.acquire() as connection:
             return await ScheduleQueries(connection).delete(tenant_id, schedule_id)
 
-    async def claim_due(
-        self, *, now: datetime, limit: int = 100
-    ) -> Sequence[DueFire]:
+    async def claim_due(self, *, now: datetime, limit: int = 100) -> Sequence[DueFire]:
         async with self.pool.acquire() as connection:
             async with connection.transaction():
-                return await ScheduleQueries(connection).claim_due(
-                    now=now, limit=limit
-                )
+                return await ScheduleQueries(connection).claim_due(now=now, limit=limit)

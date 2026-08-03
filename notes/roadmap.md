@@ -19,14 +19,18 @@ section at the end of a working session; keep it short and factual.
 **Next action:** SSRF / private-IP blocklist on `callback_url` and rate limits —
 the last blockers before any public Postgres-backed deploy.
 
-**Just landed:** GitHub Actions CI at `.github/workflows/ci.yml` — parallel
-`lint` (`ruff check`, `ruff format --check`, strict mypy) and `test` (`pytest`
-with Docker for testcontainers) on push/PR to `main`. Also Phase 3 scheduling
-(minus OTel): delayed delivery proven (memory + Postgres ETA assert without
-draining undued rows); enqueue accepts `priority` (-100..100) and `dedupe_key`
-(409 on conflict); cron → HTTP via ADR 0027 (`stafett_schedules`,
+**Just landed (tip includes `c8bd0fc`):** GitHub Actions CI at
+`.github/workflows/ci.yml` — parallel `lint` (`ruff check`,
+`ruff format --check`, strict mypy) and `test` (`pytest` with Docker for
+testcontainers) on push/PR to `main`. Session handoff resynced for Phase 3
+plus CI.
+
+**Before that (committed `4fc63c7`, on `origin/main`):** Phase 3 scheduling
+(minus OTel). Delayed delivery proven (memory + Postgres ETA assert without
+draining undued rows). Enqueue accepts `priority` (-100..100) and `dedupe_key`
+(409 on conflict). Cron → HTTP via ADR 0027: `stafett_schedules`,
 `ScheduleService`, minute ticker `stafett.tick_schedules`, REST `/schedules`,
-control plane `/app/schedules`). Footgun docs filled (pgbouncer listener +
+control plane `/app/schedules`. Footgun docs filled (pgbouncer listener +
 concrete autovacuum). OpenTelemetry stays deferred.
 
 **Earlier (committed `a1265ba`, deployed to Fly):** the OpenAPI explorer is
@@ -64,7 +68,7 @@ consume via outbound HTTP callbacks and run no connected worker. ADR 0010:
 resources via context managers, never call-site `try/finally`. ADR 0012–0016:
 delivery outcomes/retries, testcontainers Postgres, httpx2, orjson, Standard
 Webhooks HMAC via official `standardwebhooks` (sign orjson body bytes, not
-`json=`).
+`json=`). ADR 0027: Stafett-owned cron schedules + minute ticker enqueue jobs.
 
 **Done and proven:** in-memory and Postgres/pgqueuer
 `enqueue → deliver → status` slices. Selective retries cover transport failures,
@@ -77,7 +81,8 @@ state while pgqueuer owns queue mechanics and re-queue timing (ADR 0012).
 HTTPS-only callbacks; worker httpx2 timeouts default 30s total / 5s connect.
 Unit suite plus Postgres integration via testcontainers (session container +
 per-test template DB), Ruff, and strict mypy green; test warnings are fatal.
-JSON encode/decode via orjson codecs.
+JSON encode/decode via orjson codecs. Delayed delivery, priority/dedupe, and
+cron → HTTP (Phase 3 minus OTel) are green.
 
 **DLQ replay (Phase 2 exit, done):** replay resets a dead job to `queued` and
 advances `stafett_jobs.attempt_offset` to the attempts already spent. The worker
@@ -91,13 +96,13 @@ dedupe key, since the original `str(job.id)` would be swallowed as a duplicate.
 **Control plane (Phase 4, done):** server-rendered dashboard at `/app` —
 overview (metrics, sparkline, endpoint health, recent jobs), jobs ledger with
 status chips / search / paging, job detail with delivery log, dead-letter queue
-with single and bulk replay, and API-token management with one-time secret
-reveal. Jinja2 + vendored htmx 2, no build step and no script CDN: the CSP is
-`default-src 'self'` with `frame-ancestors 'none'` and zero inline
-script/style — bar heights are CSS classes precisely because `style-src 'self'`
-also governs style attributes. The lone off-origin fetch is the Inter webfont
-from Google Fonts, which the design's 850 display weight requires (ADR 0023).
-Live updates arrive over SSE at `/events/jobs`:
+with single and bulk replay, API-token management with one-time secret reveal,
+and cron schedules create/list/delete. Jinja2 + vendored htmx 2, no build step
+and no script CDN: the CSP is `default-src 'self'` with `frame-ancestors 'none'`
+and zero inline script/style — bar heights are CSS classes precisely because
+`style-src 'self'` also governs style attributes. The lone off-origin fetch is
+the Inter webfont from Google Fonts, which the design's 850 display weight
+requires (ADR 0023). Live updates arrive over SSE at `/events/jobs`:
 a Postgres trigger emits `pg_notify` (identifiers and status only, never
 payloads or URLs), one direct non-pooled `LISTEN` connection feeds a
 `JobEventBroker`, and that fans out to a bounded queue per browser.
@@ -110,18 +115,19 @@ OpenAPI explorer moved to `/api-docs`.
 **Auth:** operator login via Starlette `SessionMiddleware` (itsdangerous, no
 hand-rolled crypto) with a session CSRF token on every POST, plus API bearer
 tokens (`stf_` prefix, only the SHA-256 digest stored, revocable,
-`last_used_at` stamped). Enforcement on `/enqueue` and `/jobs/{id}` is decided
-by the composition root: on for every Postgres deployment, off for the fully
-in-memory `create_app()` used by tests and demos. Requires
-`STAFETT_OPERATOR_PASSWORD` **and** `STAFETT_SESSION_SECRET` — config rejects
-one without the other, and the secret must be identical across gunicorn workers.
+`last_used_at` stamped). Enforcement on `/enqueue`, `/jobs/{id}`, and
+`/schedules` is decided by the composition root: on for every Postgres
+deployment, off for the fully in-memory `create_app()` used by tests and demos.
+Requires `STAFETT_OPERATOR_PASSWORD` **and** `STAFETT_SESSION_SECRET` — config
+rejects one without the other, and the secret must be identical across gunicorn
+workers.
 
 **Open (deferred):** SSRF/private-IP blocklist on `callback_url`; rate limits;
 OpenTelemetry / Prometheus; `worker_factory` / `production_lifespan` still
 lightly covered. Dark mode is explicitly out of scope for the dashboard.
 
-**Repo:** clean. Everything through the OpenAPI explorer is committed on `main`
-(tip `a1265ba`) and one commit ahead of `origin/main` — not yet pushed.
+**Repo:** tip on `main` includes Phase 3 (`4fc63c7`) and GitHub Actions CI
+(`c8bd0fc`); working tree clean after this handoff sync.
 
 ---
 
@@ -129,8 +135,8 @@ lightly covered. Dark mode is explicitly out of scope for the dashboard.
 
 - Product thesis, cut-list, and competitive map: done
 - Repo layout + empty modules: done
-- Docs stubs (anti-personas, footguns): skeleton
-- Phase 0 foundations: mostly done (see below)
+- Docs: hosted quickstart + API reference + troubleshooting footguns filled
+- Phase 0–2: done; Phase 3 (minus OTel): done; Phase 4 dashboard: done
 - Name: pending spelling test (parallel, not blocking)
 
 ## Architecture decisions (see notes/decisions/)

@@ -29,9 +29,7 @@ from stafett.domain.jobs import (
 )
 
 TENANT = TenantId("t1")
-SIGNER = StandardWebhooksSigner.from_secret(
-    "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"
-)
+SIGNER = StandardWebhooksSigner.from_secret("whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw")
 
 
 async def test_memory_acquire_due_respects_execute_after() -> None:

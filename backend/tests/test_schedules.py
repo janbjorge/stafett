@@ -173,9 +173,7 @@ def test_schedules_dashboard_create_and_delete() -> None:
     assert "dashboard-cron" in listed.text
     assert "15 * * * *" in listed.text
 
-    action = re.search(
-        r'action="/app/schedules/([^"]+)/delete"', listed.text
-    )
+    action = re.search(r'action="/app/schedules/([^"]+)/delete"', listed.text)
     assert action is not None
     deleted = client.post(
         f"/app/schedules/{action.group(1)}/delete",

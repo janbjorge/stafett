@@ -707,9 +707,7 @@ async def create_schedule(
 
     if not callback_url.startswith("https://"):
         return no_store(
-            await _schedules_view(
-                request, plane, error="callback URL must be https://"
-            )
+            await _schedules_view(request, plane, error="callback URL must be https://")
         )
 
     try:

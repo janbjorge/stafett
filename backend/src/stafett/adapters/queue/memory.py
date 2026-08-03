@@ -12,9 +12,7 @@ from stafett.domain.jobs.errors import DuplicateDedupeKeyError, JobNotReplayable
 from stafett.domain.jobs.models import Job, JobId, JobStatus, TenantId
 from stafett.domain.jobs.ports.output import DeliveryAttemptLogPort, QueueBackend
 
-_ACTIVE = frozenset(
-    {JobStatus.queued, JobStatus.delivering, JobStatus.retrying}
-)
+_ACTIVE = frozenset({JobStatus.queued, JobStatus.delivering, JobStatus.retrying})
 
 
 class InMemoryBackend(QueueBackend):

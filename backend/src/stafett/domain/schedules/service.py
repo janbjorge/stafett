@@ -32,9 +32,7 @@ class ScheduleService:
     schedules: ScheduleRepository
     jobs: JobServicePort
 
-    async def create(
-        self, tenant_id: TenantId, command: CreateSchedule
-    ) -> Schedule:
+    async def create(self, tenant_id: TenantId, command: CreateSchedule) -> Schedule:
         name = command.name.strip()
         if not name:
             raise ValueError("name is required")
@@ -62,9 +60,7 @@ class ScheduleService:
         await self.schedules.insert(schedule)
         return schedule
 
-    async def get(
-        self, tenant_id: TenantId, schedule_id: ScheduleId
-    ) -> Schedule:
+    async def get(self, tenant_id: TenantId, schedule_id: ScheduleId) -> Schedule:
         schedule = await self.schedules.get(tenant_id, schedule_id)
         if schedule is None:
             raise ScheduleNotFoundError(schedule_id)
@@ -73,9 +69,7 @@ class ScheduleService:
     async def list(self, tenant_id: TenantId) -> Sequence[Schedule]:
         return await self.schedules.list_for_tenant(tenant_id)
 
-    async def delete(
-        self, tenant_id: TenantId, schedule_id: ScheduleId
-    ) -> None:
+    async def delete(self, tenant_id: TenantId, schedule_id: ScheduleId) -> None:
         if not await self.schedules.delete(tenant_id, schedule_id):
             raise ScheduleNotFoundError(schedule_id)
 

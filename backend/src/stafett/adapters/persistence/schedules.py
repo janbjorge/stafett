@@ -90,9 +90,7 @@ class ScheduleQueries:
         )
         return result == "DELETE 1"
 
-    async def claim_due(
-        self, *, now: datetime, limit: int = 100
-    ) -> Sequence[DueFire]:
+    async def claim_due(self, *, now: datetime, limit: int = 100) -> Sequence[DueFire]:
         rows = await self.connection.fetch(
             """
             SELECT *
