@@ -66,6 +66,9 @@ end-to-end, Ruff, and strict mypy green. Committed as `0fc2647` on `main`
   the domain delivery service. Customer consumption remains HTTP push.
 - **0010** — Resources are managed with context managers (`async with` /
   `AsyncExitStack`), never call-site `try/finally`; wrap CM-less resources once.
+- **0011** — Layered request size limits: app caps `payload` at 1 MiB (+ URL /
+  header caps); edge (nginx/Fly) clips whole body at 2 MiB. Wire the edge cap at
+  Fly setup (Phase 4).
 
 ## Phase 0 defaults (locked)
 
@@ -160,6 +163,7 @@ The product. Every path needs a test.
 - [ ] Real `deploy/Dockerfile`
 - [ ] `deploy/fly.toml` filled out; `fly launch` / `fly deploy` documented
 - [ ] Fly Postgres (or attach existing): **listener uses direct DSN**, not pooled proxy
+- [ ] Edge request-body cap at 2 MiB (nginx/Fly), per ADR 0011
 - [ ] MIT LICENSE, README with SEO one-liner
 
 **Exit:** stranger can Compose locally *or* `fly launch` a working demo.

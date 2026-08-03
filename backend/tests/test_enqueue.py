@@ -30,6 +30,42 @@ def test_enqueue_requires_https_callback() -> None:
     assert resp.status_code == 422
 
 
+def test_enqueue_rejects_oversized_payload() -> None:
+    client = TestClient(create_app())
+    resp = client.post(
+        "/enqueue",
+        json={
+            "callback_url": "https://example.com/hook",
+            "payload": {"blob": "x" * 1_100_000},
+        },
+    )
+    assert resp.status_code == 422
+
+
+def test_enqueue_accepts_payload_just_under_limit() -> None:
+    client = TestClient(create_app())
+    resp = client.post(
+        "/enqueue",
+        json={
+            "callback_url": "https://example.com/hook",
+            "payload": {"blob": "x" * 1_000_000},
+        },
+    )
+    assert resp.status_code == 202
+
+
+def test_enqueue_rejects_too_many_headers() -> None:
+    client = TestClient(create_app())
+    resp = client.post(
+        "/enqueue",
+        json={
+            "callback_url": "https://example.com/hook",
+            "headers": {f"x-{i}": "v" for i in range(51)},
+        },
+    )
+    assert resp.status_code == 422
+
+
 def test_status_roundtrip_and_missing() -> None:
     client = TestClient(create_app())
     job_id = client.post(
