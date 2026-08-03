@@ -5,7 +5,7 @@
 ## Context
 
 Stafett acquires external resources on every delivery path: asyncpg pools, the
-direct listener connection, and the pooled `httpx.AsyncClient`. Cleanup that is
+direct listener connection, and the pooled `httpx2.AsyncClient`. Cleanup that is
 written as ad-hoc `try/finally` at each call site is easy to get wrong (missed
 branch, wrong close order, leaked handle on early return) and it buries the
 acquire/release pairing in noise.

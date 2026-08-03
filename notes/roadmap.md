@@ -1,6 +1,7 @@
 # Stafett roadmap
 
-**Status:** Phase 1 complete — Postgres-backed vertical slice works. Aug 2026.
+**Status:** Phase 2 in progress — delivery retries/DLQ/attempt log landed; HMAC +
+replay remain. Aug 2026.
 **Infra:** local Docker Compose; reference / demo deploy on **Fly.io**.
 **Source of truth for scope:** `stafett-product-brief.md` §6–§9.
 
@@ -20,7 +21,8 @@ controls remain required before any public deploy.
 **Decision:** ADR 0009 chose **A: pgqueuer owns the loop**. The
 `stafett.deliver` input adapter calls `DeliveryService.deliver`; customers still
 consume via outbound HTTP callbacks and run no connected worker. ADR 0010:
-resources via context managers, never call-site `try/finally`.
+resources via context managers, never call-site `try/finally`. ADR 0012–0015:
+delivery outcomes/retries, testcontainers Postgres, httpx2, orjson.
 
 **Done and proven:** in-memory and Postgres/pgqueuer
 `enqueue → deliver → status` slices. Selective retries cover transport failures,
@@ -30,13 +32,13 @@ truncated response. Stafett owns job/DLQ/attempt state while pgqueuer owns queue
 mechanics and re-queue timing (ADR 0012). HTTPS-only callbacks; worker httpx2
 timeouts default 30s total / 5s connect. Unit suite plus Postgres integration via
 testcontainers (session container + per-test template DB), Ruff, and strict mypy
-green; test warnings are fatal.
+green; test warnings are fatal. JSON encode/decode via orjson codecs.
 
 **Open (deferred, not Phase 2 core):** SSRF/private-IP blocklist on
 `callback_url`; API auth / rate limits (ADR 0004) before internet exposure;
 `worker_factory` / `production_lifespan` still lightly covered.
 
-**Repo:** Phase 2 reliability changes are currently uncommitted on `main`.
+**Repo:** `main` matches `origin/main` at `a521144` (httpx2 + orjson).
 
 ---
 
@@ -58,7 +60,7 @@ green; test warnings are fatal.
 - **0005** — `InMemoryBackend` is tests/demo only, not the free tier.
 - **0006** — Queries/Services: thin endpoints → services (unit of work) →
   queries on a `Connection`. Pydantic only at the API edge; dataclasses inside.
-- **0007** — Hexagonal: `domain/` (pure) vs `adapters/` (fastapi/httpx/pgqueuer).
+- **0007** — Hexagonal: `domain/` (pure) vs `adapters/` (fastapi/httpx2/pgqueuer).
   Import-guard test keeps the core clean. pgqueuer worker = input adapter.
 - **0008** — Domain ids are `NewType` (`JobId`, `TenantId`); mypy blocks mixing
   a raw `str`/`uuid` or swapping the two. Generate via `new_job_id()`.
@@ -117,8 +119,8 @@ Code exit met; container run pending a live Docker daemon.
 - [x] Tests: enqueue + successful delivery
 - [x] Pgqueuer adapter + Postgres integration test
 
-**Exit:** enqueue → callback hit → status = delivered is proven in-memory.
-Postgres integration remains before Phase 2.
+**Exit:** enqueue → callback hit → status = delivered is proven in-memory and
+via Postgres/pgqueuer integration tests.
 
 ---
 
@@ -130,8 +132,8 @@ features mixed in.
 - [x] `domain/jobs/` (frozen-dataclass models, errors, ports/input+output, service)
 - [x] `adapters/{api,queue,http}` — move existing api/queue/delivery under adapters
 - [x] Extract `JobService`; endpoints call the service, not `QueueBackend`
-- [x] `CallbackClientPort` + httpx adapter for delivery
-- [x] Import-guard test: `domain` must not import adapters/pgqueuer/httpx/fastapi
+- [x] `CallbackClientPort` + httpx2 adapter for delivery
+- [x] Import-guard test: `domain` must not import adapters/pgqueuer/httpx2/fastapi
 - [x] Decide pgqueuer integration **A** (engine owns loop; ADR 0009)
 
 **Exit:** 7 tests green after the move; guard test passes.
