@@ -18,7 +18,15 @@ section at the end of a working session; keep it short and factual.
 limits — the last blockers before any public deploy. API auth now exists
 (bearer tokens), so ADR 0004's auth item is closed but egress control is not.
 
-**Just landed:** a fidelity pass over the dashboard against the design reference.
+**Just landed:** the public landing page now explains the product instead of
+just naming it — how it works in four steps, a six-card capability grid, a signed
+callback example with the three Standard Webhooks headers, and an honest "when
+not to use" list. It also stops leading with the storage engine: buyers don't
+care that the queue is Postgres, so neither the title, the eyebrow, nor the body
+says so, and a test asserts the word stays off that page. README and `docs/`
+still name Postgres deliberately — that audience is self-hosting it.
+
+**Earlier:** a fidelity pass over the dashboard against the design reference.
 The overview's recent-jobs table is back to the design's five columns with a bare
 attempt count (the ledger keeps Created, the attempt budget, and the view link);
 the sparkline fades older buckets by opacity instead of drawing every bar at one

@@ -871,6 +871,100 @@ td.mono {
   flex-wrap: wrap;
 }
 
+/* Sections below the hero. The rule above each one carries the page's rhythm,
+ * so a section needs no border of its own. */
+.landing-section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  border-top: 1px solid var(--ink);
+  padding-top: 28px;
+  margin-top: 12px;
+}
+
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.steps li {
+  display: flex;
+  gap: 16px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.steps li:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+
+.step-n {
+  font: 850 0.95rem/1.5 var(--font-sans);
+  letter-spacing: -0.02em;
+  color: var(--signal);
+  flex: 0 0 2.2ch;
+}
+
+.cardgrid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  border: 1px solid var(--ink);
+}
+
+.card {
+  padding: 16px 18px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+
+.card:nth-child(2n) {
+  border-right: none;
+}
+
+.card:nth-last-child(-n + 2) {
+  border-bottom: none;
+}
+
+.card p {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.6;
+  max-width: none;
+}
+
+.landing-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: 14px;
+  line-height: 1.7;
+  max-width: 58ch;
+}
+
+.landing-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 12px;
+  border-top: 1px solid var(--ink);
+  padding-top: 16px;
+  margin-top: 12px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.landing-foot a {
+  font-weight: 600;
+  color: var(--ink);
+}
+
 /* -------------------------------------------------------------------- docs */
 
 .prose {
@@ -958,5 +1052,26 @@ td.mono {
 
   .endpoints {
     grid-template-columns: 1fr;
+  }
+
+  .cardgrid {
+    grid-template-columns: 1fr;
+  }
+
+  /* One column: no card has a neighbour to its right, and only the last card
+   * sits on the container's own bottom border. */
+  .card,
+  .card:nth-child(2n),
+  .card:nth-last-child(-n + 2) {
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .card:last-child {
+    border-bottom: none;
+  }
+
+  .landing {
+    padding: 48px 20px 64px;
   }
 }

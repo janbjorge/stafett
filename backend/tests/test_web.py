@@ -67,6 +67,25 @@ def test_landing_renders_without_a_session() -> None:
     )
 
 
+def test_landing_explains_the_delivery_contract() -> None:
+    """The landing page has to answer more than "what is this"."""
+    body = _client().get("/").text.lower()
+    for topic in (
+        "backoff",
+        "dead-letter queue",
+        "standard webhooks",
+        "webhook-signature",
+        "delay_seconds",
+        "when not to use",
+    ):
+        assert topic in body, f"landing page no longer covers {topic}"
+
+
+def test_landing_does_not_lead_with_the_storage_engine() -> None:
+    """Which database backs the queue is our problem, not the reader's."""
+    assert "postgres" not in _client().get("/").text.lower()
+
+
 def test_docs_index_is_stafett_documentation_not_swagger() -> None:
     client = _client()
     response = client.get("/docs")
