@@ -14,10 +14,13 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from stafett import __version__
 from stafett.adapters.api import health, jobs
+from stafett.adapters.api import schedules as schedules_api
 from stafett.adapters.persistence import (
+    InMemoryScheduleRepository,
     PgApiTokenRepository,
     PgDeliveryAttemptLog,
     PgJobReadModel,
+    PgScheduleRepository,
     open_pool,
 )
 from stafett.adapters.persistence.tokens import MemoryApiTokenRepository
@@ -41,6 +44,8 @@ from stafett.domain.jobs.ports.output import (
     QueueBackend,
 )
 from stafett.domain.jobs.service import JobService, ReplayService
+from stafett.domain.schedules.ports import ScheduleRepository
+from stafett.domain.schedules.service import ScheduleService
 
 _log = logging.getLogger(__name__)
 
@@ -83,6 +88,10 @@ OPENAPI_TAGS = [
         "description": "Enqueue jobs and poll their delivery status.",
     },
     {
+        "name": "schedules",
+        "description": "Cron → HTTP schedules that enqueue delivery jobs on fire.",
+    },
+    {
         "name": "ops",
         "description": "Operational probes. No authentication required.",
     },
@@ -95,6 +104,7 @@ def create_app(
     reads: JobReadPort | None = None,
     attempts: DeliveryAttemptLogPort | None = None,
     tokens: ApiTokenRepository | None = None,
+    schedules: ScheduleRepository | None = None,
     broker: JobEventBroker | None = None,
     lifespan: Lifespan | None = None,
     session_secret: str | None = None,
@@ -131,6 +141,9 @@ def create_app(
     backend = queue if queue is not None else InMemoryBackend()
     attempt_log = attempts if attempts is not None else InMemoryDeliveryLog()
     token_repository = tokens if tokens is not None else MemoryApiTokenRepository()
+    schedule_repository = (
+        schedules if schedules is not None else InMemoryScheduleRepository()
+    )
 
     if reads is not None:
         read_model = reads
@@ -141,11 +154,15 @@ def create_app(
     else:
         raise ValueError("a read model is required for non in-memory backends")
 
-    app.state.job_service = JobService(backend)
+    job_service = JobService(backend)
+    schedule_service = ScheduleService(schedule_repository, job_service)
+    app.state.job_service = job_service
+    app.state.schedule_service = schedule_service
     app.state.api_tokens = ApiTokenService(token_repository)
     app.state.require_api_token = require_api_token
     app.state.control_plane = ControlPlane(
-        jobs=app.state.job_service,
+        jobs=job_service,
+        schedules=schedule_service,
         reads=read_model,
         attempts=attempt_log,
         replay=ReplayService(backend),
@@ -155,6 +172,7 @@ def create_app(
 
     app.include_router(health.router)
     app.include_router(jobs.router)
+    app.include_router(schedules_api.router)
     app.include_router(web_routes.public_router)
     app.include_router(web_routes.router)
     app.mount("/static", ImmutableStaticFiles(directory=STATIC), name="static")
@@ -249,15 +267,18 @@ async def production_lifespan(app: FastAPI) -> AsyncIterator[None]:
 
         backend = PgQueuerBackend(pool)
         job_service = JobService(backend)
+        schedule_service = ScheduleService(PgScheduleRepository(pool), job_service)
         token_service = ApiTokenService(PgApiTokenRepository(pool))
 
         app.state.job_service = job_service
+        app.state.schedule_service = schedule_service
         app.state.api_tokens = token_service
         # Postgres deployments are the ones that can be reached from the
         # internet, so the API is credentialed there.
         app.state.require_api_token = True
         app.state.control_plane = ControlPlane(
             jobs=job_service,
+            schedules=schedule_service,
             reads=PgJobReadModel(pool),
             attempts=PgDeliveryAttemptLog(pool),
             replay=ReplayService(backend),

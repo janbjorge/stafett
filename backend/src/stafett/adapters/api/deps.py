@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, cast
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPBearer
@@ -10,6 +10,7 @@ from fastapi.security import HTTPBearer
 from stafett.domain.auth import ApiTokenService
 from stafett.domain.jobs.models import TenantId
 from stafett.domain.jobs.ports.input import JobServicePort
+from stafett.domain.schedules.ports import ScheduleServicePort
 
 DEFAULT_TENANT: TenantId = TenantId("default")
 
@@ -27,6 +28,16 @@ bearer_scheme = HTTPBearer(
 def get_job_service(request: Request) -> JobServicePort:
     service: JobServicePort = request.app.state.job_service
     return service
+
+
+def get_schedule_service(request: Request) -> ScheduleServicePort:
+    service = getattr(request.app.state, "schedule_service", None)
+    if service is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="schedules are not configured",
+        )
+    return cast(ScheduleServicePort, service)
 
 
 async def current_tenant(request: Request) -> TenantId:
@@ -75,4 +86,7 @@ def _unauthorized(detail: str) -> HTTPException:
 
 
 JobServiceDependency = Annotated[JobServicePort, Depends(get_job_service)]
+ScheduleServiceDependency = Annotated[
+    ScheduleServicePort, Depends(get_schedule_service)
+]
 TenantDependency = Annotated[TenantId, Depends(current_tenant)]

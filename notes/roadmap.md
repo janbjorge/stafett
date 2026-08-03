@@ -1,7 +1,7 @@
 # Stafett roadmap
 
-**Status:** Phase 2 complete (DLQ replay landed) — Phase 4 dashboard largely
-built ahead of schedule. In-memory preview live on Fly. Aug 2026.
+**Status:** Phase 2 + Phase 3 (minus OTel) + Phase 4 dashboard done.
+In-memory preview live on Fly. Aug 2026.
 **Infra:** local Docker Compose; reference / demo deploy on **Fly.io** (preview
 live at `https://stafett.dev`, no Postgres yet).
 **Source of truth for product direction:** ADR 0024. The older product brief
@@ -16,11 +16,18 @@ section at the end of a working session; keep it short and factual.
 
 **Last updated:** 2026-08-03
 
-**Next action:** the SSRF / private-IP blocklist on `callback_url` and rate
-limits — the last blockers before any public deploy. API auth now exists
-(bearer tokens), so ADR 0004's auth item is closed but egress control is not.
+**Next action:** SSRF / private-IP blocklist on `callback_url` and rate limits —
+the last blockers before any public Postgres-backed deploy.
 
-**Just landed (committed `a1265ba`, deployed to Fly):** the OpenAPI explorer is
+**Just landed:** Phase 3 scheduling (minus OTel). Delayed delivery proven
+(memory + Postgres ETA assert without draining undued rows). Enqueue accepts
+`priority` (-100..100) and `dedupe_key` (409 on conflict). Cron → HTTP via
+ADR 0027: `stafett_schedules`, `ScheduleService`, minute ticker
+`stafett.tick_schedules`, REST `/schedules`, control plane `/app/schedules`.
+Footgun docs filled (pgbouncer listener + concrete autovacuum). OpenTelemetry
+stays deferred.
+
+**Earlier (committed `a1265ba`, deployed to Fly):** the OpenAPI explorer is
 ours now (ADR 0025). FastAPI's Swagger page pulls the bundle from a CDN and
 inlines its boot call, so the strict CSP blanked it: `/api-docs` is a template
 with `swagger-ui-dist` 5.29.0 vendored beside htmx and the boot call in
@@ -31,16 +38,7 @@ deploys and so froze edited assets behind a year-long `immutable`. Rendered HTML
 defaults to `no-store` in `SecurityHeadersMiddleware` rather than per route,
 which is how the explorer shipped cacheable in the first place. And htmx's
 injected indicator `<style>` is off via `<meta name="htmx-config">` — site.css
-already had those rules. There is a favicon. 193 tests, Ruff, and strict mypy
-green.
-
-**Earlier:** ADR 0024 corrects the product thesis: Stafett is the hosted
-relay customers pay us to operate. They enqueue at `api.stafett.dev`; Stafett
-owns the queue and calls their HTTPS endpoint with retries, signing, DLQ, and
-replay. The public landing/about pages now explain that direction, and `/docs`
-is intentionally limited to a real hosted quickstart and API reference.
-Billing remains deferred under ADR 0017. All 178 tests, Ruff, and strict mypy
-are green.
+already had those rules. There is a favicon.
 
 **Fly deploy prep:** live preview at `https://stafett.dev` now runs
 `memory_app` (landing + docs + control plane + token-gated API) on one
@@ -117,8 +115,8 @@ in-memory `create_app()` used by tests and demos. Requires
 one without the other, and the secret must be identical across gunicorn workers.
 
 **Open (deferred):** SSRF/private-IP blocklist on `callback_url`; rate limits;
-`worker_factory` / `production_lifespan` still lightly covered. Dark mode is
-explicitly out of scope for the dashboard.
+OpenTelemetry / Prometheus; `worker_factory` / `production_lifespan` still
+lightly covered. Dark mode is explicitly out of scope for the dashboard.
 
 **Repo:** clean. Everything through the OpenAPI explorer is committed on `main`
 (tip `a1265ba`) and one commit ahead of `origin/main` — not yet pushed.
@@ -191,6 +189,9 @@ explicitly out of scope for the dashboard.
   not MIT, and never to be open-sourced. `LICENSE` grants nothing; an
   unauthorized copy is stolen. Public OpenAPI advertises `Proprietary`.
   Supersedes the "core stays MIT" framing in ADR 0017 and the strategy notes.
+- **0027** — Cron → HTTP: Stafett owns `stafett_schedules`; a single pgqueuer
+  minute ticker (`stafett.tick_schedules`) enqueues ordinary delivery jobs.
+  Not decorator-per-schedule. REST + `/app/schedules` UI.
 
 ## Phase 0 defaults (locked)
 
@@ -270,13 +271,14 @@ Postgres in `tests/test_replay_history.py`; signing verifies.
 
 ## Phase 3 — Scheduling + ops (week 4)
 
-- [ ] Delayed delivery (`execute_after`)
-- [ ] Cron → HTTP
-- [ ] Priority + dedupe key
-- [ ] OpenTelemetry / Prometheus export
-- [ ] Footgun docs: pgbouncer listener + concrete autovacuum settings
+- [x] Delayed delivery (`execute_after`)
+- [x] Cron → HTTP
+- [x] Priority + dedupe key
+- [ ] ~~OpenTelemetry / Prometheus export~~ — deferred (not in Phase 3 exit)
+- [x] Footgun docs: pgbouncer listener + concrete autovacuum settings
 
-**Exit:** cron fires callback; delayed job waits; metrics scrapeable.
+**Exit:** met — cron fires enqueue a delivery job; delayed job waits;
+priority/dedupe work; footgun docs filled.
 
 ---
 

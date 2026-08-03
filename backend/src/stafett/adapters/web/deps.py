@@ -15,6 +15,7 @@ from stafett.domain.auth import ApiTokenService
 from stafett.domain.jobs.ports.input import JobServicePort
 from stafett.domain.jobs.ports.output import DeliveryAttemptLogPort, JobReadPort
 from stafett.domain.jobs.service import ReplayService
+from stafett.domain.schedules.ports import ScheduleServicePort
 
 
 class ControlPlaneUnavailableError(HTTPException):
@@ -32,6 +33,7 @@ class ControlPlane:
     """The set of collaborators a control-plane request needs."""
 
     jobs: JobServicePort
+    schedules: ScheduleServicePort
     reads: JobReadPort
     attempts: DeliveryAttemptLogPort
     replay: ReplayService

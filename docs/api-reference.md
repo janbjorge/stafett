@@ -21,7 +21,9 @@ the raw spec is at [`/openapi.json`](/openapi.json).
   "callback_url": "https://api.example.com/hooks/ship",
   "payload": {"order": 42},
   "headers": {"x-source": "checkout"},
-  "delay_seconds": 0
+  "delay_seconds": 0,
+  "priority": 0,
+  "dedupe_key": null
 }
 ```
 
@@ -31,6 +33,8 @@ the raw spec is at [`/openapi.json`](/openapi.json).
 | `payload` | no | Any JSON value, at most 1 MiB when compactly encoded; defaults to `null` |
 | `headers` | no | Up to 50 string headers; each value at most 4,096 characters |
 | `delay_seconds` | no | Non-negative integer; defaults to `0` |
+| `priority` | no | Integer from `-100` to `100`; higher values are claimed first; defaults to `0` |
+| `dedupe_key` | no | 1–256 character uniqueness key; while a job with this key is queued or in flight, a second enqueue returns `409` |
 
 Returns `202 Accepted`:
 
@@ -99,8 +103,44 @@ Verify the signature over the raw request body with a Standard
 Webhooks-compatible library. Do not parse and re-encode the JSON before
 verification.
 
+## Schedules (cron → HTTP)
+
+`POST /schedules`
+
+```json
+{
+  "name": "nightly-cleanup",
+  "cron_expression": "0 3 * * *",
+  "callback_url": "https://api.example.com/hooks/cleanup",
+  "payload": {"task": "cleanup"},
+  "priority": 0
+}
+```
+
+| Field | Required | Contract |
+|---|---:|---|
+| `name` | yes | 1–128 characters |
+| `cron_expression` | yes | Five-field cron (minute hour day month weekday) |
+| `callback_url` | yes | HTTPS URL, at most 2,048 characters |
+| `payload` | no | Same limits as enqueue |
+| `headers` | no | Same limits as enqueue |
+| `priority` | no | Applied to each enqueued job; `-100`..`100` |
+
+Each fire enqueues a normal delivery job (retries, signing, DLQ unchanged).
+Resolution is one minute. Missed slots after downtime are skipped — only the
+next upcoming fire is scheduled.
+
+Also available:
+
+- `GET /schedules` — list for the authenticated tenant
+- `GET /schedules/{id}` — fetch one
+- `DELETE /schedules/{id}` — stop future fires
+
+The control plane at `/app/schedules` manages the same resources.
+
 ## Common errors
 
 - `401`: bearer token missing, invalid, or revoked
-- `404`: job not found for the authenticated account
+- `404`: job or schedule not found for the authenticated account
+- `409`: a job with this `dedupe_key` is already queued or in flight
 - `422`: request validation failed

@@ -1,0 +1,72 @@
+{% extends "app_base.html" %}
+
+{% block main %}
+<div class="pagehead">
+  <div>
+    <div class="eyebrow">Control plane</div>
+    <h1>Schedules</h1>
+  </div>
+</div>
+
+{% if error %}
+<div class="flash flash-error">{{ error }}</div>
+{% endif %}
+
+<form class="create-row stack" method="post" action="/app/schedules">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="grow">
+    <div class="eyebrow field-label">Name</div>
+    <input class="input" type="text" name="name" placeholder="e.g. nightly-cleanup"
+           maxlength="{{ max_name_length }}" required>
+  </div>
+  <div class="grow">
+    <div class="eyebrow field-label">Cron</div>
+    <input class="input mono" type="text" name="cron_expression"
+           placeholder="0 3 * * *" maxlength="{{ max_cron_length }}" required>
+  </div>
+  <div class="grow">
+    <div class="eyebrow field-label">Callback URL</div>
+    <input class="input" type="url" name="callback_url"
+           placeholder="https://api.example.com/hooks/cleanup" required>
+  </div>
+  <div>
+    <div class="eyebrow field-label">Priority</div>
+    <input class="input mono" type="number" name="priority" value="0"
+           min="-100" max="100">
+  </div>
+  <button class="btn" type="submit">Create schedule</button>
+</form>
+
+<table>
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Cron</th>
+      <th>Next run</th>
+      <th>Last fire</th>
+      <th>Priority</th>
+      <th></th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for schedule in schedules %}
+    <tr>
+      <td>{{ schedule.name }}</td>
+      <td class="mono">{{ schedule.cron_expression }}</td>
+      <td class="mono">{{ schedule.next_run_at | datestamp }}</td>
+      <td class="mono">{{ schedule.last_enqueued_at | relative }}</td>
+      <td class="mono">{{ schedule.priority }}</td>
+      <td>
+        <form method="post" action="/app/schedules/{{ schedule.id }}/delete"
+              data-confirm="Delete “{{ schedule.name }}”? Future fires will stop.">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <button class="revoke" type="submit">Delete</button>
+        </form>
+      </td>
+    </tr>
+    {% else %}
+    <tr><td class="empty" colspan="6">No schedules yet.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

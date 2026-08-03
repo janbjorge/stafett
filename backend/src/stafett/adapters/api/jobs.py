@@ -14,7 +14,7 @@ from stafett.adapters.api.schemas import (
     EnqueueResponse,
     JobStatusResponse,
 )
-from stafett.domain.jobs.errors import JobNotFoundError
+from stafett.domain.jobs.errors import DuplicateDedupeKeyError, JobNotFoundError
 from stafett.domain.jobs.models import EnqueueJob, JobId
 
 router = APIRouter(tags=["jobs"], dependencies=[Depends(bearer_scheme)])
@@ -43,6 +43,16 @@ _UNAUTHORIZED_RESPONSE = {
             }
         },
         401: _UNAUTHORIZED_RESPONSE,
+        409: {
+            "description": (
+                "A job with this `dedupe_key` is already queued or in flight."
+            ),
+            "content": {
+                "application/json": {
+                    "example": {"detail": "dedupe key already active"}
+                }
+            },
+        },
         422: {"description": "The request body failed validation."},
     },
 )
@@ -58,15 +68,23 @@ async def enqueue(
     **at-least-once**, so your handler must be idempotent. Poll `status_url` to
     follow the outcome.
     """
-    job = await service.enqueue(
-        tenant,
-        EnqueueJob(
-            callback_url=str(body.callback_url),
-            payload=body.payload,
-            headers=body.headers,
-            delay_seconds=body.delay_seconds,
-        ),
-    )
+    try:
+        job = await service.enqueue(
+            tenant,
+            EnqueueJob(
+                callback_url=str(body.callback_url),
+                payload=body.payload,
+                headers=body.headers,
+                delay_seconds=body.delay_seconds,
+                priority=body.priority,
+                dedupe_key=body.dedupe_key,
+            ),
+        )
+    except DuplicateDedupeKeyError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail="dedupe key already active",
+        ) from exc
     return EnqueueResponse.from_job(job)
 
 

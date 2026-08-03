@@ -45,6 +45,8 @@ class JobService:
             payload=command.payload,
             headers=dict(command.headers),
             execute_after=utcnow() + timedelta(seconds=command.delay_seconds),
+            priority=command.priority,
+            dedupe_key=command.dedupe_key,
         )
         await self.queue.enqueue(job)
         return job

@@ -1,0 +1,185 @@
+"""Cron → HTTP schedules."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterator
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+
+from stafett.adapters.persistence import InMemoryScheduleRepository
+from stafett.adapters.queue import InMemoryBackend
+from stafett.app import create_app
+from stafett.config import get_settings
+from stafett.domain.jobs import JobService, TenantId
+from stafett.domain.schedules import CreateSchedule, ScheduleService
+
+TENANT = TenantId("t1")
+OPERATOR_PASSWORD = "operator-test-password"
+SESSION_SECRET = "session-test-secret-with-enough-entropy"
+
+
+@pytest.fixture(autouse=True)
+def _settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    monkeypatch.setenv(
+        "STAFETT_DATABASE_URL", "postgresql://u:p@localhost:5432/stafett"
+    )
+    monkeypatch.setenv("STAFETT_SIGNING_SECRET", "whsec_test")
+    monkeypatch.setenv("STAFETT_OPERATOR_PASSWORD", OPERATOR_PASSWORD)
+    monkeypatch.setenv("STAFETT_SESSION_SECRET", SESSION_SECRET)
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+def _csrf_from(html: str) -> str:
+    match = re.search(r'name="csrf" value="([^"]+)"', html)
+    assert match is not None
+    return match.group(1)
+
+
+def _logged_in() -> TestClient:
+    client = TestClient(
+        create_app(session_secret=SESSION_SECRET), follow_redirects=False
+    )
+    csrf = _csrf_from(client.get("/login").text)
+    assert (
+        client.post(
+            "/login", data={"password": OPERATOR_PASSWORD, "csrf": csrf}
+        ).status_code
+        == 303
+    )
+    return client
+
+
+async def test_tick_enqueues_due_schedule() -> None:
+    backend = InMemoryBackend()
+    jobs = JobService(backend)
+    schedules = InMemoryScheduleRepository()
+    service = ScheduleService(schedules, jobs)
+
+    created = await service.create(
+        TENANT,
+        CreateSchedule(
+            name="every-minute",
+            cron_expression="* * * * *",
+            callback_url="https://example.com/cron",
+            payload={"kind": "tick"},
+            priority=2,
+        ),
+    )
+    await schedules.insert(
+        replace(
+            created,
+            next_run_at=datetime.now(UTC) - timedelta(seconds=1),
+        )
+    )
+
+    enqueued = await service.tick()
+    assert len(enqueued) == 1
+    assert enqueued[0].callback_url == "https://example.com/cron"
+    assert enqueued[0].payload == {"kind": "tick"}
+    assert enqueued[0].priority == 2
+    assert enqueued[0].dedupe_key is not None
+
+    assert await service.tick() == ()
+
+
+async def test_delete_stops_further_fires() -> None:
+    backend = InMemoryBackend()
+    jobs = JobService(backend)
+    schedules = InMemoryScheduleRepository()
+    service = ScheduleService(schedules, jobs)
+    created = await service.create(
+        TENANT,
+        CreateSchedule(
+            name="temp",
+            cron_expression="* * * * *",
+            callback_url="https://example.com/cron",
+        ),
+    )
+    await schedules.insert(
+        replace(created, next_run_at=datetime.now(UTC) - timedelta(seconds=1))
+    )
+    await service.delete(TENANT, created.id)
+    assert await service.tick() == ()
+
+
+def test_schedules_api_roundtrip() -> None:
+    client = TestClient(create_app())
+    created = client.post(
+        "/schedules",
+        json={
+            "name": "nightly",
+            "cron_expression": "0 3 * * *",
+            "callback_url": "https://example.com/cleanup",
+            "priority": 1,
+        },
+    )
+    assert created.status_code == 201
+    body = created.json()
+    assert body["name"] == "nightly"
+    assert body["cron_expression"] == "0 3 * * *"
+    schedule_id = body["id"]
+
+    listed = client.get("/schedules")
+    assert listed.status_code == 200
+    assert len(listed.json()) == 1
+
+    fetched = client.get(f"/schedules/{schedule_id}")
+    assert fetched.status_code == 200
+    assert fetched.json()["id"] == schedule_id
+
+    deleted = client.delete(f"/schedules/{schedule_id}")
+    assert deleted.status_code == 204
+    assert client.get(f"/schedules/{schedule_id}").status_code == 404
+
+
+def test_schedules_api_rejects_invalid_cron() -> None:
+    client = TestClient(create_app())
+    resp = client.post(
+        "/schedules",
+        json={
+            "name": "bad",
+            "cron_expression": "not-a-cron",
+            "callback_url": "https://example.com/x",
+        },
+    )
+    assert resp.status_code == 422
+
+
+def test_schedules_dashboard_create_and_delete() -> None:
+    client = _logged_in()
+    page = client.get("/app/schedules")
+    assert page.status_code == 200
+    assert "Schedules" in page.text
+
+    created = client.post(
+        "/app/schedules",
+        data={
+            "name": "dashboard-cron",
+            "cron_expression": "15 * * * *",
+            "callback_url": "https://example.com/dash",
+            "priority": "0",
+            "csrf": _csrf_from(page.text),
+        },
+    )
+    assert created.status_code == 303
+
+    listed = client.get("/app/schedules")
+    assert "dashboard-cron" in listed.text
+    assert "15 * * * *" in listed.text
+
+    action = re.search(
+        r'action="/app/schedules/([^"]+)/delete"', listed.text
+    )
+    assert action is not None
+    deleted = client.post(
+        f"/app/schedules/{action.group(1)}/delete",
+        data={"csrf": _csrf_from(listed.text)},
+    )
+    assert deleted.status_code == 303
+    assert "dashboard-cron" not in client.get("/app/schedules").text

@@ -8,9 +8,13 @@ from dataclasses import replace
 from datetime import UTC, datetime
 
 from stafett.domain.jobs.delivery import DeliveryAttempt
-from stafett.domain.jobs.errors import JobNotReplayableError
+from stafett.domain.jobs.errors import DuplicateDedupeKeyError, JobNotReplayableError
 from stafett.domain.jobs.models import Job, JobId, JobStatus, TenantId
 from stafett.domain.jobs.ports.output import DeliveryAttemptLogPort, QueueBackend
+
+_ACTIVE = frozenset(
+    {JobStatus.queued, JobStatus.delivering, JobStatus.retrying}
+)
 
 
 class InMemoryBackend(QueueBackend):
@@ -20,6 +24,7 @@ class InMemoryBackend(QueueBackend):
 
     async def enqueue(self, job: Job) -> None:
         async with self._lock:
+            self._reject_if_dedupe_active(job.engine_dedupe_key)
             self._jobs[job.id] = job
 
     async def get(self, tenant_id: TenantId, job_id: JobId) -> Job | None:
@@ -36,17 +41,24 @@ class InMemoryBackend(QueueBackend):
         now = datetime.now(UTC)
         claimed: list[Job] = []
         async with self._lock:
-            for job_id, job in self._jobs.items():
+            candidates = sorted(
+                (
+                    job
+                    for job in self._jobs.values()
+                    if job.status is JobStatus.queued and job.execute_after <= now
+                ),
+                key=lambda job: (-job.priority, job.created_at, str(job.id)),
+            )
+            for job in candidates:
                 if len(claimed) >= limit:
                     break
-                if job.status is JobStatus.queued and job.execute_after <= now:
-                    updated = replace(
-                        job,
-                        status=JobStatus.delivering,
-                        attempts=job.attempts + 1,
-                    )
-                    self._jobs[job_id] = updated
-                    claimed.append(updated)
+                updated = replace(
+                    job,
+                    status=JobStatus.delivering,
+                    attempts=job.attempts + 1,
+                )
+                self._jobs[job.id] = updated
+                claimed.append(updated)
         return claimed
 
     async def complete(
@@ -66,12 +78,19 @@ class InMemoryBackend(QueueBackend):
             stored = self._jobs.get(job.id)
             if stored is None or stored.status is not JobStatus.dead:
                 raise JobNotReplayableError(job.id)
+            # Replay uses a generation-qualified engine key; the in-memory
+            # store only needs the job row itself to become queued again.
             self._jobs[job.id] = replace(
                 stored,
                 status=JobStatus.queued,
                 attempt_offset=stored.attempts,
                 execute_after=datetime.now(UTC),
             )
+
+    def _reject_if_dedupe_active(self, key: str) -> None:
+        for existing in self._jobs.values():
+            if existing.status in _ACTIVE and existing.engine_dedupe_key == key:
+                raise DuplicateDedupeKeyError(key)
 
 
 class InMemoryDeliveryLog(DeliveryAttemptLogPort):

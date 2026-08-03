@@ -6,8 +6,15 @@ from stafett.domain.jobs.delivery import (
     RetryPolicy,
     is_retryable,
 )
-from stafett.domain.jobs.errors import CallbackDeliveryError, JobNotFoundError
+from stafett.domain.jobs.errors import (
+    CallbackDeliveryError,
+    DuplicateDedupeKeyError,
+    JobNotFoundError,
+)
 from stafett.domain.jobs.models import (
+    MAX_DEDUPE_KEY_LENGTH,
+    MAX_PRIORITY,
+    MIN_PRIORITY,
     EnqueueJob,
     Job,
     JobId,
@@ -24,12 +31,16 @@ __all__ = [
     "DeliveryDisposition",
     "DeliveryOutcome",
     "DeliveryService",
+    "DuplicateDedupeKeyError",
     "EnqueueJob",
     "Job",
     "JobId",
     "JobNotFoundError",
     "JobService",
     "JobStatus",
+    "MAX_DEDUPE_KEY_LENGTH",
+    "MAX_PRIORITY",
+    "MIN_PRIORITY",
     "RetryPolicy",
     "TenantId",
     "is_retryable",

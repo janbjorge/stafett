@@ -32,12 +32,21 @@ class JobStatus(enum.StrEnum):
     dead = "dead"
 
 
+# Matches pgqueuer's claim order (higher first). Keep the band narrow so a
+# misconfigured client cannot park forever ahead of everyone else.
+MIN_PRIORITY = -100
+MAX_PRIORITY = 100
+MAX_DEDUPE_KEY_LENGTH = 256
+
+
 @dataclass(frozen=True, slots=True)
 class EnqueueJob:
     callback_url: str
     payload: object = None
     headers: Mapping[str, str] = field(default_factory=dict)
     delay_seconds: int = 0
+    priority: int = 0
+    dedupe_key: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,6 +65,11 @@ class Job:
     # what keeps attempt numbers monotonic and stops a replay from overwriting
     # earlier rows in the delivery log.
     attempt_offset: int = 0
+    priority: int = 0
+    # Client-supplied uniqueness key while the job is queued/delivering.
+    # When unset the engine dedupes on ``str(id)`` so a replay can still
+    # re-enqueue with a qualified key.
+    dedupe_key: str | None = None
 
     @property
     def is_replayable(self) -> bool:
@@ -71,3 +85,8 @@ class Job:
         that has already burned them.
         """
         return self.attempts - self.attempt_offset
+
+    @property
+    def engine_dedupe_key(self) -> str:
+        """Key passed to the queue engine on the first enqueue of this job."""
+        return self.dedupe_key if self.dedupe_key is not None else str(self.id)

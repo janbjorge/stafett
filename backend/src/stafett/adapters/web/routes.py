@@ -36,6 +36,16 @@ from stafett.config import Settings, get_settings
 from stafett.domain.auth import MAX_TOKEN_NAME_LENGTH, ApiTokenId
 from stafett.domain.jobs.errors import JobNotFoundError, JobNotReplayableError
 from stafett.domain.jobs.models import Job, JobId, JobStatus, TenantId, utcnow
+from stafett.domain.schedules.errors import (
+    InvalidCronExpressionError,
+    ScheduleNotFoundError,
+)
+from stafett.domain.schedules.models import (
+    MAX_CRON_EXPRESSION_LENGTH,
+    MAX_SCHEDULE_NAME_LENGTH,
+    CreateSchedule,
+    ScheduleId,
+)
 
 router = APIRouter(include_in_schema=False)
 public_router = APIRouter(include_in_schema=False)
@@ -672,6 +682,105 @@ async def _tokens_view(
         error=error,
         dead_count=metrics.dead,
         max_name_length=MAX_TOKEN_NAME_LENGTH,
+    )
+
+
+# ----------------------------------------------------------------- schedules
+
+
+@router.get("/app/schedules")
+async def schedules_page(
+    request: Request,
+    plane: ControlPlaneDependency,
+) -> Response:
+    _require_operator(request)
+    return no_store(await _schedules_view(request, plane))
+
+
+@router.post("/app/schedules")
+async def create_schedule(
+    request: Request,
+    plane: ControlPlaneDependency,
+    name: Annotated[str, Form()] = "",
+    cron_expression: Annotated[str, Form()] = "",
+    callback_url: Annotated[str, Form()] = "",
+    priority: Annotated[str, Form()] = "0",
+    csrf: Annotated[str, Form()] = "",
+) -> Response:
+    _require_operator(request)
+    _check_csrf(request, csrf)
+
+    try:
+        priority_value = int(priority)
+    except ValueError:
+        return no_store(
+            await _schedules_view(request, plane, error="priority must be an integer")
+        )
+
+    if not callback_url.startswith("https://"):
+        return no_store(
+            await _schedules_view(
+                request, plane, error="callback URL must be https://"
+            )
+        )
+
+    try:
+        await plane.schedules.create(
+            current_tenant(),
+            CreateSchedule(
+                name=name,
+                cron_expression=cron_expression,
+                callback_url=callback_url,
+                priority=priority_value,
+            ),
+        )
+    except InvalidCronExpressionError:
+        return no_store(
+            await _schedules_view(request, plane, error="invalid cron expression")
+        )
+    except ValueError as exc:
+        return no_store(await _schedules_view(request, plane, error=str(exc)))
+
+    return RedirectResponse("/app/schedules", status_code=status.HTTP_303_SEE_OTHER)
+
+
+@router.post("/app/schedules/{schedule_id}/delete")
+async def delete_schedule(
+    request: Request,
+    plane: ControlPlaneDependency,
+    schedule_id: ScheduleId,
+    csrf: Annotated[str, Form()] = "",
+) -> Response:
+    _require_operator(request)
+    _check_csrf(request, csrf)
+    try:
+        await plane.schedules.delete(current_tenant(), schedule_id)
+    except ScheduleNotFoundError:
+        pass
+    return RedirectResponse("/app/schedules", status_code=status.HTTP_303_SEE_OTHER)
+
+
+async def _schedules_view(
+    request: Request,
+    plane: ControlPlane,
+    *,
+    error: str | None = None,
+) -> HTMLResponse:
+    tenant = current_tenant()
+    schedule_rows, metrics = await asyncio.gather(
+        plane.schedules.list(tenant),
+        plane.reads.metrics(tenant),
+    )
+    return await _render(
+        request,
+        "schedules.html",
+        active="schedules",
+        page_title="Schedules",
+        schedules=schedule_rows,
+        error=error,
+        dead_count=metrics.dead,
+        max_name_length=MAX_SCHEDULE_NAME_LENGTH,
+        max_cron_length=MAX_CRON_EXPRESSION_LENGTH,
     )
 
 

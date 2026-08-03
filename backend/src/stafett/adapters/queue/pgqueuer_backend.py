@@ -7,9 +7,10 @@ from typing import cast
 
 import asyncpg
 from pgqueuer import AsyncpgDriver, Queries
+from pgqueuer.errors import DuplicateJobError
 
 from stafett.adapters.persistence import JobQueries
-from stafett.domain.jobs.errors import JobNotReplayableError
+from stafett.domain.jobs.errors import DuplicateDedupeKeyError, JobNotReplayableError
 from stafett.domain.jobs.models import Job, JobId, JobStatus, TenantId, utcnow
 from stafett.domain.jobs.ports.output import QueueBackend
 
@@ -30,12 +31,16 @@ class PgQueuerBackend(QueueBackend):
                 queries = Queries(
                     AsyncpgDriver(cast(asyncpg.Connection, connection))
                 )
-                await queries.enqueue(
-                    DELIVERY_ENTRYPOINT,
-                    str(job.id).encode(),
-                    execute_after=delay,
-                    dedupe_key=str(job.id),
-                )
+                try:
+                    await queries.enqueue(
+                        DELIVERY_ENTRYPOINT,
+                        str(job.id).encode(),
+                        priority=job.priority,
+                        execute_after=delay,
+                        dedupe_key=job.engine_dedupe_key,
+                    )
+                except DuplicateJobError as exc:
+                    raise DuplicateDedupeKeyError(job.engine_dedupe_key) from exc
 
     async def get(self, tenant_id: TenantId, job_id: JobId) -> Job | None:
         async with self._pool.acquire() as connection:
@@ -70,16 +75,17 @@ class PgQueuerBackend(QueueBackend):
                 if not await queries.requeue(job.id, execute_after=now):
                     raise JobNotReplayableError(job.id)
 
-                # The original enqueue deduped on the bare job id. A replay is a
-                # deliberate second delivery of the same job, so the key is
-                # qualified by the replay generation: reusing the plain id would
-                # be swallowed as a duplicate.
+                # The original enqueue deduped on the bare job id (or a client
+                # key). A replay is a deliberate second delivery of the same
+                # job, so the key is qualified by the replay generation:
+                # reusing the plain key would be swallowed as a duplicate.
                 queries_engine = Queries(
                     AsyncpgDriver(cast(asyncpg.Connection, connection))
                 )
                 await queries_engine.enqueue(
                     DELIVERY_ENTRYPOINT,
                     str(job.id).encode(),
+                    priority=job.priority,
                     execute_after=timedelta(),
                     dedupe_key=f"{job.id}:replay:{job.attempts}",
                 )
