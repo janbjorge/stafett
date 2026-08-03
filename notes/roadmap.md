@@ -38,7 +38,7 @@ green; test warnings are fatal. JSON encode/decode via orjson codecs.
 `callback_url`; API auth / rate limits (ADR 0004) before internet exposure;
 `worker_factory` / `production_lifespan` still lightly covered.
 
-**Repo:** `main` matches `origin/main` at `608f9d0` (handoff refresh).
+**Repo:** `main` matches `origin/main`.
 
 ---
 
