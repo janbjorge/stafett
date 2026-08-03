@@ -62,6 +62,7 @@ def asset_url(path: str) -> str:
     digest = ASSET_DIGESTS.get(path)
     return f"/static/{path}?v={digest}" if digest else f"/static/{path}"
 
+
 # Status -> CSS modifier. Keeps colour semantics in one place so a template
 # never hardcodes a token: queued muted, delivering signal, retrying amber,
 # delivered green, dead red.
@@ -142,7 +143,7 @@ def compact(value: object) -> str:
     """``48.2k`` for large counters, exact numbers below 10,000."""
     try:
         number = int(value)  # type: ignore[call-overload]
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return "—"
     if number < 10_000:
         return f"{number:,}"

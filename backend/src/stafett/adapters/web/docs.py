@@ -54,9 +54,7 @@ def _title_of(path: Path) -> str:
             return line[2:].strip()
     # Several docs are still empty skeletons, so a filename-derived title is
     # the normal case rather than a fallback.
-    return NAV_LABELS.get(
-        path.stem, path.stem.replace("-", " ").capitalize()
-    )
+    return NAV_LABELS.get(path.stem, path.stem.replace("-", " ").capitalize())
 
 
 def directory() -> Path:

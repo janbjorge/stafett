@@ -20,7 +20,13 @@ section at the end of a working session; keep it short and factual.
 limits — the last blockers before any public deploy. API auth now exists
 (bearer tokens), so ADR 0004's auth item is closed but egress control is not.
 
-**Just landed (committed `a1265ba`, deployed to Fly):** the OpenAPI explorer is
+**Just landed:** GitHub Actions CI at `.github/workflows/ci.yml` — parallel
+`lint` (`ruff check`, `ruff format --check`, strict mypy) and `test` (`pytest`
+with Docker for testcontainers) on push/PR to `main`. Ran `ruff format` on the
+existing tree so the new format gate is green; 193 tests, Ruff, and strict mypy
+pass locally.
+
+**Earlier (committed `a1265ba`, deployed to Fly):** the OpenAPI explorer is
 ours now (ADR 0025). FastAPI's Swagger page pulls the bundle from a CDN and
 inlines its boot call, so the strict CSP blanked it: `/api-docs` is a template
 with `swagger-ui-dist` 5.29.0 vendored beside htmx and the boot call in

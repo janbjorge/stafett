@@ -16,9 +16,8 @@ from stafett.adapters.queue.pgqueuer_backend import PgQueuerBackend
 from stafett.adapters.queue.pgqueuer_worker import register_delivery_entrypoint
 from stafett.domain.jobs import DeliveryService, Job, JobStatus, RetryPolicy, TenantId
 
-SIGNER = StandardWebhooksSigner.from_secret(
-    "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"
-)
+SIGNER = StandardWebhooksSigner.from_secret("whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw")
+
 
 async def test_pgqueuer_delivers_enqueued_job_and_updates_status(dsn: str) -> None:
     hits: list[str] = []

@@ -86,9 +86,7 @@ async def worker_factory() -> AsyncIterator[PgQueuer]:
         backend = PgQueuerBackend(pool)
         policy = RetryPolicy(
             max_attempts=settings.max_delivery_attempts,
-            initial_delay=timedelta(
-                seconds=settings.retry_initial_delay_seconds
-            ),
+            initial_delay=timedelta(seconds=settings.retry_initial_delay_seconds),
             max_delay=timedelta(seconds=settings.retry_max_delay_seconds),
             multiplier=settings.retry_backoff_multiplier,
         )

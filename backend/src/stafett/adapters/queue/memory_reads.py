@@ -32,9 +32,7 @@ from stafett.domain.jobs.views import (
 
 
 class InMemoryJobReadModel(JobReadPort):
-    def __init__(
-        self, backend: InMemoryBackend, attempts: InMemoryDeliveryLog
-    ) -> None:
+    def __init__(self, backend: InMemoryBackend, attempts: InMemoryDeliveryLog) -> None:
         self._backend = backend
         self._attempts = attempts
 
@@ -90,8 +88,7 @@ class InMemoryJobReadModel(JobReadPort):
         matched = [
             job
             for job in self._ordered(tenant_id)
-            if (status is None or job.status is status)
-            and _matches(job, search)
+            if (status is None or job.status is status) and _matches(job, search)
         ]
         window = matched[offset : offset + limit]
         return JobPage(
@@ -163,9 +160,7 @@ class InMemoryJobReadModel(JobReadPort):
     async def dead_letter(
         self, tenant_id: TenantId, *, limit: int = 25, offset: int = 0
     ) -> DeadLetterPage:
-        dead = [
-            job for job in self._ordered(tenant_id) if job.status is JobStatus.dead
-        ]
+        dead = [job for job in self._ordered(tenant_id) if job.status is JobStatus.dead]
         window = dead[offset : offset + limit]
         return DeadLetterPage(
             items=[
@@ -200,9 +195,8 @@ def _matches(job: Job, search: str | None) -> bool:
     if term.startswith("jb_"):
         term = term[3:]
     term = term.lower()
-    return (
-        term in job.callback_url.lower()
-        or str(job.id).replace("-", "").startswith(term)
+    return term in job.callback_url.lower() or str(job.id).replace("-", "").startswith(
+        term
     )
 
 

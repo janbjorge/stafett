@@ -106,8 +106,6 @@ async def open_broker(listener_dsn: str) -> AsyncIterator[JobEventBroker]:
             yield broker
         finally:
             with contextlib.suppress(Exception):
-                await connection.remove_listener(
-                    CHANNEL, broker.handle_notification
-                )
+                await connection.remove_listener(CHANNEL, broker.handle_notification)
     finally:
         await connection.close()

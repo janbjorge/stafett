@@ -83,9 +83,7 @@ class JobReadQueries:
             """,
             str(tenant_id),
         )
-        return StatusCounts(
-            {JobStatus(row["status"]): row["total"] for row in rows}
-        )
+        return StatusCounts({JobStatus(row["status"]): row["total"] for row in rows})
 
     async def page(
         self,

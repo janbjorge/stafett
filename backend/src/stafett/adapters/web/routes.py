@@ -167,9 +167,7 @@ class Chip:
     value: str | None
 
 
-def _chips(
-    counts: Any, selected: JobStatus | None, search: str | None
-) -> list[Chip]:
+def _chips(counts: Any, selected: JobStatus | None, search: str | None) -> list[Chip]:
     def href(status: JobStatus | None) -> str:
         params: dict[str, str] = {}
         if status is not None:
@@ -385,9 +383,7 @@ async def jobs(
     limit = _page_size(settings)
 
     page, counts = await asyncio.gather(
-        plane.reads.page(
-            tenant, status=selected, search=q, limit=limit, offset=offset
-        ),
+        plane.reads.page(tenant, status=selected, search=q, limit=limit, offset=offset),
         plane.reads.status_counts(tenant),
     )
     return no_store(
@@ -408,9 +404,7 @@ async def jobs(
     )
 
 
-def _fragment_url(
-    selected: JobStatus | None, search: str | None, offset: int
-) -> str:
+def _fragment_url(selected: JobStatus | None, search: str | None, offset: int) -> str:
     query = _ledger_query(selected, search, offset)
     return "/app/jobs/fragment" + (f"?{query}" if query else "")
 
@@ -590,16 +584,12 @@ async def replay_selected(
     )
 
 
-def _replay_summary(
-    replayed: Sequence[JobId], skipped: Sequence[JobId]
-) -> str:
+def _replay_summary(replayed: Sequence[JobId], skipped: Sequence[JobId]) -> str:
     if not replayed and not skipped:
         return "Nothing selected."
     parts = [f"Replayed {len(replayed)} job(s)."]
     if skipped:
-        parts.append(
-            f"{len(skipped)} skipped — no longer dead-lettered."
-        )
+        parts.append(f"{len(skipped)} skipped — no longer dead-lettered.")
     return " ".join(parts)
 
 
@@ -632,9 +622,7 @@ async def create_token(
 
     # Rendered rather than redirected on purpose: the secret exists only in this
     # response. A redirect would drop it, and it cannot be fetched again.
-    return no_store(
-        await _tokens_view(request, plane, created_secret=created.secret)
-    )
+    return no_store(await _tokens_view(request, plane, created_secret=created.secret))
 
 
 @router.post("/app/tokens/{token_id}/revoke")
@@ -728,9 +716,7 @@ async def job_event_stream(
             yield {"event": "jobs-changed", "data": "1"}
 
 
-async def _shell_events(
-    plane: ControlPlane, tenant: TenantId
-) -> list[dict[str, str]]:
+async def _shell_events(plane: ControlPlane, tenant: TenantId) -> list[dict[str, str]]:
     metrics = await plane.reads.metrics(tenant)
     metrics_html, badge_html, freshness_html = await asyncio.gather(
         _environment.get_template("fragments/metrics.html").render_async(
@@ -831,5 +817,3 @@ async def _dead_count(request: Request) -> int:
     if not isinstance(plane, ControlPlane):
         return 0
     return (await plane.reads.metrics(current_tenant())).dead
-
-

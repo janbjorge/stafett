@@ -108,9 +108,7 @@ async def postgres_container() -> AsyncIterator[str]:
     # Assign on .tmpfs directly: constructor kwargs collide with create(tmpfs=...),
     # and with_tmpfs_mount stores a bare size that Docker rejects as an option.
     container.tmpfs["/var/lib/pg/data"] = "rw,size=1g"
-    container = container.with_command(commands).with_envs(
-        PGDATA="/var/lib/pg/data"
-    )
+    container = container.with_command(commands).with_envs(PGDATA="/var/lib/pg/data")
 
     with container as running:
         yield running.get_connection_url()

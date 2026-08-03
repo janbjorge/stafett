@@ -78,8 +78,7 @@ class EnqueueRequest(BaseModel):
         for name, header_value in value.items():
             if len(header_value) > MAX_HEADER_VALUE_LENGTH:
                 raise ValueError(
-                    f"header {name!r} exceeds "
-                    f"{MAX_HEADER_VALUE_LENGTH} bytes"
+                    f"header {name!r} exceeds {MAX_HEADER_VALUE_LENGTH} bytes"
                 )
         return value
 

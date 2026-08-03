@@ -43,9 +43,7 @@ def _client(**kwargs: object) -> TestClient:
 def _logged_in(**kwargs: object) -> TestClient:
     client = _client(**kwargs)
     csrf = _csrf_from(client.get("/login").text)
-    response = client.post(
-        "/login", data={"password": OPERATOR_PASSWORD, "csrf": csrf}
-    )
+    response = client.post("/login", data={"password": OPERATOR_PASSWORD, "csrf": csrf})
     assert response.status_code == 303
     return client
 
@@ -99,9 +97,12 @@ def test_memory_app_exposes_dashboard_and_gates_the_api() -> None:
     assert client.get("/api-docs").status_code == 200
     assert client.get("/app").status_code == 303
     assert client.get("/login").status_code == 200
-    assert client.post(
-        "/enqueue", json={"callback_url": "https://example.com/hook"}
-    ).status_code == 401
+    assert (
+        client.post(
+            "/enqueue", json={"callback_url": "https://example.com/hook"}
+        ).status_code
+        == 401
+    )
 
 
 def test_landing_explains_the_delivery_contract() -> None:
@@ -316,9 +317,7 @@ def test_overview_renders_metrics_and_recent_jobs() -> None:
     backend = InMemoryBackend()
     client = _logged_in(queue=backend)
 
-    client.post(
-        "/enqueue", json={"callback_url": "https://api.acme.dev/webhooks/ship"}
-    )
+    client.post("/enqueue", json={"callback_url": "https://api.acme.dev/webhooks/ship"})
     response = client.get("/app")
 
     assert response.status_code == 200
