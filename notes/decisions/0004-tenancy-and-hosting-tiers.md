@@ -1,4 +1,4 @@
-# 0004 — Tenancy & hosting tiers
+# 0004: Tenancy & hosting tiers
 
 **Status:** accepted (2026-08-02)
 

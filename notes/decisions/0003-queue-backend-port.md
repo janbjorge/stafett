@@ -1,4 +1,4 @@
-# 0003 — Shield the backend from any queue engine
+# 0003: Shield the backend from any queue engine
 
 **Status:** accepted (2026-08-02)
 
@@ -18,7 +18,7 @@ API → domain → QueueBackend (port)
 - Only the adapter imports pgqueuer. A lint/test guards this.
 - Job IDs, statuses, retry, backoff, HMAC, DLQ, tenant_id are **Stafett** models,
   not pgqueuer concepts leaked upward.
-- Start the port minimal — only what the vertical slice needs
+- Start the port minimal: only what the vertical slice needs
   (`enqueue`, `get`). Add `claim`/`complete`/`retry` when delivery needs them.
   No speculative generic abstraction.
 

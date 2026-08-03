@@ -1,4 +1,4 @@
-# 0008 — NewType for domain identifiers
+# 0008: NewType for domain identifiers
 
 **Status:** accepted (2026-08-02)
 
@@ -24,7 +24,7 @@ def new_job_id() -> JobId:
 
 - Construct explicitly at boundaries: `TenantId("default")`, `JobId(uuid4())`.
 - Generate ids via `new_job_id()`, never a bare `uuid.uuid4()` default.
-- No runtime cost — `NewType` is a zero-overhead identity at runtime; the
+- No runtime cost: `NewType` is a zero-overhead identity at runtime; the
   wrapping exists only for mypy.
 
 ## Consequences
@@ -46,9 +46,9 @@ already have their own dataclass/model.
 
 ## Alternatives considered
 
-- **Bare aliases** — rejected; no checker enforcement (the status quo bug).
-- **Frozen dataclass / `@dataclass` wrapper per id** — heavier, needs unwrapping
+- **Bare aliases**: rejected; no checker enforcement (the status quo bug).
+- **Frozen dataclass / `@dataclass` wrapper per id**: heavier, needs unwrapping
   before driver/serialisation calls; NewType stays a `uuid.UUID`/`str` at
   runtime so it drops straight into asyncpg and Pydantic.
-- **Pydantic `constr`/branded types** — pulls Pydantic into the domain, which
+- **Pydantic `constr`/branded types**: pulls Pydantic into the domain, which
   ADR 0007 forbids.

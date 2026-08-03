@@ -1,4 +1,4 @@
-# 0011 — Layered Request Size Limits
+# 0011: Layered Request Size Limits
 
 **Status:** accepted (2026-08-03)
 
@@ -6,7 +6,7 @@
 
 `POST /enqueue` accepts a caller-supplied payload, headers, and callback URL that
 Stafett persists and later delivers. Without bounds, a single request can bloat
-the shared Postgres row, the pgqueuer job, and the delivery POST — and an
+the shared Postgres row, the pgqueuer job, and the delivery POST, and an
 oversized body consumes worker memory before any validation runs. FastAPI reads
 and parses the whole body before a Pydantic validator sees it, so an app-level
 check cannot be the only defense.
@@ -16,7 +16,7 @@ check cannot be the only defense.
 Enforce size at **two layers**, each with a distinct job. Use binary units:
 `1 MiB = 1_048_576 bytes`.
 
-**App layer — the job-size contract (`EnqueueRequest`).**
+**App layer: the job-size contract (`EnqueueRequest`).**
 - `payload`: **1 MiB** compact-JSON encoded (`orjson.dumps`, ADR 0015), rejected
   with `422`. This is the value we store and deliver.
 - `callback_url`: max **2048** chars (`UrlConstraints(max_length=...)`).
@@ -24,7 +24,7 @@ Enforce size at **two layers**, each with a distinct job. Use binary units:
 - Constants live in `adapters/api/schemas.py` (`MAX_PAYLOAD_BYTES`,
   `MAX_CALLBACK_URL_LENGTH`, `MAX_HEADER_COUNT`, `MAX_HEADER_VALUE_LENGTH`).
 
-**Edge layer — the blunt shield (nginx / Fly, at deploy time).**
+**Edge layer: the blunt shield (nginx / Fly, at deploy time).**
 - Cap the **whole request body** at **2 MiB** and reject earlier with `413`,
   before it reaches gunicorn/uvicorn workers.
 - Larger than the 1 MiB payload cap on purpose: the request also carries the URL,
@@ -33,7 +33,7 @@ Enforce size at **two layers**, each with a distinct job. Use binary units:
 
 ## Fly / deploy reminder
 
-**This is not wired yet — apply it when `deploy/` is hardened (Phase 4).**
+**This is not wired yet: apply it when `deploy/` is hardened (Phase 4).**
 - Fly proxy / any nginx in front: set `client_max_body_size 2m;` (or the Fly
   equivalent). It cannot understand "payload field only," so keep semantic
   limits in Stafett and use the edge purely as a coarse byte clip.

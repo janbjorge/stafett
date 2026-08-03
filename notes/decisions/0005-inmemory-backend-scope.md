@@ -1,4 +1,4 @@
-# 0005 — InMemoryBackend is tests/demo only
+# 0005: InMemoryBackend is tests/demo only
 
 **Status:** accepted (2026-08-02)
 

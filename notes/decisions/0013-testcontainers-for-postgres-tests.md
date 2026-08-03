@@ -1,4 +1,4 @@
-# 0013 — Testcontainers for Postgres Tests
+# 0013: Testcontainers for Postgres Tests
 
 **Status:** accepted (2026-08-03)
 
@@ -9,7 +9,7 @@ Postgres: `LISTEN/NOTIFY`, `FOR UPDATE SKIP LOCKED`, JSONB, and the delivery
 loop all behave differently under a fake. The first integration tests gated on a
 `STAFETT_TEST_DATABASE_URL` env var and skipped when it was absent, so the real
 delivery paths were silently unexercised on a fresh clone and in most local runs.
-They also hand-rolled setup — install schemas, `clear_queue`, `TRUNCATE` — which
+They also hand-rolled setup (install schemas, `clear_queue`, `TRUNCATE`), which
 leaks state between tests and duplicates work.
 
 pgqueuer's own suite solves this with `testcontainers`: a session Postgres
@@ -31,7 +31,7 @@ Manage Postgres for the test suite with **testcontainers**, mirroring pgqueuer's
 
 Integration tests take the `dsn` fixture; the `STAFETT_TEST_DATABASE_URL` gate,
 skips, and hand-rolled schema/clear/truncate setup are removed. The container is
-always started from the fixtures — there is no env-var escape hatch to an
+always started from the fixtures. There is no env-var escape hatch to an
 external server, so every environment exercises the same setup path.
 
 ## Consequences

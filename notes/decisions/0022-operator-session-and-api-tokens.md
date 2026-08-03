@@ -1,4 +1,4 @@
-# 0022 — Operator Session and API Tokens
+# 0022: Operator Session and API Tokens
 
 **Status:** accepted (2026-08-03)
 

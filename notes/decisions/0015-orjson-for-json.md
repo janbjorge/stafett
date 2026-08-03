@@ -1,4 +1,4 @@
-# 0015 — orjson for JSON encode/decode
+# 0015: orjson for JSON encode/decode
 
 **Status:** accepted (2026-08-03)
 
@@ -22,7 +22,7 @@ Use **`orjson`** for every Stafett-owned `loads` / `dumps` of job JSON.
   new encode/decode of job or attempt JSON as well.
 - Domain stays free of JSON libraries; encode/decode stays in adapters.
 
-httpx2's own `json=` request body encoding is out of scope here — we do not
+httpx2's own `json=` request body encoding is out of scope here. We do not
 monkey-patch the HTTP client. The ADR covers Stafett-owned serialization only.
 
 ## Consequences

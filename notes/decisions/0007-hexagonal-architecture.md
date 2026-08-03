@@ -1,4 +1,4 @@
-# 0007 — Hexagonal Architecture (Ports & Adapters)
+# 0007: Hexagonal Architecture (Ports & Adapters)
 
 **Status:** accepted (2026-08-02)
 
@@ -11,11 +11,11 @@ Adopt Hexagonal Architecture as the north star. The **inside** (domain) knows
 nothing about HTTP, Postgres, httpx, or pgqueuer. The **outside** (adapters)
 connects the core to the world through **ports**.
 
-- **Input Port** — interface the core exposes to callers (`JobServicePort`).
-- **Output Port** — interface the core uses to reach the world
+- **Input Port**: interface the core exposes to callers (`JobServicePort`).
+- **Output Port**: interface the core uses to reach the world
   (`QueueBackend`, `CallbackClientPort`, later `JobStorePort`).
-- **Input Adapter** — FastAPI routers; the `pgq run` worker entrypoint.
-- **Output Adapter** — `InMemoryBackend` / `PgQueuerBackend`, the httpx callback
+- **Input Adapter**: FastAPI routers; the `pgq run` worker entrypoint.
+- **Output Adapter**: `InMemoryBackend` / `PgQueuerBackend`, the httpx callback
   client, Query classes.
 
 ```
@@ -34,14 +34,14 @@ connects the core to the world through **ports**.
 
 Why the pgqueuer worker is an **input adapter**: pgqueuer drives the core by
 calling a delivery service; it is not the core. This is what makes "pgqueuer
-owns the loop" (the A option) compatible with a pure domain — the engine stays
+owns the loop" (the A option) compatible with a pure domain: the engine stays
 outside.
 
 ## Target layout
 
 ```
 stafett/
-  domain/                 # INSIDE — no imports of adapters/ or pgqueuer/httpx/fastapi
+  domain/                 # INSIDE, no imports of adapters/ or pgqueuer/httpx/fastapi
     jobs/
       models.py           # frozen dataclasses
       errors.py
@@ -76,7 +76,7 @@ Reshape incrementally, behavior-preserving:
    invoked by both the pgq worker and tests.
 5. Add the import-guard test.
 
-Do this before Phase 2 reliability, but keep it a pure reshuffle — no new
+Do this before Phase 2 reliability, but keep it a pure reshuffle. No new
 features mixed in.
 
 ## Consequences
@@ -87,7 +87,7 @@ clean path to add DLQ/retry without touching HTTP.
 
 ## Alternatives
 
-- Clean Architecture now — deferred; hexagonal first, structure the inside later.
-- Layered — rejected; too easy to bypass the boundary.
-- Status quo (endpoints → port directly) — rejected; no service/UoW seam for
+- Clean Architecture now: deferred; hexagonal first, structure the inside later.
+- Layered: rejected; too easy to bypass the boundary.
+- Status quo (endpoints → port directly): rejected; no service/UoW seam for
   transactions and retries.

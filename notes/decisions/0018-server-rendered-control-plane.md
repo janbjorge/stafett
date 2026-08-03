@@ -1,4 +1,4 @@
-# 0018 — Server-Rendered Control Plane (Jinja2 + htmx, No Build Step)
+# 0018: Server-Rendered Control Plane (Jinja2 + htmx, No Build Step)
 
 **Status:** accepted (2026-08-03)
 

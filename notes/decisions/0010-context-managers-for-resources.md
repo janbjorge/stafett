@@ -1,4 +1,4 @@
-# 0010 — Manage Resources with Context Managers
+# 0010: Manage Resources with Context Managers
 
 **Status:** accepted (2026-08-03)
 
@@ -19,7 +19,7 @@ Application code acquires and releases resources with **context managers**
   `contextlib.AsyncExitStack` when their lifetimes are tied together.
 - A resource that lacks a context-manager interface gets a thin
   `@asynccontextmanager` wrapper (or `contextlib.aclosing`) so call sites stay
-  uniform. asyncpg's raw `Connection` is the current example — reach it through
+  uniform. asyncpg's raw `Connection` is the current example; reach it through
   `stafett.adapters.persistence.connections.open_connection`.
 - `try/finally` is allowed **only** inside such a wrapper definition, where it
   is the mechanism that implements the context manager. It must not appear in

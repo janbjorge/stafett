@@ -1,11 +1,11 @@
-# 0023 — Inter Webfont from Google Fonts
+# 0023: Inter Webfont from Google Fonts
 
 **Status:** accepted (2026-08-03)
 
 ## Context
 
-The approved dashboard design (`Token dashboard design directions/`) is typographic
-— there is no iconography, no imagery, and no colour beyond status semantics. Its
+The approved dashboard design (`Token dashboard design directions/`) is typographic:
+there is no iconography, no imagery, and no colour beyond status semantics. Its
 hierarchy is carried almost entirely by weight and tracking in Inter: the
 `STAFETT` wordmark at 850/-0.03em, page headings at 850 2.1rem/-0.04em, and the
 overview's metric numbers at 850 3rem/-0.04em. The handoff calls out

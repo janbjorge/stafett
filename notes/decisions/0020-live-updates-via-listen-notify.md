@@ -1,4 +1,4 @@
-# 0020 — Live Dashboard Updates via Postgres LISTEN/NOTIFY
+# 0020: Live Dashboard Updates via Postgres LISTEN/NOTIFY
 
 **Status:** accepted (2026-08-03)
 

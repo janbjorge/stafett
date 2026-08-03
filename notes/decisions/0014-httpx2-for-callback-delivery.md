@@ -1,4 +1,4 @@
-# 0014 — httpx2 for Callback Delivery
+# 0014: httpx2 for Callback Delivery
 
 **Status:** accepted (2026-08-03)
 
@@ -6,15 +6,15 @@
 
 Starlette 1.3 imports `httpx2` for its test client and only falls back to `httpx`
 with a `StarletteDeprecationWarning`. `httpx2` is Pydantic's maintained fork of
-`httpx 0.28.1` — the same public API under a new name, with `httpcore` forked to
+`httpx 0.28.1`, the same public API under a new name, with `httpcore` forked to
 `httpcore2`.
 
 We had suppressed the warning in `pyproject.toml`, but the filter targeted
 `DeprecationWarning` while `StarletteDeprecationWarning` subclasses
 `UserWarning`, so it never matched and the warning printed on every run.
 
-Keeping both clients was possible — `httpx2` for the test client, `httpx` for
-delivery — but `httpx2.Client` and `httpx.Client` are distinct classes with
+Keeping both clients was possible (`httpx2` for the test client, `httpx` for
+delivery), but `httpx2.Client` and `httpx.Client` are distinct classes with
 distinct exception hierarchies. Running the transport we test against and the
 transport we ship on different packages invites subtle divergence in exactly the
 path that matters most: outbound callback delivery.
@@ -33,7 +33,7 @@ Use **`httpx2` everywhere**; drop `httpx` from the dependency tree.
   migration crutch.
 
 The obsolete warning filter is removed. `filterwarnings = ["error"]` replaces it,
-so a warning of any category fails the suite instead of scrolling past — the
+so a warning of any category fails the suite instead of scrolling past, the
 failure mode that hid this one.
 
 ## Consequences

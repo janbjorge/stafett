@@ -1,4 +1,4 @@
-# 0021 — Replay Attempt Numbering (`attempt_offset`)
+# 0021: Replay Attempt Numbering (`attempt_offset`)
 
 **Status:** accepted (2026-08-03)
 

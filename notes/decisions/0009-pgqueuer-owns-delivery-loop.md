@@ -1,4 +1,4 @@
-# 0009 — Pgqueuer Owns the Delivery Loop
+# 0009: Pgqueuer Owns the Delivery Loop
 
 **Status:** accepted (2026-08-03)
 

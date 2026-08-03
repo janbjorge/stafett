@@ -1,4 +1,4 @@
-# 0012 — Delivery Outcomes and Retries
+# 0012: Delivery Outcomes and Retries
 
 **Status:** accepted (2026-08-03)
 

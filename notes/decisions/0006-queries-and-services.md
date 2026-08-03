@@ -1,9 +1,9 @@
-# 0006 — Queries and Services
+# 0006: Queries and Services
 
 **Status:** accepted (2026-08-02)
 
 Adapted from a house ADR-0005. Stafett is greenfield, so this is the pattern
-new code follows from the start — no strangler-fig migration of legacy mess.
+new code follows from the start. No strangler-fig migration of legacy mess.
 
 ## Context
 
@@ -16,9 +16,9 @@ splits into more than a single repository.
 
 Three roles, named the same everywhere:
 
-- **Endpoints** — HTTP only: parse request, call a service, shape response.
-- **Services** — business logic + unit of work. Own transaction boundaries.
-- **Queries** — pure data access on a **`Connection`**, not a pool.
+- **Endpoints**: HTTP only. Parse request, call a service, shape response.
+- **Services**: business logic + unit of work. Own transaction boundaries.
+- **Queries**: pure data access on a **`Connection`**, not a pool.
 
 ### Query classes
 
@@ -54,13 +54,13 @@ use frozen dataclasses. Response models get `from_result()` converters.
 ## Stafett adaptations (vs the source ADR)
 
 - `organization_id` → **`tenant_id`** (decision 0004).
-- Drop EventProducer / blob / dual-auth deps — out of scope.
+- Drop EventProducer / blob / dual-auth deps: out of scope.
 - No legacy `Queries` base class to migrate; start clean.
 - Two output-port families: **job store** (our tables, via Queries) and **queue
   engine** (pgqueuer, via `QueueBackend`). Keep them separate.
 
 ## Consequences
 
-- Endpoints stop talking to `QueueBackend` directly — they go through a service.
+- Endpoints stop talking to `QueueBackend` directly; they go through a service.
 - Clear transaction ownership before retries/DLQ arrive.
 - Slightly more files (`service.py`, `deps.py`, `errors.py`) per domain.
