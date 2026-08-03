@@ -1,4 +1,4 @@
-import httpx
+import httpx2
 
 from stafett.adapters.http import HttpxCallbackClient
 from stafett.adapters.queue import (
@@ -22,9 +22,9 @@ async def test_successful_delivery_marks_delivered() -> None:
     backend = InMemoryBackend()
     hits: list[str] = []
 
-    def handler(request: httpx.Request) -> httpx.Response:
+    def handler(request: httpx2.Request) -> httpx2.Response:
         hits.append(str(request.url))
-        return httpx.Response(200, json={"ok": True})
+        return httpx2.Response(200, json={"ok": True})
 
     job = Job(
         tenant_id=TENANT,
@@ -34,7 +34,7 @@ async def test_successful_delivery_marks_delivered() -> None:
     await backend.enqueue(job)
 
     attempt_log = InMemoryDeliveryLog()
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+    async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as client:
         delivery = DeliveryService(
             backend,
             HttpxCallbackClient(client),
@@ -59,13 +59,13 @@ async def test_server_error_marks_retrying() -> None:
     backend = InMemoryBackend()
     attempt_log = InMemoryDeliveryLog()
 
-    def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(500)
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(500)
 
     job = Job(tenant_id=TENANT, callback_url="https://example.com/x")
     await backend.enqueue(job)
 
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+    async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as client:
         delivery = DeliveryService(
             backend,
             HttpxCallbackClient(client),
@@ -85,13 +85,13 @@ async def test_transport_error_marks_retrying() -> None:
     backend = InMemoryBackend()
     attempt_log = InMemoryDeliveryLog()
 
-    def handler(request: httpx.Request) -> httpx.Response:
-        raise httpx.ConnectError("unreachable", request=request)
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        raise httpx2.ConnectError("unreachable", request=request)
 
     job = Job(tenant_id=TENANT, callback_url="https://example.com/x")
     await backend.enqueue(job)
 
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+    async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as client:
         delivery = DeliveryService(
             backend,
             HttpxCallbackClient(client),
@@ -110,13 +110,13 @@ async def test_callback_timeout_marks_retrying() -> None:
     backend = InMemoryBackend()
     attempt_log = InMemoryDeliveryLog()
 
-    def handler(request: httpx.Request) -> httpx.Response:
-        raise httpx.ReadTimeout("callback too slow", request=request)
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        raise httpx2.ReadTimeout("callback too slow", request=request)
 
     job = Job(tenant_id=TENANT, callback_url="https://example.com/slow")
     await backend.enqueue(job)
 
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+    async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as client:
         delivery = DeliveryService(
             backend,
             HttpxCallbackClient(client),
@@ -135,13 +135,13 @@ async def test_client_error_goes_directly_to_dead() -> None:
     backend = InMemoryBackend()
     attempt_log = InMemoryDeliveryLog()
 
-    def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(400, text="x" * 600)
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(400, text="x" * 600)
 
     job = Job(tenant_id=TENANT, callback_url="https://example.com/x")
     await backend.enqueue(job)
 
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+    async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as client:
         delivery = DeliveryService(
             backend,
             HttpxCallbackClient(client),
@@ -161,13 +161,13 @@ async def test_retryable_error_goes_dead_at_max_attempts() -> None:
     backend = InMemoryBackend()
     attempt_log = InMemoryDeliveryLog()
 
-    def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(503)
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(503)
 
     job = Job(tenant_id=TENANT, callback_url="https://example.com/x")
     await backend.enqueue(job)
 
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+    async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as client:
         delivery = DeliveryService(
             backend,
             HttpxCallbackClient(client),

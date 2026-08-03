@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated
 
+import orjson
 from pydantic import (
     AnyHttpUrl,
     BaseModel,
@@ -13,7 +14,6 @@ from pydantic import (
     UrlConstraints,
     field_validator,
 )
-from pydantic_core import to_json
 
 from stafett.domain.jobs.models import Job, JobId, JobStatus
 
@@ -39,7 +39,7 @@ class EnqueueRequest(BaseModel):
     @field_validator("payload")
     @classmethod
     def _payload_within_size(cls, value: JsonValue) -> JsonValue:
-        if len(to_json(value)) > MAX_PAYLOAD_BYTES:
+        if len(orjson.dumps(value)) > MAX_PAYLOAD_BYTES:
             raise ValueError(
                 f"payload exceeds {MAX_PAYLOAD_BYTES} bytes when JSON-encoded"
             )

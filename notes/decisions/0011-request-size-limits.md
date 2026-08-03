@@ -17,7 +17,7 @@ Enforce size at **two layers**, each with a distinct job. Use binary units:
 `1 MiB = 1_048_576 bytes`.
 
 **App layer — the job-size contract (`EnqueueRequest`).**
-- `payload`: **1 MiB** compact-JSON encoded (`pydantic_core.to_json`), rejected
+- `payload`: **1 MiB** compact-JSON encoded (`orjson.dumps`, ADR 0015), rejected
   with `422`. This is the value we store and deliver.
 - `callback_url`: max **2048** chars (`UrlConstraints(max_length=...)`).
 - `headers`: max **50** entries; each value max **4096** bytes.

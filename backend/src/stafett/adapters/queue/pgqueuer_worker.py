@@ -8,7 +8,7 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import replace
 from datetime import timedelta
 
-import httpx
+import httpx2
 from pgqueuer import Job as PgQueuerJob
 from pgqueuer import PgQueuer, RetryRequested
 
@@ -71,8 +71,8 @@ async def worker_factory() -> AsyncIterator[PgQueuer]:
             open_connection(settings.listener_dsn)
         )
         client = await stack.enter_async_context(
-            httpx.AsyncClient(
-                timeout=httpx.Timeout(
+            httpx2.AsyncClient(
+                timeout=httpx2.Timeout(
                     settings.delivery_timeout_seconds,
                     connect=settings.delivery_connect_timeout_seconds,
                 )

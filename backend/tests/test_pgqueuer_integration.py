@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-import httpx
+import httpx2
 from pgqueuer import PgQueuer
 from pgqueuer.types import QueueExecutionMode
 
@@ -20,9 +20,9 @@ from stafett.domain.jobs import DeliveryService, Job, JobStatus, RetryPolicy, Te
 async def test_pgqueuer_delivers_enqueued_job_and_updates_status(dsn: str) -> None:
     hits: list[str] = []
 
-    def callback(request: httpx.Request) -> httpx.Response:
+    def callback(request: httpx2.Request) -> httpx2.Response:
         hits.append(str(request.url))
-        return httpx.Response(204)
+        return httpx2.Response(204)
 
     job = Job(
         tenant_id=TenantId("integration"),
@@ -41,8 +41,8 @@ async def test_pgqueuer_delivers_enqueued_job_and_updates_status(dsn: str) -> No
         assert queued is not None
         assert queued.status is JobStatus.queued
 
-        async with httpx.AsyncClient(
-            transport=httpx.MockTransport(callback)
+        async with httpx2.AsyncClient(
+            transport=httpx2.MockTransport(callback)
         ) as client:
             delivery = DeliveryService(
                 backend,
@@ -78,10 +78,10 @@ async def test_pgqueuer_delivers_enqueued_job_and_updates_status(dsn: str) -> No
 async def test_pgqueuer_retries_then_moves_job_to_dlq(dsn: str) -> None:
     hits = 0
 
-    def callback(request: httpx.Request) -> httpx.Response:
+    def callback(request: httpx2.Request) -> httpx2.Response:
         nonlocal hits
         hits += 1
-        return httpx.Response(503)
+        return httpx2.Response(503)
 
     job = Job(
         tenant_id=TenantId("integration"),
@@ -95,8 +95,8 @@ async def test_pgqueuer_retries_then_moves_job_to_dlq(dsn: str) -> None:
         backend = PgQueuerBackend(pool)
         await backend.enqueue(job)
 
-        async with httpx.AsyncClient(
-            transport=httpx.MockTransport(callback)
+        async with httpx2.AsyncClient(
+            transport=httpx2.MockTransport(callback)
         ) as client:
             delivery = DeliveryService(
                 backend,

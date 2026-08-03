@@ -27,10 +27,10 @@ resources via context managers, never call-site `try/finally`.
 timeouts, 429, and 5xx; exponential backoff is globally configured; exhausted
 or non-retryable jobs become `dead`; each attempt records status, latency, and a
 truncated response. Stafett owns job/DLQ/attempt state while pgqueuer owns queue
-mechanics and re-queue timing (ADR 0012). HTTPS-only callbacks; worker httpx
+mechanics and re-queue timing (ADR 0012). HTTPS-only callbacks; worker httpx2
 timeouts default 30s total / 5s connect. Unit suite plus Postgres integration via
 testcontainers (session container + per-test template DB), Ruff, and strict mypy
-green.
+green; test warnings are fatal.
 
 **Open (deferred, not Phase 2 core):** SSRF/private-IP blocklist on
 `callback_url`; API auth / rate limits (ADR 0004) before internet exposure;
@@ -74,6 +74,10 @@ green.
   global backoff, `dead` = DLQ, per-attempt log.
 - **0013** — Postgres tests via testcontainers (session container + per-test
   template clone); Docker daemon required, no external-DSN escape hatch.
+- **0014** — `httpx2` (Pydantic's maintained httpx fork) everywhere; `httpx`
+  dropped. TLS now uses the system trust store; test warnings are fatal.
+- **0015** — `orjson` for all Stafett-owned JSON encode/decode (payload size
+  check + persistence); no stdlib `json.loads`/`dumps` on those paths.
 
 ## Phase 0 defaults (locked)
 
@@ -81,7 +85,7 @@ No custom CLI · API via **gunicorn** + uvicorn workers · delivery via **`pgq r
 UUID job ids · htmx dashboard later · uv for deps · **Python 3.14** · Postgres 17 (local).
 
 **Perf stance (light):** IO-bound delivery on asyncio + uvloop; single pooled
-`httpx.AsyncClient`; no event-loop blocking; free-threaded build only if a
+`httpx2.AsyncClient`; no event-loop blocking; free-threaded build only if a
 CPU hotspot is measured. Add a rough jobs/sec benchmark in Phase 5.
 
 ---

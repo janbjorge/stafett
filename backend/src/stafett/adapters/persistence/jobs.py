@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -33,8 +32,8 @@ class JobQueries:
             job.id,
             str(job.tenant_id),
             job.callback_url,
-            json.dumps(job.payload),
-            json.dumps(dict(job.headers)),
+            job.payload,
+            dict(job.headers),
             job.status.value,
             job.attempts,
             job.created_at,
@@ -80,10 +79,12 @@ class JobQueries:
 
 
 def _job_from_record(row: asyncpg.Record) -> Job:
-    payload: object = (
-        json.loads(row["payload"]) if row["payload"] is not None else None
-    )
-    headers: dict[str, str] = json.loads(row["headers"])
+    # JSONB cells are decoded by the connection's orjson codec (ADR 0015).
+    payload: object = row["payload"]
+    headers_raw: object = row["headers"]
+    if not isinstance(headers_raw, dict):
+        raise TypeError("stafett_jobs.headers must be a JSON object")
+    headers = {str(key): str(val) for key, val in headers_raw.items()}
     return Job(
         id=JobId(row["id"]),
         tenant_id=TenantId(row["tenant_id"]),

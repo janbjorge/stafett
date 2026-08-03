@@ -1,11 +1,11 @@
-"""httpx output adapter for callback delivery."""
+"""httpx2 output adapter for callback delivery."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-import httpx
+import httpx2
 
 from stafett.domain.jobs.delivery import CallbackResult
 from stafett.domain.jobs.errors import CallbackDeliveryError
@@ -16,7 +16,7 @@ MAX_RESPONSE_SNIPPET_BYTES = 512
 
 @dataclass(frozen=True, slots=True)
 class HttpxCallbackClient(CallbackClientPort):
-    client: httpx.AsyncClient
+    client: httpx2.AsyncClient
 
     async def post(
         self,
@@ -31,7 +31,7 @@ class HttpxCallbackClient(CallbackClientPort):
                 json=payload,
                 headers=headers,
             )
-        except httpx.HTTPError as exc:
+        except httpx2.HTTPError as exc:
             raise CallbackDeliveryError(type(exc).__name__) from exc
         snippet = response.content[:MAX_RESPONSE_SNIPPET_BYTES].decode(
             response.encoding or "utf-8",

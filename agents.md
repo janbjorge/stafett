@@ -17,14 +17,14 @@ Python 3.14 · uv (deps/venv) · FastAPI · pgqueuer (queue engine) · PostgreSQ
 - Delivery is IO-bound (HTTP callbacks). A single asyncio process on uvloop
   saturates a DB connection before needing more processes — don't add process
   fan-out speculatively.
-- Reuse one `httpx.AsyncClient` (pooled) for delivery; never one client per job.
+- Reuse one `httpx2.AsyncClient` (pooled) for delivery; never one client per job.
 - Never block the event loop (no sync DB/HTTP/`time.sleep` in async paths).
 - 3.14 free-threaded build is an option only if a CPU-bound hotspot appears;
   HMAC/signing is cheap, so default (GIL) build is fine. Measure before switching.
 
 ## Layout
 - `backend/src/stafett/domain/` — pure core: frozen dataclasses, services, ports.
-  Never import FastAPI, Pydantic, httpx, pgqueuer, or adapters here.
+  Never import FastAPI, Pydantic, httpx2, pgqueuer, or adapters here.
 - `backend/src/stafett/adapters/api/` — FastAPI + Pydantic input adapter. Keep thin.
 - `backend/src/stafett/adapters/queue/` — queue-engine output adapters and worker inputs.
 - `backend/src/stafett/adapters/http/` — callback transport output adapters.
@@ -61,6 +61,8 @@ pgq run …                     # delivery worker (pgqueuer CLI)
 - Keep the enqueue and status endpoints compatible with the MCP async task
   lifecycle (call-now, fetch-later). Don't break that shape.
 - Never log payloads, callback URLs with secrets, or signing keys.
+- **JSON encode/decode is `orjson`.** No stdlib `json.loads` / `json.dumps` for
+  Stafett-owned job JSON (ADR 0015).
 
 ## Style
 - Type hints everywhere, mypy strict. Pydantic models for all request/response bodies.

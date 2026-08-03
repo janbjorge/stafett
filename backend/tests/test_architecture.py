@@ -11,6 +11,7 @@ FORBIDDEN_DOMAIN_IMPORTS = (
     "stafett.adapters",
     "fastapi",
     "httpx",
+    "httpx2",
     "pgqueuer",
     "pydantic",
 )

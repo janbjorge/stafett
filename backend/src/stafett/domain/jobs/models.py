@@ -1,6 +1,6 @@
 """Pure job domain types.
 
-No Pydantic, FastAPI, httpx, Postgres, or queue-engine types belong here.
+No Pydantic, FastAPI, httpx2, Postgres, or queue-engine types belong here.
 """
 
 from __future__ import annotations

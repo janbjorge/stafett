@@ -8,7 +8,8 @@ dependencies = [
     "asyncpg>=0.31.0",
     "fastapi>=0.141",
     "gunicorn>=23.0",
-    "httpx>=0.28",
+    "httpx2>=2.9.1",
+    "orjson>=3.11",
     "pgqueuer>=1.3",
     "pydantic-settings>=2.14",
     "uvicorn[standard]>=0.52",
@@ -36,10 +37,7 @@ packages = ["src/stafett"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
-filterwarnings = [
-    # starlette/fastapi TestClient warns about httpx; not actionable for us yet.
-    "ignore:Using `httpx` with `starlette.testclient`.*:DeprecationWarning",
-]
+filterwarnings = ["error"]
 
 [tool.mypy]
 strict = true
