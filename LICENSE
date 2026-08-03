@@ -1,0 +1,49 @@
+Stafett Proprietary License
+
+Copyright (c) 2026 Stafett. All rights reserved.
+Contact: janbjorge@gmail.com
+
+This software and its source code (the "Software") are the confidential
+property and trade secrets of the copyright holder. The Software is NOT open
+source and will never be released under an open-source or other permissive
+license. It is not published or distributed for public use, and no part of it
+enters the public domain.
+
+No license or right is granted, whether express, implied, by estoppel, or
+otherwise. Without the prior written permission of the copyright holder, you may
+NOT:
+
+  - possess, access, or view the Software;
+  - use, run, or deploy the Software, in whole or in part;
+  - copy, reproduce, or store the Software beyond what is technically required
+    for access that the copyright holder has expressly authorized;
+  - modify, adapt, translate, or create derivative works from the Software;
+  - distribute, publish, sublicense, sell, rent, lease, or otherwise transfer
+    the Software or access to it;
+  - remove or alter any copyright, trademark, or other proprietary notice.
+
+If you have a copy of the Software and the copyright holder did not expressly
+authorize you to have it, that copy was obtained improperly: it is stolen. You
+must not use or disclose it, and you must destroy it and notify the copyright
+holder immediately.
+
+Any unauthorized possession, access, use, reproduction, or distribution of the
+Software is strictly prohibited, constitutes misappropriation of the copyright
+holder's trade secrets and infringement of its rights, and may result in civil
+and criminal liability under applicable law.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY, WHETHER IN AN
+ACTION OF CONTRACT, TORT, OR OTHERWISE, ARISING FROM, OUT OF, OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+Third-party components: this repository vendors and depends on software owned by
+others (for example htmx and Swagger UI under adapters/web/static/vendor/, and
+the packages resolved by the dependency manifests). Those components remain
+governed by their own licenses, and nothing in this license grants or restricts
+rights beyond what those licenses provide. This license applies only to the
+original Stafett code, not to those third-party components.
+
+To request permission for any use, contact janbjorge@gmail.com.

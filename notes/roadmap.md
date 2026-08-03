@@ -1,8 +1,9 @@
 # Stafett roadmap
 
 **Status:** Phase 2 complete (DLQ replay landed) — Phase 4 dashboard largely
-built ahead of schedule. Aug 2026.
-**Infra:** local Docker Compose; reference / demo deploy on **Fly.io**.
+built ahead of schedule. In-memory preview live on Fly. Aug 2026.
+**Infra:** local Docker Compose; reference / demo deploy on **Fly.io** (preview
+live at `https://stafett.dev`, no Postgres yet).
 **Source of truth for product direction:** ADR 0024. The older product brief
 remains research context but its self-host-first thesis is superseded.
 
@@ -19,17 +20,19 @@ section at the end of a working session; keep it short and factual.
 limits — the last blockers before any public deploy. API auth now exists
 (bearer tokens), so ADR 0004's auth item is closed but egress control is not.
 
-**Just landed:** the OpenAPI explorer is ours now. FastAPI's Swagger page pulls
-the bundle from a CDN and inlines its boot call, so the strict CSP blanked it:
-`/api-docs` is a template with `swagger-ui-dist` 5.29.0 vendored beside htmx and
-the boot call in `static/api-docs.js`. Three CSP/caching bugs it exposed are
-fixed too. Static URLs carry a content digest instead of `?v=<package version>`,
-which never moved across deploys and so froze edited assets behind a year-long
-`immutable`. Rendered HTML defaults to `no-store` in `SecurityHeadersMiddleware`
-rather than per route, which is how the explorer shipped cacheable in the first
-place. And htmx's injected indicator `<style>` is off via `<meta
-name="htmx-config">` — site.css already had those rules. `/health` is out of the
-schema, and there is a favicon. 193 tests, Ruff, and strict mypy green.
+**Just landed (committed `a1265ba`, deployed to Fly):** the OpenAPI explorer is
+ours now (ADR 0025). FastAPI's Swagger page pulls the bundle from a CDN and
+inlines its boot call, so the strict CSP blanked it: `/api-docs` is a template
+with `swagger-ui-dist` 5.29.0 vendored beside htmx and the boot call in
+`static/api-docs.js`, `docs_url` is off, and `/health` is out of the schema.
+Three CSP/caching bugs it exposed are fixed in the same ADR. Static URLs carry a
+content digest instead of `?v=<package version>`, which never moved across
+deploys and so froze edited assets behind a year-long `immutable`. Rendered HTML
+defaults to `no-store` in `SecurityHeadersMiddleware` rather than per route,
+which is how the explorer shipped cacheable in the first place. And htmx's
+injected indicator `<style>` is off via `<meta name="htmx-config">` — site.css
+already had those rules. There is a favicon. 193 tests, Ruff, and strict mypy
+green.
 
 **Earlier:** ADR 0024 corrects the product thesis: Stafett is the hosted
 relay customers pay us to operate. They enqueue at `api.stafett.dev`; Stafett
@@ -117,8 +120,8 @@ one without the other, and the secret must be identical across gunicorn workers.
 `worker_factory` / `production_lifespan` still lightly covered. Dark mode is
 explicitly out of scope for the dashboard.
 
-**Repo:** the hosted-product ADR, public web copy, and minimal docs pass are
-uncommitted.
+**Repo:** clean. Everything through the OpenAPI explorer is committed on `main`
+(tip `a1265ba`) and one commit ahead of `origin/main` — not yet pushed.
 
 ---
 
@@ -176,6 +179,18 @@ uncommitted.
 - **0023** — Inter is fetched from Google Fonts, widening the CSP by exactly two
   origins, because the design's 850 display weight has no local substitute.
   Supersedes 0018's no-webfont stance; nothing executable moves off-origin.
+- **0024** — Product thesis: Stafett is the hosted relay customers pay us to
+  operate, not a self-hosted queue. Public copy and docs lead with that; scope
+  and billing (ADR 0004/0017) are unchanged.
+- **0025** — The OpenAPI explorer is a first-party page: `swagger-ui` vendored
+  like htmx, boot call in `static/api-docs.js`, `docs_url` off, so the strict
+  CSP needs no CDN or inline-script exception. Static URLs are content-hashed
+  (not version-stamped) so `immutable` caching is honest, and rendered HTML
+  defaults to `no-store`. Do not re-enable `docs_url`.
+- **0026** — Source is **proprietary and confidential, all rights reserved** —
+  not MIT, and never to be open-sourced. `LICENSE` grants nothing; an
+  unauthorized copy is stolen. Public OpenAPI advertises `Proprietary`.
+  Supersedes the "core stays MIT" framing in ADR 0017 and the strategy notes.
 
 ## Phase 0 defaults (locked)
 
@@ -277,11 +292,14 @@ Postgres in `tests/test_replay_history.py`; signing verifies.
       verified: `/health`, `/`, `/docs`, `/app` login redirect, bearer-enforced
       `/enqueue`, static assets, and the SSE stream all respond.
 - [x] `deploy/fly.toml` filled out; `fly launch` / `fly deploy` documented
-- [ ] Authenticated `fly config validate` and first `fly deploy` verified
+- [x] Authenticated `fly config validate` and first `fly deploy` verified — the
+      in-memory preview (`memory_app`) is live on Fly at `https://stafett.dev`
+      with a custom domain and TLS. Postgres-backed deploy still pending.
 - [ ] Fly Postgres (or attach existing): **listener uses direct DSN**, not pooled proxy
 - [ ] Whole-request cap at 2 MiB, per ADR 0011. Fly Proxy has no configurable
       body-size limit; enforce it in application middleware or add an edge proxy.
-- [ ] MIT LICENSE, README with SEO one-liner
+- [x] LICENSE (proprietary, all rights reserved — ADR 0026, not MIT) + README
+      with SEO one-liner
 
 **Exit:** stranger can Compose locally *or* `fly launch` a working demo.
 

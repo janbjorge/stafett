@@ -117,7 +117,9 @@ def create_app(
         description=API_DESCRIPTION,
         openapi_tags=OPENAPI_TAGS,
         contact={"name": "Stafett", "url": "https://stafett.dev"},
-        license_info={"name": "MIT"},
+        # Proprietary, not open source (ADR 0026). The schema is public, so this
+        # advertises the licence rather than granting one.
+        license_info={"name": "Proprietary - All rights reserved"},
         lifespan=lifespan,
         # Both built-in doc pages are off: /docs is the human documentation
         # shell, and the explorer at SWAGGER_URL is served from our own

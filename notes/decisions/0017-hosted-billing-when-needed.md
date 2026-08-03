@@ -32,8 +32,11 @@ path that:
 4. **Webhooks are the source of truth.** Idempotent handlers; same event may
    arrive twice (at-least-once). Verify provider signatures; never trust
    query-string success redirects alone.
-5. **Never gate the open-source queue.** Billing gates *hosted* dedicated
-   deploys and soft-tier quotas only. Core MIT library/API stays ungated.
+5. **Never gate a customer's dedicated deploy.** Billing gates *hosted*
+   dedicated deploys and soft-tier quotas only; a paying customer's own
+   deployment is not throttled by billing state. (The "core MIT" wording here is
+   superseded: ADR 0026 makes the source proprietary. The billing shape is
+   unchanged; only the licence is.)
 
 ## Rush implementation checklist (~1-3 days)
 
