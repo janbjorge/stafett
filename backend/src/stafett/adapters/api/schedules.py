@@ -83,26 +83,6 @@ async def list_schedules(
     return [ScheduleResponse.from_schedule(schedule) for schedule in schedules]
 
 
-@router.get(
-    "/schedules/{schedule_id}",
-    summary="Fetch a schedule",
-    responses={
-        401: _UNAUTHORIZED_RESPONSE,
-        404: {"description": "No schedule with this id for the calling tenant."},
-    },
-)
-async def get_schedule(
-    service: ScheduleServiceDependency,
-    tenant: TenantDependency,
-    schedule_id: ScheduleId = Path(description="The schedule id."),
-) -> ScheduleResponse:
-    try:
-        schedule = await service.get(tenant, schedule_id)
-    except ScheduleNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="schedule not found") from exc
-    return ScheduleResponse.from_schedule(schedule)
-
-
 @router.delete(
     "/schedules/{schedule_id}",
     status_code=204,

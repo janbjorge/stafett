@@ -133,7 +133,6 @@ next upcoming fire is scheduled.
 Also available:
 
 - `GET /schedules` — list for the authenticated tenant
-- `GET /schedules/{id}` — fetch one
 - `DELETE /schedules/{id}` — stop future fires
 
 The control plane at `/app/schedules` manages the same resources.

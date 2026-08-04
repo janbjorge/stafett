@@ -128,14 +128,12 @@ def test_schedules_api_roundtrip() -> None:
     listed = client.get("/schedules")
     assert listed.status_code == 200
     assert len(listed.json()) == 1
-
-    fetched = client.get(f"/schedules/{schedule_id}")
-    assert fetched.status_code == 200
-    assert fetched.json()["id"] == schedule_id
+    assert listed.json()[0]["id"] == schedule_id
 
     deleted = client.delete(f"/schedules/{schedule_id}")
     assert deleted.status_code == 204
-    assert client.get(f"/schedules/{schedule_id}").status_code == 404
+    assert client.get("/schedules").json() == []
+    assert client.delete(f"/schedules/{schedule_id}").status_code == 404
 
 
 def test_schedules_api_rejects_invalid_cron() -> None:
