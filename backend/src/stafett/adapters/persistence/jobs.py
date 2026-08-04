@@ -105,6 +105,19 @@ class JobQueries:
         )
         return result == "UPDATE 1"
 
+    async def cancel_if_queued(self, tenant_id: TenantId, job_id: JobId) -> bool:
+        """Mark a queued job canceled. Returns whether a row was updated."""
+        result = await self.connection.execute(
+            """
+            UPDATE stafett_jobs
+            SET status = 'canceled'
+            WHERE tenant_id = $1 AND id = $2 AND status = 'queued'
+            """,
+            str(tenant_id),
+            job_id,
+        )
+        return result == "UPDATE 1"
+
 
 def _job_from_record(row: asyncpg.Record) -> Job:
     # JSONB cells are decoded by the connection's orjson codec (ADR 0015).

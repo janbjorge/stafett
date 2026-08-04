@@ -636,6 +636,9 @@ td.mono {
 .st-queued {
   color: var(--muted);
 }
+.st-canceled {
+  color: var(--muted);
+}
 
 /* ------------------------------------------------------------------- chips */
 

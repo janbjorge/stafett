@@ -73,6 +73,7 @@ STATUS_CLASSES: Mapping[str, str] = {
     "retry": "st-retrying",
     "delivered": "st-delivered",
     "dead": "st-dead",
+    "canceled": "st-canceled",
 }
 
 

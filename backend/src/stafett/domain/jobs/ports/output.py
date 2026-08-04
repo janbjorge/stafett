@@ -38,6 +38,16 @@ class QueueBackend(Protocol):
         """
         ...
 
+    async def cancel(self, tenant_id: TenantId, job_id: JobId) -> bool:
+        """Best-effort cancel before the first delivery attempt.
+
+        Returns ``True`` when the job was still ``queued`` and is now
+        ``canceled``. Returns ``False`` when the job exists but delivery has
+        already started or finished. Raises ``JobNotFoundError`` when the job
+        is missing for this tenant.
+        """
+        ...
+
 
 class CallbackClientPort(Protocol):
     async def post(

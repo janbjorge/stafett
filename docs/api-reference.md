@@ -68,6 +68,20 @@ Possible statuses:
 - `retrying`: a retryable attempt failed and is backing off
 - `delivered`: the callback returned a `2xx` response
 - `dead`: the failure is terminal or the retry budget is exhausted
+- `canceled`: cancelled before the first delivery attempt
+
+## Cancel a job
+
+`DELETE /jobs/{id}`
+
+Best-effort cancel. Returns `204` when the job exists for the authenticated
+tenant:
+
+- If the job is still `queued`, it becomes `canceled` and is removed from the
+  delivery queue — no callback will be sent.
+- If delivery has already started (`delivering` / `retrying`) or the job is
+  finished, the request succeeds without stopping in-flight work. Poll
+  `GET /jobs/{id}` for the real outcome.
 
 An unknown job ID returns `404`.
 

@@ -132,7 +132,7 @@ class EnqueueResponse(BaseModel):
 class JobStatusResponse(BaseModel):
     id: JobId = Field(description="The job id.")
     status: JobStatus = Field(
-        description="One of queued, delivering, delivered, retrying, dead.",
+        description=("One of queued, delivering, delivered, retrying, dead, canceled."),
     )
     attempts: int = Field(description="Delivery attempts made so far.")
     created_at: datetime = Field(description="When the job was enqueued (UTC).")

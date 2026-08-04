@@ -60,6 +60,10 @@ class JobService:
             raise JobNotFoundError(job_id)
         return job
 
+    async def delete(self, tenant_id: TenantId, job_id: JobId) -> bool:
+        """Best-effort cancel. ``True`` if canceled; ``False`` if already started."""
+        return await self.queue.cancel(tenant_id, job_id)
+
 
 @dataclass(frozen=True, slots=True)
 class ReplayService:

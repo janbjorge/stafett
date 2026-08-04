@@ -71,6 +71,7 @@ CHIP_ORDER = (
     JobStatus.retrying,
     JobStatus.dead,
     JobStatus.delivered,
+    JobStatus.canceled,
 )
 
 ControlPlaneDependency = Annotated[ControlPlane, Depends(control_plane)]

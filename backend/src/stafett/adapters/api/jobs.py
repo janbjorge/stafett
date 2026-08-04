@@ -118,10 +118,44 @@ async def get_job(
 
     This is the fetch-later half of the call-now, fetch-later contract: enqueue
     returns immediately, and this endpoint reports `queued`, `delivering`,
-    `delivered`, `retrying`, or `dead`.
+    `delivered`, `retrying`, `dead`, or `canceled`.
     """
     try:
         job = await service.get(tenant, job_id)
     except JobNotFoundError as exc:
         raise HTTPException(status_code=404, detail="job not found") from exc
     return JobStatusResponse.from_job(job)
+
+
+@router.delete(
+    "/jobs/{job_id}",
+    status_code=204,
+    summary="Cancel a job",
+    response_description=(
+        "Best-effort cancel accepted. The job is ``canceled`` when it was still "
+        "queued; if delivery already started, the attempt continues."
+    ),
+    responses={
+        401: _UNAUTHORIZED_RESPONSE,
+        404: {
+            "description": "No job with this id for the calling tenant.",
+            "content": {"application/json": {"example": {"detail": "job not found"}}},
+        },
+    },
+)
+async def delete_job(
+    service: JobServiceDependency,
+    tenant: TenantDependency,
+    job_id: JobId = Path(description="The job id returned by `POST /enqueue`."),
+) -> None:
+    """Cancel a job that has not started delivery.
+
+    Best-effort: if the job is still ``queued``, it becomes ``canceled`` and is
+    removed from the delivery queue. If delivery has already started or the job
+    is finished, this returns success without stopping in-flight work. Poll
+    ``GET /jobs/{id}`` to see the outcome.
+    """
+    try:
+        await service.delete(tenant, job_id)
+    except JobNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="job not found") from exc

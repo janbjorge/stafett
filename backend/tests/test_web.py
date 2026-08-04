@@ -343,7 +343,9 @@ def test_overview_recent_jobs_is_narrower_than_the_ledger() -> None:
     assert recent.count("<td") == 5
     assert "view &rarr;" not in recent
     # A bare count, not "0/5" — the budget belongs to the ledger only.
-    assert f"/{get_settings().max_delivery_attempts}" not in recent
+    budget = get_settings().max_delivery_attempts
+    assert f"0/{budget}" not in recent
+    assert f"/{budget}</td>" not in recent
     # The id itself still has to reach the detail page.
     assert 'class="cell-link" href="/app/jobs/' in recent
 

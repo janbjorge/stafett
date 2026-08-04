@@ -77,6 +77,53 @@ async def test_pgqueuer_delivers_enqueued_job_and_updates_status(dsn: str) -> No
         assert attempt_count == 1
 
 
+async def test_pgqueuer_cancel_removes_queued_job_before_delivery(dsn: str) -> None:
+    hits: list[str] = []
+
+    def callback(request: httpx2.Request) -> httpx2.Response:
+        hits.append(str(request.url))
+        return httpx2.Response(204)
+
+    job = Job(
+        tenant_id=TenantId("integration"),
+        callback_url="https://customer.example/cancel-me",
+    )
+
+    async with (
+        open_pool(dsn, max_size=4) as pool,
+        open_connection(dsn) as listener,
+    ):
+        backend = PgQueuerBackend(pool)
+        await backend.enqueue(job)
+        assert await backend.cancel(job.tenant_id, job.id) is True
+
+        canceled = await backend.get(job.tenant_id, job.id)
+        assert canceled is not None
+        assert canceled.status is JobStatus.canceled
+
+        async with httpx2.AsyncClient(
+            transport=httpx2.MockTransport(callback)
+        ) as client:
+            delivery = DeliveryService(
+                backend,
+                HttpxCallbackClient(client, SIGNER),
+                RetryPolicy(),
+                PgDeliveryAttemptLog(pool),
+            )
+            pgqueuer = PgQueuer.from_asyncpg_connection(listener)
+            register_delivery_entrypoint(pgqueuer, backend, delivery)
+            await pgqueuer.qm.run(
+                mode=QueueExecutionMode.drain,
+                dequeue_timeout=timedelta(milliseconds=100),
+                log_aggregation_interval=timedelta(0),
+            )
+
+        still = await backend.get(job.tenant_id, job.id)
+        assert still is not None
+        assert still.status is JobStatus.canceled
+        assert hits == []
+
+
 async def test_pgqueuer_retries_then_moves_job_to_dlq(dsn: str) -> None:
     hits = 0
 

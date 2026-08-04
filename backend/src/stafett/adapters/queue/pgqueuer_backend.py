@@ -7,10 +7,16 @@ from typing import cast
 
 import asyncpg
 from pgqueuer import AsyncpgDriver, Queries
+from pgqueuer.domain.settings import DBSettings
+from pgqueuer.domain.types import JobId as EngineJobId
 from pgqueuer.errors import DuplicateJobError
 
 from stafett.adapters.persistence import JobQueries
-from stafett.domain.jobs.errors import DuplicateDedupeKeyError, JobNotReplayableError
+from stafett.domain.jobs.errors import (
+    DuplicateDedupeKeyError,
+    JobNotFoundError,
+    JobNotReplayableError,
+)
 from stafett.domain.jobs.models import Job, JobId, JobStatus, TenantId, utcnow
 from stafett.domain.jobs.ports.output import QueueBackend
 
@@ -87,3 +93,33 @@ class PgQueuerBackend(QueueBackend):
                     execute_after=timedelta(),
                     dedupe_key=f"{job.id}:replay:{job.attempts}",
                 )
+
+    async def cancel(self, tenant_id: TenantId, job_id: JobId) -> bool:
+        async with self._pool.acquire() as connection:
+            async with connection.transaction():
+                queries = JobQueries(connection)
+                job = await queries.get(tenant_id, job_id)
+                if job is None:
+                    raise JobNotFoundError(job_id)
+                if job.status is not JobStatus.queued:
+                    return False
+
+                engine = Queries(AsyncpgDriver(cast(asyncpg.Connection, connection)))
+                queue_table = DBSettings().queue_table
+                rows = await connection.fetch(
+                    f"""
+                    SELECT id
+                    FROM {queue_table}
+                    WHERE entrypoint = $1
+                      AND status = 'queued'
+                      AND payload = $2
+                    """,
+                    DELIVERY_ENTRYPOINT,
+                    str(job.id).encode(),
+                )
+                if rows:
+                    await engine.mark_job_as_cancelled(
+                        [EngineJobId(row["id"]) for row in rows]
+                    )
+
+                return await queries.cancel_if_queued(tenant_id, job_id)

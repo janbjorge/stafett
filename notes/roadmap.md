@@ -19,12 +19,9 @@ section at the end of a working session; keep it short and factual.
 **Next action:** Rate limits on `/enqueue` (per token or tenant) — last
 blocker before any public Postgres-backed deploy. SSRF is done.
 
-**Just landed:** SSRF / private-IP blocklist on `callback_url`.
-`assert_safe_callback_url` rejects non-HTTPS, userinfo, localhost /
-`.local` / `.internal` / metadata hosts, and private/link-local/reserved
-literal or DNS-resolved IPs. Enforced at enqueue, schedule create, and again
-at delivery (DNS rebinding → dead, no retry). API returns 422; control-plane
-schedule form surfaces the same error.
+**Just landed:** `DELETE /jobs/{id}` best-effort cancel. Queued jobs become
+`canceled` and are removed from pgqueuer; delivering / retrying / terminal
+jobs are left alone (204 still). Migration `0007_canceled_status.sql`.
 
 **Before that (committed `4fc63c7`, on `origin/main`):** Phase 3 scheduling
 (minus OTel). Delayed delivery proven (memory + Postgres ETA assert without
@@ -127,8 +124,8 @@ workers.
 `worker_factory` / `production_lifespan` still lightly covered. Dark mode is
 explicitly out of scope for the dashboard.
 
-**Repo:** tip on `main` includes SSRF callback-URL blocklist; working tree
-clean after this handoff sync. Rate limits still open.
+**Repo:** tip on `main` includes SSRF blocklist and job cancel; rate limits
+still open.
 
 ---
 

@@ -8,7 +8,11 @@ from dataclasses import replace
 from datetime import UTC, datetime
 
 from stafett.domain.jobs.delivery import DeliveryAttempt
-from stafett.domain.jobs.errors import DuplicateDedupeKeyError, JobNotReplayableError
+from stafett.domain.jobs.errors import (
+    DuplicateDedupeKeyError,
+    JobNotFoundError,
+    JobNotReplayableError,
+)
 from stafett.domain.jobs.models import Job, JobId, JobStatus, TenantId
 from stafett.domain.jobs.ports.output import DeliveryAttemptLogPort, QueueBackend
 
@@ -84,6 +88,16 @@ class InMemoryBackend(QueueBackend):
                 attempt_offset=stored.attempts,
                 execute_after=datetime.now(UTC),
             )
+
+    async def cancel(self, tenant_id: TenantId, job_id: JobId) -> bool:
+        async with self._lock:
+            job = self._jobs.get(job_id)
+            if job is None or job.tenant_id != tenant_id:
+                raise JobNotFoundError(job_id)
+            if job.status is not JobStatus.queued:
+                return False
+            self._jobs[job_id] = replace(job, status=JobStatus.canceled)
+            return True
 
     def _reject_if_dedupe_active(self, key: str) -> None:
         for existing in self._jobs.values():

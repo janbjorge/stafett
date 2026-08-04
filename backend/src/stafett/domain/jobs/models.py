@@ -30,6 +30,7 @@ class JobStatus(enum.StrEnum):
     delivered = "delivered"
     retrying = "retrying"
     dead = "dead"
+    canceled = "canceled"
 
 
 # Matches pgqueuer's claim order (higher first). Keep the band narrow so a
