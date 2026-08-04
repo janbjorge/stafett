@@ -9,6 +9,7 @@ from typing import Any
 from urllib.parse import quote, urlparse, urlunparse
 
 import asyncpg
+import pytest
 import pytest_asyncio
 from pgqueuer import AsyncpgPoolDriver, Queries
 from testcontainers.core.container import DockerContainer
@@ -144,3 +145,21 @@ async def dsn(migrated_db: str) -> AsyncIterator[str]:
             yield build_dsn_for(migrated_db, f"/{child}")
         finally:
             await pool.execute(f'DROP DATABASE IF EXISTS "{child}" WITH (FORCE)')
+
+
+@pytest.fixture(autouse=True)
+def resolve_callback_hosts_to_public_ip(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Avoid real DNS in tests that use fictional callback hosts.
+
+    Literal private IPs and blocked hostnames are still rejected before resolve.
+    Tests that need a private resolution pass an explicit ``resolve=`` or
+    monkeypatch ``_resolve_ips`` themselves.
+    """
+
+    async def public_resolve(_host: str) -> list[str]:
+        return ["93.184.216.34"]
+
+    monkeypatch.setattr(
+        "stafett.domain.jobs.callback_url._resolve_ips",
+        public_resolve,
+    )

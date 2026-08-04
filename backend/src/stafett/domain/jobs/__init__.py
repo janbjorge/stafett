@@ -10,6 +10,7 @@ from stafett.domain.jobs.errors import (
     CallbackDeliveryError,
     DuplicateDedupeKeyError,
     JobNotFoundError,
+    UnsafeCallbackUrlError,
 )
 from stafett.domain.jobs.models import (
     MAX_DEDUPE_KEY_LENGTH,
@@ -43,6 +44,7 @@ __all__ = [
     "MIN_PRIORITY",
     "RetryPolicy",
     "TenantId",
+    "UnsafeCallbackUrlError",
     "is_retryable",
     "new_job_id",
 ]

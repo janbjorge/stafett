@@ -14,16 +14,17 @@ remains research context but its self-host-first thesis is superseded.
 Rolling state for whoever (human or agent) picks this up next. Update this
 section at the end of a working session; keep it short and factual.
 
-**Last updated:** 2026-08-03
+**Last updated:** 2026-08-04
 
-**Next action:** SSRF / private-IP blocklist on `callback_url` and rate limits —
-the last blockers before any public Postgres-backed deploy.
+**Next action:** Rate limits on `/enqueue` (per token or tenant) — last
+blocker before any public Postgres-backed deploy. SSRF is done.
 
-**Just landed (tip includes `c8bd0fc`):** GitHub Actions CI at
-`.github/workflows/ci.yml` — parallel `lint` (`ruff check`,
-`ruff format --check`, strict mypy) and `test` (`pytest` with Docker for
-testcontainers) on push/PR to `main`. Session handoff resynced for Phase 3
-plus CI.
+**Just landed:** SSRF / private-IP blocklist on `callback_url`.
+`assert_safe_callback_url` rejects non-HTTPS, userinfo, localhost /
+`.local` / `.internal` / metadata hosts, and private/link-local/reserved
+literal or DNS-resolved IPs. Enforced at enqueue, schedule create, and again
+at delivery (DNS rebinding → dead, no retry). API returns 422; control-plane
+schedule form surfaces the same error.
 
 **Before that (committed `4fc63c7`, on `origin/main`):** Phase 3 scheduling
 (minus OTel). Delayed delivery proven (memory + Postgres ETA assert without
@@ -50,7 +51,7 @@ already had those rules. There is a favicon.
 `memory_app` (landing + docs + control plane + token-gated API) on one
 auto-stopping 256 MB Machine. State is in-process only — auto-stop wipes
 jobs/tokens, and there is still no delivery worker. Operator secrets are set
-on Fly. Postgres/worker remain blocked on SSRF + rate limits.
+on Fly. Postgres/worker remain blocked on rate limits (SSRF is done).
 
 **Before that:** a fidelity pass over the dashboard against the design reference.
 The overview's recent-jobs table is back to the design's five columns with a bare
@@ -122,12 +123,12 @@ Requires `STAFETT_OPERATOR_PASSWORD` **and** `STAFETT_SESSION_SECRET` — config
 rejects one without the other, and the secret must be identical across gunicorn
 workers.
 
-**Open (deferred):** SSRF/private-IP blocklist on `callback_url`; rate limits;
-OpenTelemetry / Prometheus; `worker_factory` / `production_lifespan` still
-lightly covered. Dark mode is explicitly out of scope for the dashboard.
+**Open (deferred):** rate limits; OpenTelemetry / Prometheus;
+`worker_factory` / `production_lifespan` still lightly covered. Dark mode is
+explicitly out of scope for the dashboard.
 
-**Repo:** tip on `main` includes Phase 3 (`4fc63c7`) and GitHub Actions CI
-(`c8bd0fc`); working tree clean after this handoff sync.
+**Repo:** tip on `main` includes SSRF callback-URL blocklist; working tree
+clean after this handoff sync. Rate limits still open.
 
 ---
 

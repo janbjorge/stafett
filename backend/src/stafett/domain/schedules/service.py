@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
+from stafett.domain.jobs.callback_url import assert_safe_callback_url
 from stafett.domain.jobs.errors import DuplicateDedupeKeyError
 from stafett.domain.jobs.models import (
     MAX_PRIORITY,
@@ -45,6 +46,7 @@ class ScheduleService:
                 f"priority must be between {MIN_PRIORITY} and {MAX_PRIORITY}"
             )
         expression = assert_valid_cron(command.cron_expression)
+        await assert_safe_callback_url(command.callback_url)
         now = utcnow()
         schedule = Schedule(
             tenant_id=tenant_id,

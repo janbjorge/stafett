@@ -34,7 +34,11 @@ from stafett.adapters.web.security import (
 from stafett.adapters.web.templating import asset_url, build_environment
 from stafett.config import Settings, get_settings
 from stafett.domain.auth import MAX_TOKEN_NAME_LENGTH, ApiTokenId
-from stafett.domain.jobs.errors import JobNotFoundError, JobNotReplayableError
+from stafett.domain.jobs.errors import (
+    JobNotFoundError,
+    JobNotReplayableError,
+    UnsafeCallbackUrlError,
+)
 from stafett.domain.jobs.models import Job, JobId, JobStatus, TenantId, utcnow
 from stafett.domain.schedules.errors import (
     InvalidCronExpressionError,
@@ -724,6 +728,8 @@ async def create_schedule(
         return no_store(
             await _schedules_view(request, plane, error="invalid cron expression")
         )
+    except UnsafeCallbackUrlError as exc:
+        return no_store(await _schedules_view(request, plane, error=exc.reason))
     except ValueError as exc:
         return no_store(await _schedules_view(request, plane, error=str(exc)))
 

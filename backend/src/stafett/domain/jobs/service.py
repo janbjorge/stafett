@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from time import perf_counter_ns
 
+from stafett.domain.jobs.callback_url import assert_safe_callback_url
 from stafett.domain.jobs.delivery import (
     DeliveryAttempt,
     DeliveryDisposition,
@@ -18,6 +19,7 @@ from stafett.domain.jobs.errors import (
     CallbackDeliveryError,
     JobNotFoundError,
     JobNotReplayableError,
+    UnsafeCallbackUrlError,
 )
 from stafett.domain.jobs.models import (
     EnqueueJob,
@@ -39,6 +41,7 @@ class JobService:
     queue: QueueBackend
 
     async def enqueue(self, tenant_id: TenantId, command: EnqueueJob) -> Job:
+        await assert_safe_callback_url(command.callback_url)
         job = Job(
             tenant_id=tenant_id,
             callback_url=command.callback_url,
@@ -117,22 +120,37 @@ class DeliveryService:
         started_at = perf_counter_ns()
         error: str | None
         try:
+            # Re-check at delivery time so a host that rebound to a private IP
+            # after enqueue cannot be called.
+            await assert_safe_callback_url(job.callback_url)
             result = await self.callbacks.post(
                 job.callback_url,
                 payload=job.payload,
                 headers=job.headers,
                 msg_id=str(job.id),
             )
+        except UnsafeCallbackUrlError as exc:
+            status_code = None
+            response_snippet = None
+            error = exc.reason
+            # Never retry into an unsafe network.
+            force_dead = True
         except CallbackDeliveryError as exc:
             status_code = None
             response_snippet = None
             error = exc.reason
+            force_dead = False
         else:
             status_code = result.status_code
             response_snippet = result.body_snippet
             error = None
+            force_dead = False
 
-        if status_code is not None and 200 <= status_code < 300:
+        if force_dead:
+            disposition = DeliveryDisposition.dead
+            retry_delay = None
+            status = JobStatus.dead
+        elif status_code is not None and 200 <= status_code < 300:
             disposition = DeliveryDisposition.delivered
             retry_delay = None
             status = JobStatus.delivered

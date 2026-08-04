@@ -151,6 +151,24 @@ def test_schedules_api_rejects_invalid_cron() -> None:
     assert resp.status_code == 422
 
 
+def test_schedules_dashboard_rejects_private_callback_url() -> None:
+    client = _logged_in()
+    page = client.get("/app/schedules")
+    created = client.post(
+        "/app/schedules",
+        data={
+            "name": "ssrf-cron",
+            "cron_expression": "0 * * * *",
+            "callback_url": "https://127.0.0.1/cron",
+            "priority": "0",
+            "csrf": _csrf_from(page.text),
+        },
+    )
+    assert created.status_code == 200
+    assert "private or unsafe" in created.text
+    assert "ssrf-cron" not in client.get("/app/schedules").text
+
+
 def test_schedules_dashboard_create_and_delete() -> None:
     client = _logged_in()
     page = client.get("/app/schedules")

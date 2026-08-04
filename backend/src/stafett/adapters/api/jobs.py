@@ -14,7 +14,11 @@ from stafett.adapters.api.schemas import (
     EnqueueResponse,
     JobStatusResponse,
 )
-from stafett.domain.jobs.errors import DuplicateDedupeKeyError, JobNotFoundError
+from stafett.domain.jobs.errors import (
+    DuplicateDedupeKeyError,
+    JobNotFoundError,
+    UnsafeCallbackUrlError,
+)
 from stafett.domain.jobs.models import EnqueueJob, JobId
 
 router = APIRouter(tags=["jobs"], dependencies=[Depends(bearer_scheme)])
@@ -51,7 +55,12 @@ _UNAUTHORIZED_RESPONSE = {
                 "application/json": {"example": {"detail": "dedupe key already active"}}
             },
         },
-        422: {"description": "The request body failed validation."},
+        422: {
+            "description": (
+                "The request body failed validation, or `callback_url` targets a "
+                "private or unsafe network."
+            ),
+        },
     },
 )
 async def enqueue(
@@ -78,6 +87,8 @@ async def enqueue(
                 dedupe_key=body.dedupe_key,
             ),
         )
+    except UnsafeCallbackUrlError as exc:
+        raise HTTPException(status_code=422, detail=exc.reason) from exc
     except DuplicateDedupeKeyError as exc:
         raise HTTPException(
             status_code=409,
