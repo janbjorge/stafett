@@ -54,7 +54,7 @@ async def create_schedule(
                 callback_url=str(body.callback_url),
                 payload=body.payload,
                 headers=body.headers,
-                priority=body.priority,
+                priority=body.queue.priority,
             ),
         )
     except UnsafeCallbackUrlError as exc:

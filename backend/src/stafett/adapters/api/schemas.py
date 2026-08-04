@@ -9,6 +9,7 @@ import orjson
 from pydantic import (
     AnyHttpUrl,
     BaseModel,
+    ConfigDict,
     Field,
     JsonValue,
     UrlConstraints,
@@ -43,32 +44,11 @@ HttpsUrl = Annotated[
 ]
 
 
-class EnqueueRequest(BaseModel):
-    model_config = {
-        "json_schema_extra": {
-            "examples": [
-                {
-                    "callback_url": "https://api.example.com/hooks/ship",
-                    "payload": {"order": 42},
-                    "headers": {"x-source": "checkout"},
-                    "delay_seconds": 0,
-                    "priority": 0,
-                }
-            ]
-        }
-    }
+class QueueOptions(BaseModel):
+    """How Stafett schedules and claims the job (ADR 0028)."""
 
-    callback_url: HttpsUrl = Field(
-        description="HTTPS endpoint Stafett POSTs the signed payload to.",
-    )
-    payload: JsonValue = Field(
-        default=None,
-        description="Arbitrary JSON delivered verbatim. Up to 1 MiB encoded.",
-    )
-    headers: dict[str, str] = Field(
-        default_factory=dict,
-        description="Extra request headers to forward. Up to 50 entries.",
-    )
+    model_config = ConfigDict(extra="forbid")
+
     delay_seconds: int = Field(
         default=0,
         ge=0,
@@ -91,6 +71,54 @@ class EnqueueRequest(BaseModel):
             "Optional uniqueness key. While a job with this key is queued or "
             "in flight, a second enqueue with the same key returns 409."
         ),
+    )
+
+
+class ScheduleQueueOptions(BaseModel):
+    """Queue policy applied to each job a schedule enqueues."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    priority: int = Field(
+        default=0,
+        ge=MIN_PRIORITY,
+        le=MAX_PRIORITY,
+        description="Priority applied to each enqueued job.",
+    )
+
+
+class EnqueueRequest(BaseModel):
+    model_config = {
+        "extra": "forbid",
+        "json_schema_extra": {
+            "examples": [
+                {
+                    "callback_url": "https://api.example.com/hooks/ship",
+                    "payload": {"order": 42},
+                    "headers": {"x-source": "checkout"},
+                    "queue": {
+                        "delay_seconds": 0,
+                        "priority": 0,
+                    },
+                }
+            ]
+        }
+    }
+
+    callback_url: HttpsUrl = Field(
+        description="HTTPS endpoint Stafett POSTs the signed payload to.",
+    )
+    payload: JsonValue = Field(
+        default=None,
+        description="Arbitrary JSON delivered verbatim. Up to 1 MiB encoded.",
+    )
+    headers: dict[str, str] = Field(
+        default_factory=dict,
+        description="Extra request headers to forward. Up to 50 entries.",
+    )
+    queue: QueueOptions = Field(
+        default_factory=QueueOptions,
+        description="Queue policy: delay, priority, and dedupe.",
     )
 
     @field_validator("payload")
@@ -154,6 +182,7 @@ class HealthResponse(BaseModel):
 
 class CreateScheduleRequest(BaseModel):
     model_config = {
+        "extra": "forbid",
         "json_schema_extra": {
             "examples": [
                 {
@@ -161,7 +190,7 @@ class CreateScheduleRequest(BaseModel):
                     "cron_expression": "0 3 * * *",
                     "callback_url": "https://api.example.com/hooks/cleanup",
                     "payload": {"task": "cleanup"},
-                    "priority": 0,
+                    "queue": {"priority": 0},
                 }
             ]
         }
@@ -188,11 +217,9 @@ class CreateScheduleRequest(BaseModel):
         default_factory=dict,
         description="Extra request headers to forward. Up to 50 entries.",
     )
-    priority: int = Field(
-        default=0,
-        ge=MIN_PRIORITY,
-        le=MAX_PRIORITY,
-        description="Priority applied to each enqueued job.",
+    queue: ScheduleQueueOptions = Field(
+        default_factory=ScheduleQueueOptions,
+        description="Queue policy applied to each fire.",
     )
 
     @field_validator("payload")
@@ -222,7 +249,7 @@ class ScheduleResponse(BaseModel):
     name: str
     cron_expression: str
     callback_url: str
-    priority: int
+    queue: ScheduleQueueOptions
     enabled: bool
     next_run_at: datetime
     last_enqueued_at: datetime | None
@@ -235,7 +262,7 @@ class ScheduleResponse(BaseModel):
             name=schedule.name,
             cron_expression=schedule.cron_expression,
             callback_url=schedule.callback_url,
-            priority=schedule.priority,
+            queue=ScheduleQueueOptions(priority=schedule.priority),
             enabled=schedule.enabled,
             next_run_at=schedule.next_run_at,
             last_enqueued_at=schedule.last_enqueued_at,

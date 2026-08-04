@@ -72,7 +72,7 @@ _UNAUTHORIZED_RESPONSE = {
         401: _UNAUTHORIZED_RESPONSE,
         409: {
             "description": (
-                "A job with this `dedupe_key` is already queued or in flight."
+                "A job with this `queue.dedupe_key` is already queued or in flight."
             ),
             "content": {
                 "application/json": {"example": {"detail": "dedupe key already active"}}
@@ -105,9 +105,9 @@ async def enqueue(
                 callback_url=str(body.callback_url),
                 payload=body.payload,
                 headers=body.headers,
-                delay_seconds=body.delay_seconds,
-                priority=body.priority,
-                dedupe_key=body.dedupe_key,
+                delay_seconds=body.queue.delay_seconds,
+                priority=body.queue.priority,
+                dedupe_key=body.queue.dedupe_key,
             ),
         )
     except UnsafeCallbackUrlError as exc:

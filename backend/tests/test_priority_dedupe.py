@@ -89,8 +89,7 @@ def test_enqueue_api_accepts_priority_and_dedupe_key() -> None:
         "/enqueue",
         json={
             "callback_url": "https://example.com/hook",
-            "priority": 7,
-            "dedupe_key": "ship-1",
+            "queue": {"priority": 7, "dedupe_key": "ship-1"},
         },
     )
     assert resp.status_code == 202
@@ -100,7 +99,7 @@ def test_enqueue_api_rejects_duplicate_dedupe_key_with_409() -> None:
     client = TestClient(create_app())
     body = {
         "callback_url": "https://example.com/hook",
-        "dedupe_key": "ship-1",
+        "queue": {"dedupe_key": "ship-1"},
     }
     assert client.post("/enqueue", json=body).status_code == 202
     conflict = client.post("/enqueue", json=body)
@@ -112,7 +111,21 @@ def test_enqueue_api_rejects_out_of_range_priority() -> None:
     client = TestClient(create_app())
     resp = client.post(
         "/enqueue",
-        json={"callback_url": "https://example.com/hook", "priority": 101},
+        json={"callback_url": "https://example.com/hook", "queue": {"priority": 101}},
+    )
+    assert resp.status_code == 422
+
+
+def test_enqueue_api_rejects_top_level_queue_knobs() -> None:
+    """Pre-ADR-0028 flat knobs are forbidden, not silently ignored."""
+    client = TestClient(create_app())
+    resp = client.post(
+        "/enqueue",
+        json={
+            "callback_url": "https://example.com/hook",
+            "priority": 7,
+            "dedupe_key": "ship-1",
+        },
     )
     assert resp.status_code == 422
 

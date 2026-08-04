@@ -19,7 +19,13 @@ section at the end of a working session; keep it short and factual.
 **Next action:** Rate limits on `/enqueue` (per token or tenant) — last
 blocker before any public Postgres-backed deploy. SSRF is done.
 
-**Just landed:** `DELETE /jobs/{id}` best-effort cancel. Queued jobs become
+**Just landed:** ADR 0028 — nest queue policy under `queue` on
+`POST /enqueue` and `/schedules` (`queue.delay_seconds` /
+`queue.priority` / `queue.dedupe_key`). Destination and payload stay
+top-level; domain commands remain flat. Flat knobs return `422`
+(`extra="forbid"`).
+
+**Before that:** `DELETE /jobs/{id}` best-effort cancel. Queued jobs become
 `canceled` and are removed from pgqueuer; delivering / retrying / terminal
 jobs are left alone (204 still). Migration `0007_canceled_status.sql`.
 

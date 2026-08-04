@@ -113,7 +113,7 @@ def test_landing_explains_the_delivery_contract() -> None:
         "dead-letter queue",
         "standard webhooks",
         "webhook-signature",
-        "delay_seconds",
+        "queue.delay_seconds",
         "when not to use",
     ):
         assert topic in body, f"landing page no longer covers {topic}"

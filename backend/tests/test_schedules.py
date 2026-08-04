@@ -116,13 +116,14 @@ def test_schedules_api_roundtrip() -> None:
             "name": "nightly",
             "cron_expression": "0 3 * * *",
             "callback_url": "https://example.com/cleanup",
-            "priority": 1,
+            "queue": {"priority": 1},
         },
     )
     assert created.status_code == 201
     body = created.json()
     assert body["name"] == "nightly"
     assert body["cron_expression"] == "0 3 * * *"
+    assert body["queue"] == {"priority": 1}
     schedule_id = body["id"]
 
     listed = client.get("/schedules")
