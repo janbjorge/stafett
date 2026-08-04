@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 from fastapi import HTTPException, Request, status
 
-from stafett.adapters.web.events import JobEventBroker
+from stafett.adapters.events import JobEventBroker
 from stafett.domain.auth import ApiTokenService
 from stafett.domain.jobs.ports.input import JobServicePort
 from stafett.domain.jobs.ports.output import DeliveryAttemptLogPort, JobReadPort

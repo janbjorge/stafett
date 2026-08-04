@@ -14,6 +14,8 @@ from starlette.responses import Response
 from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from stafett.adapters.events import SSE_MEDIA_TYPE
+
 SESSION_OPERATOR_KEY = "operator"
 SESSION_CSRF_KEY = "csrf"
 
@@ -97,13 +99,18 @@ class SecurityHeadersMiddleware:
 
 
 class SseSafeGZipMiddleware:
-    """Compress responses, but never the SSE stream.
+    """Compress responses, but never an SSE stream.
 
     Starlette's ``GZipMiddleware`` compresses a streaming body without flushing
     per chunk, so an event-stream would sit in the compressor's buffer and the
-    dashboard would never see a live update. Excluding by path is reliable in a
-    way that inspecting the response content-type is not, because the decision
-    has to be made before the response exists.
+    client would never see a live update. The decision has to be made before the
+    response exists, so the response content-type is not available to key on —
+    only the request is.
+
+    Two request shapes are excluded. The dashboard stream lives under a known
+    path prefix. ``GET /jobs/{id}`` has no dedicated path: it serves JSON or a
+    stream depending on ``Accept``, and that header is the same thing the route
+    itself negotiates on, so keying on it here cannot disagree with the route.
     """
 
     def __init__(self, app: ASGIApp, *, minimum_size: int = 500) -> None:
@@ -111,12 +118,24 @@ class SseSafeGZipMiddleware:
         self.compressed = GZipMiddleware(app, minimum_size=minimum_size)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "http" and not str(scope.get("path", "")).startswith(
-            SSE_PATH_PREFIX
-        ):
+        if scope["type"] == "http" and not _streams_events(scope):
             await self.compressed(scope, receive, send)
             return
         await self.app(scope, receive, send)
+
+
+def _streams_events(scope: Scope) -> bool:
+    if str(scope.get("path", "")).startswith(SSE_PATH_PREFIX):
+        return True
+    for name, value in scope.get("headers", ()):
+        if name.lower() != b"accept":
+            continue
+        offered = value.decode("latin-1")
+        return any(
+            part.split(";", 1)[0].strip() == SSE_MEDIA_TYPE
+            for part in offered.split(",")
+        )
+    return False
 
 
 class ImmutableStaticFiles(StaticFiles):

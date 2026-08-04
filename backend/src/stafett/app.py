@@ -15,6 +15,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from stafett import __version__
 from stafett.adapters.api import health, jobs
 from stafett.adapters.api import schedules as schedules_api
+from stafett.adapters.events import JobEventBroker, open_broker
 from stafett.adapters.persistence import (
     InMemoryScheduleRepository,
     PgApiTokenRepository,
@@ -29,7 +30,6 @@ from stafett.adapters.queue.memory import InMemoryDeliveryLog
 from stafett.adapters.queue.memory_reads import InMemoryJobReadModel
 from stafett.adapters.web import routes as web_routes
 from stafett.adapters.web.deps import ControlPlane
-from stafett.adapters.web.events import JobEventBroker, open_broker
 from stafett.adapters.web.security import (
     ImmutableStaticFiles,
     SecurityHeadersMiddleware,
@@ -160,6 +160,9 @@ def create_app(
     app.state.schedule_service = schedule_service
     app.state.api_tokens = ApiTokenService(token_repository)
     app.state.require_api_token = require_api_token
+    # Also reachable from the API adapter: GET /jobs/{id} streams from the same
+    # feed the dashboard uses. None here means that stream falls back to polling.
+    app.state.job_events = broker
     app.state.control_plane = ControlPlane(
         jobs=job_service,
         schedules=schedule_service,
@@ -276,6 +279,7 @@ async def production_lifespan(app: FastAPI) -> AsyncIterator[None]:
         # Postgres deployments are the ones that can be reached from the
         # internet, so the API is credentialed there.
         app.state.require_api_token = True
+        app.state.job_events = broker
         app.state.control_plane = ControlPlane(
             jobs=job_service,
             schedules=schedule_service,

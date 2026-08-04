@@ -7,6 +7,7 @@ from typing import Annotated, cast
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPBearer
 
+from stafett.adapters.events import JobEventBroker
 from stafett.domain.auth import ApiTokenService
 from stafett.domain.jobs.models import TenantId
 from stafett.domain.jobs.ports.input import JobServicePort
@@ -38,6 +39,17 @@ def get_schedule_service(request: Request) -> ScheduleServicePort:
             detail="schedules are not configured",
         )
     return cast(ScheduleServicePort, service)
+
+
+def get_job_events(request: Request) -> JobEventBroker | None:
+    """Return the change feed, or ``None`` when this app has no listener.
+
+    Absent rather than fatal: the fully in-memory app has no Postgres to listen
+    to, and the streaming half of ``GET /jobs/{id}`` degrades to polling instead
+    of disappearing.
+    """
+    broker = getattr(request.app.state, "job_events", None)
+    return broker if isinstance(broker, JobEventBroker) else None
 
 
 async def current_tenant(request: Request) -> TenantId:
@@ -86,6 +98,7 @@ def _unauthorized(detail: str) -> HTTPException:
 
 
 JobServiceDependency = Annotated[JobServicePort, Depends(get_job_service)]
+JobEventsDependency = Annotated[JobEventBroker | None, Depends(get_job_events)]
 ScheduleServiceDependency = Annotated[
     ScheduleServicePort, Depends(get_schedule_service)
 ]

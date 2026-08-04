@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import uuid
 from collections.abc import AsyncIterator
 from typing import cast
 
@@ -10,23 +11,28 @@ import orjson
 import pytest
 from starlette.requests import Request
 
-from stafett.adapters.web.deps import ControlPlane
-from stafett.adapters.web.events import (
+from stafett.adapters.events import (
     SUBSCRIBER_BACKLOG,
     JobChanged,
     JobEventBroker,
 )
+from stafett.adapters.web.deps import ControlPlane
 from stafett.adapters.web.routes import job_event_stream
 from stafett.app import create_app
-from stafett.domain.jobs.models import TenantId
+from stafett.domain.jobs.models import JobId, TenantId
 
 TENANT = TenantId("default")
+JOB = JobId(uuid.UUID("8f14e45f-ceea-467a-9f0a-1c3b5d7e9f11"))
+
+
+def _changed(status: str = "delivered", tenant: TenantId = TENANT) -> JobChanged:
+    return JobChanged(tenant_id=tenant, status=status, job_id=JOB)
 
 
 def _payload(tenant: str = "default", status: str = "delivered") -> str:
     return orjson.dumps(
         {
-            "job_id": "8f14e45f-ceea-467a-9f0a-1c3b5d7e9f11",
+            "job_id": str(JOB),
             "tenant_id": tenant,
             "status": status,
         }
@@ -60,19 +66,27 @@ async def test_tenant_is_carried_through_so_streams_can_filter() -> None:
         assert (await queue.get()).tenant_id == TenantId("other")
 
 
+async def test_job_id_is_carried_through_so_a_single_job_can_be_followed() -> None:
+    broker = JobEventBroker()
+
+    async with broker.subscribe() as queue:
+        broker.handle_notification(None, 0, "stafett_jobs", _payload())
+        assert (await queue.get()).job_id == JOB
+
+
 async def test_a_stalled_subscriber_cannot_grow_without_bound() -> None:
     """Overflow is dropped: the queue is a refresh hint, not a log."""
     broker = JobEventBroker()
 
     async with broker.subscribe() as queue:
         for _ in range(SUBSCRIBER_BACKLOG * 3):
-            broker.publish(JobChanged(tenant_id=TENANT, status="delivered"))
+            broker.publish(_changed())
 
         assert queue.qsize() == SUBSCRIBER_BACKLOG
 
 
 async def test_publishing_with_no_subscribers_is_a_no_op() -> None:
-    JobEventBroker().publish(JobChanged(tenant_id=TENANT, status="dead"))
+    JobEventBroker().publish(_changed("dead"))
 
 
 async def test_malformed_payloads_are_ignored() -> None:
@@ -85,6 +99,12 @@ async def test_malformed_payloads_are_ignored() -> None:
         broker.handle_notification(None, 0, "stafett_jobs", "{}")
         broker.handle_notification(None, 0, "stafett_jobs", '{"tenant_id": 5}')
         broker.handle_notification(None, 0, "stafett_jobs", None)
+        broker.handle_notification(
+            None,
+            0,
+            "stafett_jobs",
+            '{"job_id": "not-a-uuid", "tenant_id": "default", "status": "dead"}',
+        )
 
         await asyncio.sleep(0)
         assert queue.empty()
@@ -139,7 +159,7 @@ async def test_stream_signals_filter_dependent_tables_after_a_change() -> None:
     for _ in range(3):
         await anext(stream)
 
-    broker.publish(JobChanged(tenant_id=TENANT, status="dead"))
+    broker.publish(_changed("dead"))
     following = [await anext(stream) for _ in range(4)]
 
     assert [message["event"] for message in following] == [
@@ -156,7 +176,7 @@ async def test_stream_ignores_changes_belonging_to_another_tenant() -> None:
     for _ in range(3):
         await anext(stream)
 
-    broker.publish(JobChanged(tenant_id=TenantId("elsewhere"), status="dead"))
+    broker.publish(_changed("dead", TenantId("elsewhere")))
     with pytest.raises(TimeoutError):
         await asyncio.wait_for(anext(stream), timeout=0.5)
 
@@ -169,7 +189,7 @@ async def test_stream_coalesces_a_burst_into_one_push() -> None:
         await anext(stream)
 
     for _ in range(10):
-        broker.publish(JobChanged(tenant_id=TENANT, status="delivered"))
+        broker.publish(_changed())
 
     pushed = [await anext(stream) for _ in range(4)]
     assert [message["event"] for message in pushed].count("jobs-changed") == 1

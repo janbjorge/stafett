@@ -70,6 +70,55 @@ Possible statuses:
 - `dead`: the failure is terminal or the retry budget is exhausted
 - `canceled`: cancelled before the first delivery attempt
 
+An unknown job ID returns `404`.
+
+## Following a job live (SSE)
+
+Same URL, same auth. Add `Accept: text/event-stream` and the response is a
+Server-Sent Events stream instead of a single JSON body:
+
+```bash
+curl -N https://api.stafett.dev/jobs/018f3b7c-6c4a-7b32-9f21-2c0a5e4d9b11 \
+  -H "Authorization: Bearer stf_…" \
+  -H "Accept: text/event-stream"
+```
+
+```
+event: status
+data: {"id":"018f3b7c-…","status":"queued","attempts":0,"created_at":"2026-08-03T16:00:00Z"}
+
+event: status
+data: {"id":"018f3b7c-…","status":"retrying","attempts":1,"created_at":"2026-08-03T16:00:00Z"}
+
+event: status
+data: {"id":"018f3b7c-…","status":"delivered","attempts":2,"created_at":"2026-08-03T16:00:00Z"}
+
+event: end
+data: delivered
+```
+
+- The first `status` event carries the same body a plain request returns, so one
+  request answers both "what is it now" and "tell me when it changes" — no
+  separate poll first.
+- A `status` event follows every change. Nothing is sent while the job sits
+  still.
+- `end` arrives once the job is `delivered`, `dead`, or `canceled`, and the
+  server closes the stream. A job that is already finished when you connect gets
+  one `status` and one `end`.
+- Requests without that `Accept` header are unaffected: `*/*` still returns JSON.
+- An unknown job ID is still a plain `404`, not a stream.
+
+From a browser, `EventSource` sends the right `Accept` header on its own. Close
+it on `end`, or it reconnects and is told the same terminal state again:
+
+```js
+const source = new EventSource("/jobs/018f3b7c-…");
+source.addEventListener("status", (e) => render(JSON.parse(e.data)));
+source.addEventListener("end", () => source.close());
+```
+
+One connection follows one job. To track many at once, poll `GET /jobs/{id}`.
+
 ## Cancel a job
 
 `DELETE /jobs/{id}`

@@ -1,20 +1,22 @@
-"""Live job-change feed for the control plane.
+"""Live job-change feed shared by the dashboard and the API.
 
 The API and the delivery worker run as separate processes, so an in-process
 event bus would never observe worker-side status transitions. Postgres is the
 only place that sees every writer, so the change feed originates from a trigger
 there (see ``migrations/0003_dashboard.sql``) and arrives over LISTEN/NOTIFY.
 
-One listener connection serves every connected dashboard: the broker fans a
-notification out to per-subscriber queues. The connection must be direct and
-non-pooled — pgbouncer transaction pooling silently breaks listeners — which is
-what ``Settings.listener_dsn`` is for.
+One listener connection serves every subscriber: the broker fans a notification
+out to per-subscriber queues. Both the dashboard stream (``adapters.web.routes``)
+and the per-job API stream (``adapters.api.jobs``) read from it. The connection
+must be direct and non-pooled — pgbouncer transaction pooling silently breaks
+listeners — which is what ``Settings.listener_dsn`` is for.
 """
 
 from __future__ import annotations
 
 import asyncio
 import contextlib
+import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -22,9 +24,14 @@ from dataclasses import dataclass
 import asyncpg
 import orjson
 
-from stafett.domain.jobs.models import TenantId
+from stafett.domain.jobs.models import JobId, TenantId
 
 CHANNEL = "stafett_jobs"
+
+# Wire media type for every stream fed from here. Shared because two places
+# outside this module have to agree on it: the API negotiates on it, and the gzip
+# middleware refuses to compress a request that asks for it.
+SSE_MEDIA_TYPE = "text/event-stream"
 
 # Bounded so a browser that stops reading cannot grow a queue without limit.
 # Overflow is safe to drop: subscribers use these as a hint to refresh, so
@@ -36,6 +43,9 @@ SUBSCRIBER_BACKLOG = 16
 class JobChanged:
     tenant_id: TenantId
     status: str
+    # Which job moved. The dashboard only needs the tenant, but a per-job API
+    # stream has to ignore every other job in the same tenant.
+    job_id: JobId
 
 
 class JobEventBroker:
@@ -85,10 +95,19 @@ class JobEventBroker:
 
         tenant = decoded.get("tenant_id")
         status = decoded.get("status")
+        job = decoded.get("job_id")
         if not isinstance(tenant, str) or not isinstance(status, str):
             return
+        if not isinstance(job, str):
+            return
+        try:
+            job_id = JobId(uuid.UUID(job))
+        except ValueError:
+            return
 
-        self.publish(JobChanged(tenant_id=TenantId(tenant), status=status))
+        self.publish(
+            JobChanged(tenant_id=TenantId(tenant), status=status, job_id=job_id)
+        )
 
 
 @asynccontextmanager

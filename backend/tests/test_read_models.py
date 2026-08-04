@@ -11,13 +11,13 @@ import asyncpg
 import pytest
 from asyncpg.pool import PoolConnectionProxy
 
+from stafett.adapters.events import open_broker
 from stafett.adapters.persistence import (
     DeliveryAttemptLogQueries,
     JobQueries,
     JobReadQueries,
     open_pool,
 )
-from stafett.adapters.web.events import open_broker
 from stafett.domain.jobs.delivery import DeliveryAttempt, DeliveryDisposition
 from stafett.domain.jobs.models import Job, JobStatus, TenantId, utcnow
 from stafett.domain.jobs.views import Health
@@ -370,6 +370,8 @@ async def test_job_status_change_notifies_listeners(dsn: str) -> None:
             inserted = await asyncio.wait_for(queue.get(), timeout=5)
             assert inserted.tenant_id == TENANT
             assert inserted.status == JobStatus.queued.value
+            # Carried so a per-job API stream can filter the shared feed.
+            assert inserted.job_id == job.id
 
             async with pool.acquire() as conn:
                 await JobQueries(conn).complete(
