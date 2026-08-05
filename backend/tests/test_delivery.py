@@ -191,9 +191,7 @@ async def test_retryable_error_goes_dead_at_max_attempts() -> None:
 async def test_acquire_due_respects_batch_limit() -> None:
     backend = InMemoryBackend()
     for i in range(3):
-        await backend.enqueue(
-            Job(tenant_id=TENANT, url=f"https://example.com/{i}")
-        )
+        await backend.enqueue(Job(tenant_id=TENANT, url=f"https://example.com/{i}"))
 
     claimed = await backend.acquire_due(limit=2)
     assert len(claimed) == 2

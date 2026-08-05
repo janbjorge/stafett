@@ -73,9 +73,9 @@ def _changed(job_id: JobId, status: str = "delivered") -> JobChanged:
 def test_a_plain_request_still_returns_json() -> None:
     """The default ``Accept: */*`` must not be promoted to a stream."""
     client = TestClient(create_app())
-    job_id = client.post(
-        "/enqueue", json={"url": "https://example.com/hook"}
-    ).json()["id"]
+    job_id = client.post("/enqueue", json={"url": "https://example.com/hook"}).json()[
+        "id"
+    ]
 
     response = client.get(f"/jobs/{job_id}")
 
@@ -89,9 +89,9 @@ def test_accepting_event_stream_opens_a_stream_with_the_current_status() -> None
     client = TestClient(create_app(queue=backend))
     job_id = JobId(
         uuid.UUID(
-            client.post(
-                "/enqueue", json={"url": "https://example.com/hook"}
-            ).json()["id"]
+            client.post("/enqueue", json={"url": "https://example.com/hook"}).json()[
+                "id"
+            ]
         )
     )
     # Terminal on the first read, so the stream ends without waiting for a poll.
@@ -129,9 +129,9 @@ def test_a_streamed_response_is_never_gzipped() -> None:
     client = TestClient(create_app(queue=backend))
     job_id = JobId(
         uuid.UUID(
-            client.post(
-                "/enqueue", json={"url": "https://example.com/hook"}
-            ).json()["id"]
+            client.post("/enqueue", json={"url": "https://example.com/hook"}).json()[
+                "id"
+            ]
         )
     )
     _move(backend, job_id, status=JobStatus.dead, attempts=5)

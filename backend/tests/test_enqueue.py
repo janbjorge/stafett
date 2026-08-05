@@ -68,9 +68,9 @@ def test_enqueue_rejects_too_many_headers() -> None:
 
 def test_status_roundtrip_and_missing() -> None:
     client = TestClient(create_app())
-    job_id = client.post(
-        "/enqueue", json={"url": "https://example.com/hook"}
-    ).json()["id"]
+    job_id = client.post("/enqueue", json={"url": "https://example.com/hook"}).json()[
+        "id"
+    ]
 
     ok = client.get(f"/jobs/{job_id}")
     assert ok.status_code == 200

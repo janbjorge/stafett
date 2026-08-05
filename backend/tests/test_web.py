@@ -99,9 +99,7 @@ def test_memory_app_exposes_dashboard_and_gates_the_api() -> None:
     assert client.get("/app").status_code == 303
     assert client.get("/login").status_code == 200
     assert (
-        client.post(
-            "/enqueue", json={"url": "https://example.com/hook"}
-        ).status_code
+        client.post("/enqueue", json={"url": "https://example.com/hook"}).status_code
         == 401
     )
 
@@ -384,9 +382,9 @@ def test_jobs_ledger_searches_by_endpoint() -> None:
 
 def test_job_detail_always_states_the_privacy_and_idempotency_contract() -> None:
     client = _logged_in()
-    job_id = client.post(
-        "/enqueue", json={"url": "https://api.acme.dev/hook"}
-    ).json()["id"]
+    job_id = client.post("/enqueue", json={"url": "https://api.acme.dev/hook"}).json()[
+        "id"
+    ]
 
     response = client.get(f"/app/jobs/{job_id}")
     assert response.status_code == 200
@@ -476,9 +474,7 @@ def test_operator_can_create_use_and_revoke_api_token() -> None:
 
 def test_enqueue_requires_a_bearer_token_when_enforcement_is_on() -> None:
     client = _client(require_api_token=True)
-    unauthenticated = client.post(
-        "/enqueue", json={"url": "https://example.com/hook"}
-    )
+    unauthenticated = client.post("/enqueue", json={"url": "https://example.com/hook"})
     assert unauthenticated.status_code == 401
     assert unauthenticated.headers["www-authenticate"] == "Bearer"
 
@@ -534,9 +530,9 @@ def test_operator_can_replay_dead_job() -> None:
 
 def test_replaying_a_live_job_is_a_conflict() -> None:
     client = _logged_in()
-    job_id = client.post(
-        "/enqueue", json={"url": "https://example.com/hook"}
-    ).json()["id"]
+    job_id = client.post("/enqueue", json={"url": "https://example.com/hook"}).json()[
+        "id"
+    ]
     page = client.get("/app/jobs")
 
     response = client.post(
@@ -549,9 +545,9 @@ def test_bulk_replay_skips_jobs_that_are_no_longer_dead() -> None:
     backend = InMemoryBackend()
     client = _logged_in(queue=backend)
     dead = _dead_job(backend)
-    live_id = client.post(
-        "/enqueue", json={"url": "https://example.com/hook"}
-    ).json()["id"]
+    live_id = client.post("/enqueue", json={"url": "https://example.com/hook"}).json()[
+        "id"
+    ]
 
     page = client.get("/app/dlq")
     response = client.post(

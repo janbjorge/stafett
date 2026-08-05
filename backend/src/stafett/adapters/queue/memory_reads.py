@@ -195,9 +195,7 @@ def _matches(job: Job, search: str | None) -> bool:
     if term.startswith("jb_"):
         term = term[3:]
     term = term.lower()
-    return term in job.url.lower() or str(job.id).replace("-", "").startswith(
-        term
-    )
+    return term in job.url.lower() or str(job.id).replace("-", "").startswith(term)
 
 
 def _host(url: str) -> str:

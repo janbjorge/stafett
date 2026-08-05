@@ -17,9 +17,9 @@ TENANT = TenantId("tenant-cancel")
 
 def test_delete_cancels_queued_job() -> None:
     client = TestClient(create_app())
-    job_id = client.post(
-        "/enqueue", json={"url": "https://example.com/hook"}
-    ).json()["id"]
+    job_id = client.post("/enqueue", json={"url": "https://example.com/hook"}).json()[
+        "id"
+    ]
 
     deleted = client.delete(f"/jobs/{job_id}")
     assert deleted.status_code == 204
@@ -58,9 +58,9 @@ def test_delete_terminal_job_is_best_effort_success() -> None:
     client = TestClient(create_app(queue=backend))
     job_id = JobId(
         uuid.UUID(
-            client.post(
-                "/enqueue", json={"url": "https://example.com/hook"}
-            ).json()["id"]
+            client.post("/enqueue", json={"url": "https://example.com/hook"}).json()[
+                "id"
+            ]
         )
     )
     stored = backend._jobs[job_id]

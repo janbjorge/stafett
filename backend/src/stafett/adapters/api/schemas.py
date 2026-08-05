@@ -102,7 +102,7 @@ class EnqueueRequest(BaseModel):
                     },
                 }
             ]
-        }
+        },
     }
 
     url: HttpsUrl = Field(
@@ -196,7 +196,7 @@ class CreateScheduleRequest(BaseModel):
                     "queue": {"priority": 0},
                 }
             ]
-        }
+        },
     }
 
     name: str = Field(
