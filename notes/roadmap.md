@@ -19,7 +19,11 @@ section at the end of a working session; keep it short and factual.
 **Next action:** Rate limits on `/enqueue` (per token or tenant) — last
 blocker before any public Postgres-backed deploy. SSRF is done.
 
-**Just landed:** Pre-alpha schema is a single editable
+**Just landed:** Local CI gate via the `pre-commit` package (`.pre-commit-config.yaml`
+mirrors `.github/workflows/ci.yml` with local `uv run` hooks). Install once:
+`uv run pre-commit install` from `backend/`. Skip with `SKIP=…` or `--no-verify`.
+
+**Before that:** Pre-alpha schema is a single editable
 `backend/migrations/0001_schema.sql` (no numbered migration log). Edit in
 place; wipe local DB when shape changes are awkward. Documented in AGENTS.md.
 

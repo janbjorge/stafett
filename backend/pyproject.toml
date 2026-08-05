@@ -26,6 +26,7 @@ dependencies = [
 dev = [
     "asyncpg-stubs>=0.31.3",
     "mypy>=1.14",
+    "pre-commit>=4.2",
     "pytest>=8.3",
     "pytest-asyncio>=0.25",
     "pytest-cov>=7.1.0",

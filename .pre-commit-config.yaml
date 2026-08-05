@@ -1,0 +1,45 @@
+# Mirrors .github/workflows/ci.yml.
+# Tool versions and ruff/mypy/pytest settings come only from backend/pyproject.toml
+# (and backend/uv.lock). This file must not pin rev / args for those tools.
+#
+# Install once per clone:
+#   cd backend && uv sync && uv run pre-commit install
+# Skip: SKIP=ruff-check,ruff-format,mypy,pytest git commit …
+# Or: git commit --no-verify
+repos:
+  - repo: local
+    hooks:
+      - id: uv-sync
+        name: uv sync --frozen
+        language: system
+        entry: uv sync --frozen --directory backend
+        pass_filenames: false
+        always_run: true
+
+      - id: ruff-check
+        name: ruff check
+        language: system
+        entry: uv run --directory backend ruff check .
+        pass_filenames: false
+        files: ^backend/
+
+      - id: ruff-format
+        name: ruff format
+        language: system
+        entry: uv run --directory backend ruff format --check .
+        pass_filenames: false
+        files: ^backend/
+
+      - id: mypy
+        name: mypy
+        language: system
+        entry: uv run --directory backend mypy .
+        pass_filenames: false
+        files: ^backend/
+
+      - id: pytest
+        name: pytest
+        language: system
+        entry: uv run --directory backend pytest
+        pass_filenames: false
+        files: ^backend/

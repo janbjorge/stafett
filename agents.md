@@ -49,11 +49,17 @@ docker compose up             # local stack
 uv sync                       # install deps into .venv
 uv run pytest                 # tests
 uv run ruff check . && uv run mypy .   # lint + types
+uv run pre-commit run --all-files   # same checks as .github/workflows/ci.yml
+
+# git hook (once per clone; uses the project venv's pre-commit)
+uv run pre-commit install
 
 # run processes (no custom CLI — use the tools we already depend on)
 gunicorn stafett.app:app -k uvicorn.workers.UvicornWorker -b 0.0.0.0:8000
 pgq run …                     # delivery worker (pgqueuer CLI)
 ```
+
+Escape hatch: `SKIP=pytest git commit …` or `git commit --no-verify`.
 
 Control plane: http://localhost:8000/app (needs `STAFETT_OPERATOR_PASSWORD` +
 `STAFETT_SESSION_SECRET`; compose sets dev-only values). `/docs` is the prose
