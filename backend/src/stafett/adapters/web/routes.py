@@ -37,7 +37,7 @@ from stafett.domain.auth import MAX_TOKEN_NAME_LENGTH, ApiTokenId
 from stafett.domain.jobs.errors import (
     JobNotFoundError,
     JobNotReplayableError,
-    UnsafeCallbackUrlError,
+    UnsafeUrlError,
 )
 from stafett.domain.jobs.models import Job, JobId, JobStatus, TenantId, utcnow
 from stafett.domain.schedules.errors import (
@@ -696,7 +696,7 @@ async def create_schedule(
     plane: ControlPlaneDependency,
     name: Annotated[str, Form()] = "",
     cron_expression: Annotated[str, Form()] = "",
-    callback_url: Annotated[str, Form()] = "",
+    url: Annotated[str, Form()] = "",
     priority: Annotated[str, Form()] = "0",
     csrf: Annotated[str, Form()] = "",
 ) -> Response:
@@ -710,9 +710,9 @@ async def create_schedule(
             await _schedules_view(request, plane, error="priority must be an integer")
         )
 
-    if not callback_url.startswith("https://"):
+    if not url.startswith("https://"):
         return no_store(
-            await _schedules_view(request, plane, error="callback URL must be https://")
+            await _schedules_view(request, plane, error="URL must be https://")
         )
 
     try:
@@ -721,7 +721,7 @@ async def create_schedule(
             CreateSchedule(
                 name=name,
                 cron_expression=cron_expression,
-                callback_url=callback_url,
+                url=url,
                 priority=priority_value,
             ),
         )
@@ -729,7 +729,7 @@ async def create_schedule(
         return no_store(
             await _schedules_view(request, plane, error="invalid cron expression")
         )
-    except UnsafeCallbackUrlError as exc:
+    except UnsafeUrlError as exc:
         return no_store(await _schedules_view(request, plane, error=exc.reason))
     except ValueError as exc:
         return no_store(await _schedules_view(request, plane, error=str(exc)))

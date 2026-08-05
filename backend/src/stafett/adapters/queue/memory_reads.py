@@ -42,7 +42,7 @@ class InMemoryJobReadModel(JobReadPort):
     def _summary(job: Job) -> JobSummary:
         return JobSummary(
             id=job.id,
-            callback_url=job.callback_url,
+            url=job.url,
             status=job.status,
             attempts=job.attempts,
             created_at=job.created_at,
@@ -142,7 +142,7 @@ class InMemoryJobReadModel(JobReadPort):
             job = by_id.get(attempt.job_id)
             if job is None or attempt.created_at < cutoff:
                 continue
-            hosts.setdefault(_host(job.callback_url), []).append(attempt)
+            hosts.setdefault(_host(job.url), []).append(attempt)
 
         health = [
             EndpointHealth(
@@ -166,7 +166,7 @@ class InMemoryJobReadModel(JobReadPort):
             items=[
                 DeadJob(
                     id=job.id,
-                    callback_url=job.callback_url,
+                    url=job.url,
                     attempts=job.attempts,
                     last_error=self._last_error(job),
                     died_at=job.created_at,
@@ -195,7 +195,7 @@ def _matches(job: Job, search: str | None) -> bool:
     if term.startswith("jb_"):
         term = term[3:]
     term = term.lower()
-    return term in job.callback_url.lower() or str(job.id).replace("-", "").startswith(
+    return term in job.url.lower() or str(job.id).replace("-", "").startswith(
         term
     )
 

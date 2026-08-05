@@ -39,8 +39,8 @@ class DuplicateDedupeKeyError(Exception):
         super().__init__(f"dedupe key {dedupe_key!r} is already active")
 
 
-class UnsafeCallbackUrlError(Exception):
-    """The callback URL would reach a private, local, or otherwise unsafe target."""
+class UnsafeUrlError(Exception):
+    """The URL would reach a private, local, or otherwise unsafe target."""
 
     def __init__(self, reason: str) -> None:
         self.reason = reason

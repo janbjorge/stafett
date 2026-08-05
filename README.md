@@ -1,7 +1,8 @@
 # Stafett
 
-Hosted HTTP delivery queue. POST a job to Stafett, and we call your URL back
-with retries, Standard Webhooks signing, and a dead-letter queue.
+Hosted HTTP delivery queue. Give us a job and an HTTPS destination — we push
+the payload there with retries, Standard Webhooks signing, and a dead-letter
+queue.
 
 > Status: pre-alpha.
 

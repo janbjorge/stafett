@@ -1,7 +1,8 @@
 # Getting started
 
-Send Stafett a job and an HTTPS callback URL. Stafett stores the job, delivers
-the payload to your endpoint, and handles retries and dead-lettering.
+Give Stafett a job and an HTTPS destination. Stafett stores the job, POSTs the
+payload to that URL, and handles retries and dead-lettering. The destination can
+be your own endpoint or a third-party API.
 
 ## Enqueue a job
 
@@ -12,7 +13,7 @@ curl -X POST https://api.stafett.dev/enqueue \
   -H 'Authorization: Bearer stf_…' \
   -H 'Content-Type: application/json' \
   -d '{
-    "callback_url": "https://api.example.com/hooks/ship",
+    "url": "https://api.example.com/hooks/ship",
     "payload": {"order": 42}
   }'
 ```
@@ -27,7 +28,7 @@ Stafett returns `202 Accepted` immediately:
 }
 ```
 
-The request schedules delivery; it does not wait for your callback to finish.
+The request schedules delivery; it does not wait for the destination to finish.
 
 ## Check the result
 
@@ -41,16 +42,18 @@ curl https://api.stafett.dev/jobs/018f3b7c-6c4a-7b32-9f21-2c0a5e4d9b11 \
 The status moves through `queued`, `delivering`, `retrying`, `delivered`, or
 `dead`.
 
-## Receive the callback
+## Receive the delivery
 
-Stafett POSTs the JSON payload to the callback URL you supplied. Every delivery
+Stafett POSTs the JSON payload to the `url` you supplied. Every delivery
 includes the Standard Webhooks `webhook-id`, `webhook-timestamp`, and
-`webhook-signature` headers. Verify the signature with a Standard
-Webhooks-compatible library before processing the body.
+`webhook-signature` headers. When you own the endpoint, verify the signature
+with a Standard Webhooks-compatible library before processing the body. When the
+destination is a third-party API, pass its auth in `headers` instead — it will
+ignore Stafett's signing headers.
 
-Delivery is at-least-once. The same job may arrive more than once, so make your
-handler idempotent. The stable `webhook-id` is the Stafett job ID and is the
-recommended idempotency key.
+Delivery is at-least-once. The same job may arrive more than once, so make the
+destination tolerate repeats. The stable `webhook-id` is the Stafett job ID and
+is the recommended idempotency key for endpoints you control.
 
 See the [API reference](/docs/api-reference) for fields, limits, and retry
 behavior, or try the [interactive OpenAPI explorer](/api-docs).

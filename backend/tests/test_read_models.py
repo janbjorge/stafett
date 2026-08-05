@@ -41,7 +41,7 @@ def _job(
     attempts: int = 0,
     tenant: TenantId = TENANT,
 ) -> Job:
-    return Job(tenant_id=tenant, callback_url=url, status=status, attempts=attempts)
+    return Job(tenant_id=tenant, url=url, status=status, attempts=attempts)
 
 
 async def _seed(connection: DbConnection, *jobs: Job) -> None:

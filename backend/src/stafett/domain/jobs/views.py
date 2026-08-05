@@ -39,7 +39,7 @@ class JobSummary:
     """One row of the jobs ledger."""
 
     id: JobId
-    callback_url: str
+    url: str
     status: JobStatus
     attempts: int
     created_at: datetime
@@ -51,7 +51,7 @@ class DeadJob:
     """One row of the dead-letter queue, with its final failure reason."""
 
     id: JobId
-    callback_url: str
+    url: str
     attempts: int
     last_error: str | None
     died_at: datetime

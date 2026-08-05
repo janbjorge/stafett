@@ -69,14 +69,15 @@ SWAGGER_URL = "/api-docs"
 
 API_DESCRIPTION = """\
 Stafett is a hosted HTTP delivery queue. `POST /enqueue` a payload and an HTTPS
-callback URL; Stafett stores the job and calls you back with retries,
+`url`; Stafett stores the job and POSTs it to that destination with retries,
 exponential backoff, and [Standard Webhooks](https://www.standardwebhooks.com/)
 signing, then holds anything that runs out of attempts in a replayable
-dead-letter queue.
+dead-letter queue. The destination can be your app or a third-party API —
+pass auth in `headers` when the remote expects it.
 
-**Delivery is at-least-once** — a callback can arrive more than once, so make
-your handler idempotent. The `webhook-id` header is the job id and is a stable
-idempotency key across retries.
+**Delivery is at-least-once** — the same job can arrive more than once, so
+destinations must tolerate repeats. The `webhook-id` header is the job id and
+is a stable idempotency key across retries.
 
 Authenticate with a tenant API token (`Authorization: Bearer stf_…`) created in
 the control plane.
@@ -123,7 +124,7 @@ def create_app(
     app = FastAPI(
         title="Stafett",
         version=__version__,
-        summary="Hosted HTTP delivery queue: POST a job, we call your URL back.",
+        summary="Hosted HTTP delivery: give us a job, we push it where you want.",
         description=API_DESCRIPTION,
         openapi_tags=OPENAPI_TAGS,
         contact={"name": "Stafett", "url": "https://stafett.dev"},

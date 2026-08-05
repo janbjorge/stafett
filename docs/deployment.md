@@ -3,7 +3,7 @@
 This is the operator runbook for Stafett's Fly deployment. It is not linked
 from the public docs.
 
-Do not expose the service publicly until callback URL egress blocks private and
+Do not expose the service publicly until URL egress blocks private and
 unsafe destinations and API rate limits are in place.
 
 ## Current in-memory preview deployment

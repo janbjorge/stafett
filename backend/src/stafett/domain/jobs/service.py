@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from datetime import timedelta
 from time import perf_counter_ns
 
-from stafett.domain.jobs.callback_url import assert_safe_callback_url
 from stafett.domain.jobs.delivery import (
     DeliveryAttempt,
     DeliveryDisposition,
@@ -19,7 +18,7 @@ from stafett.domain.jobs.errors import (
     CallbackDeliveryError,
     JobNotFoundError,
     JobNotReplayableError,
-    UnsafeCallbackUrlError,
+    UnsafeUrlError,
 )
 from stafett.domain.jobs.models import (
     EnqueueJob,
@@ -34,6 +33,7 @@ from stafett.domain.jobs.ports.output import (
     DeliveryAttemptLogPort,
     QueueBackend,
 )
+from stafett.domain.jobs.url_safety import assert_safe_url
 
 
 @dataclass(frozen=True, slots=True)
@@ -41,10 +41,10 @@ class JobService:
     queue: QueueBackend
 
     async def enqueue(self, tenant_id: TenantId, command: EnqueueJob) -> Job:
-        await assert_safe_callback_url(command.callback_url)
+        await assert_safe_url(command.url)
         job = Job(
             tenant_id=tenant_id,
-            callback_url=command.callback_url,
+            url=command.url,
             payload=command.payload,
             headers=dict(command.headers),
             execute_after=utcnow() + timedelta(seconds=command.delay_seconds),
@@ -126,14 +126,14 @@ class DeliveryService:
         try:
             # Re-check at delivery time so a host that rebound to a private IP
             # after enqueue cannot be called.
-            await assert_safe_callback_url(job.callback_url)
+            await assert_safe_url(job.url)
             result = await self.callbacks.post(
-                job.callback_url,
+                job.url,
                 payload=job.payload,
                 headers=job.headers,
                 msg_id=str(job.id),
             )
-        except UnsafeCallbackUrlError as exc:
+        except UnsafeUrlError as exc:
             status_code = None
             response_snippet = None
             error = exc.reason

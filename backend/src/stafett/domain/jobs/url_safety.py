@@ -1,4 +1,4 @@
-"""Reject callback URLs that would let delivery reach private networks.
+"""Reject destination URLs that would let delivery reach private networks.
 
 Enqueue-time checks stop obvious SSRF; delivery-time re-checks catch DNS
 rebinding between accept and POST. HTTPS is required; userinfo is refused so
@@ -13,7 +13,7 @@ import socket
 from collections.abc import Awaitable, Callable, Sequence
 from urllib.parse import urlparse
 
-from stafett.domain.jobs.errors import UnsafeCallbackUrlError
+from stafett.domain.jobs.errors import UnsafeUrlError
 
 ResolveIps = Callable[[str], Awaitable[Sequence[str]]]
 
@@ -32,23 +32,23 @@ _BLOCKED_SUFFIXES = (
 )
 
 
-async def assert_safe_callback_url(
+async def assert_safe_url(
     url: str,
     *,
     resolve: ResolveIps | None = None,
 ) -> str:
-    """Return ``url`` when it is safe to call, else raise ``UnsafeCallbackUrlError``."""
+    """Return ``url`` when it is safe to call, else raise ``UnsafeUrlError``."""
     parsed = urlparse(url)
     if parsed.scheme != "https":
-        raise UnsafeCallbackUrlError("callback URL must use https")
+        raise UnsafeUrlError("url must use https")
     if parsed.username is not None or parsed.password is not None:
-        raise UnsafeCallbackUrlError("callback URL must not include credentials")
+        raise UnsafeUrlError("url must not include credentials")
     host = parsed.hostname
     if host is None or host == "":
-        raise UnsafeCallbackUrlError("callback URL host is missing")
+        raise UnsafeUrlError("url host is missing")
 
     if _hostname_blocked(host):
-        raise UnsafeCallbackUrlError("callback URL targets a private or unsafe host")
+        raise UnsafeUrlError("url targets a private or unsafe host")
 
     try:
         literal = ipaddress.ip_address(host)
@@ -57,31 +57,25 @@ async def assert_safe_callback_url(
 
     if literal is not None:
         if _ip_blocked(literal):
-            raise UnsafeCallbackUrlError(
-                "callback URL targets a private or unsafe network"
-            )
+            raise UnsafeUrlError("url targets a private or unsafe network")
         return url
 
     resolver = resolve or _resolve_ips
     try:
         addresses = await resolver(host)
     except OSError as exc:
-        raise UnsafeCallbackUrlError("callback URL host could not be resolved") from exc
+        raise UnsafeUrlError("url host could not be resolved") from exc
 
     if not addresses:
-        raise UnsafeCallbackUrlError("callback URL host could not be resolved")
+        raise UnsafeUrlError("url host could not be resolved")
 
     for address in addresses:
         try:
             ip = ipaddress.ip_address(address)
         except ValueError as exc:
-            raise UnsafeCallbackUrlError(
-                "callback URL resolved to an invalid address"
-            ) from exc
+            raise UnsafeUrlError("url resolved to an invalid address") from exc
         if _ip_blocked(ip):
-            raise UnsafeCallbackUrlError(
-                "callback URL targets a private or unsafe network"
-            )
+            raise UnsafeUrlError("url targets a private or unsafe network")
     return url
 
 

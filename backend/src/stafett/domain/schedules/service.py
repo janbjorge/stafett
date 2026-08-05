@@ -6,7 +6,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from stafett.domain.jobs.callback_url import assert_safe_callback_url
 from stafett.domain.jobs.errors import DuplicateDedupeKeyError
 from stafett.domain.jobs.models import (
     MAX_PRIORITY,
@@ -17,6 +16,7 @@ from stafett.domain.jobs.models import (
     utcnow,
 )
 from stafett.domain.jobs.ports.input import JobServicePort
+from stafett.domain.jobs.url_safety import assert_safe_url
 from stafett.domain.schedules.cron import assert_valid_cron, next_run_after
 from stafett.domain.schedules.errors import ScheduleNotFoundError
 from stafett.domain.schedules.models import (
@@ -46,13 +46,13 @@ class ScheduleService:
                 f"priority must be between {MIN_PRIORITY} and {MAX_PRIORITY}"
             )
         expression = assert_valid_cron(command.cron_expression)
-        await assert_safe_callback_url(command.callback_url)
+        await assert_safe_url(command.url)
         now = utcnow()
         schedule = Schedule(
             tenant_id=tenant_id,
             name=name,
             cron_expression=expression,
-            callback_url=command.callback_url,
+            url=command.url,
             payload=command.payload,
             headers=dict(command.headers),
             priority=command.priority,
@@ -86,7 +86,7 @@ class ScheduleService:
                 job = await self.jobs.enqueue(
                     schedule.tenant_id,
                     EnqueueJob(
-                        callback_url=schedule.callback_url,
+                        url=schedule.url,
                         payload=schedule.payload,
                         headers=schedule.headers,
                         priority=schedule.priority,

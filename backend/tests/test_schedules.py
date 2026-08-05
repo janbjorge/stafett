@@ -66,7 +66,7 @@ async def test_tick_enqueues_due_schedule() -> None:
         CreateSchedule(
             name="every-minute",
             cron_expression="* * * * *",
-            callback_url="https://example.com/cron",
+            url="https://example.com/cron",
             payload={"kind": "tick"},
             priority=2,
         ),
@@ -80,7 +80,7 @@ async def test_tick_enqueues_due_schedule() -> None:
 
     enqueued = await service.tick()
     assert len(enqueued) == 1
-    assert enqueued[0].callback_url == "https://example.com/cron"
+    assert enqueued[0].url == "https://example.com/cron"
     assert enqueued[0].payload == {"kind": "tick"}
     assert enqueued[0].priority == 2
     assert enqueued[0].dedupe_key is not None
@@ -98,7 +98,7 @@ async def test_delete_stops_further_fires() -> None:
         CreateSchedule(
             name="temp",
             cron_expression="* * * * *",
-            callback_url="https://example.com/cron",
+            url="https://example.com/cron",
         ),
     )
     await schedules.insert(
@@ -115,7 +115,7 @@ def test_schedules_api_roundtrip() -> None:
         json={
             "name": "nightly",
             "cron_expression": "0 3 * * *",
-            "callback_url": "https://example.com/cleanup",
+            "url": "https://example.com/cleanup",
             "queue": {"priority": 1},
         },
     )
@@ -144,13 +144,13 @@ def test_schedules_api_rejects_invalid_cron() -> None:
         json={
             "name": "bad",
             "cron_expression": "not-a-cron",
-            "callback_url": "https://example.com/x",
+            "url": "https://example.com/x",
         },
     )
     assert resp.status_code == 422
 
 
-def test_schedules_dashboard_rejects_private_callback_url() -> None:
+def test_schedules_dashboard_rejects_private_url() -> None:
     client = _logged_in()
     page = client.get("/app/schedules")
     created = client.post(
@@ -158,7 +158,7 @@ def test_schedules_dashboard_rejects_private_callback_url() -> None:
         data={
             "name": "ssrf-cron",
             "cron_expression": "0 * * * *",
-            "callback_url": "https://127.0.0.1/cron",
+            "url": "https://127.0.0.1/cron",
             "priority": "0",
             "csrf": _csrf_from(page.text),
         },
@@ -179,7 +179,7 @@ def test_schedules_dashboard_create_and_delete() -> None:
         data={
             "name": "dashboard-cron",
             "cron_expression": "15 * * * *",
-            "callback_url": "https://example.com/dash",
+            "url": "https://example.com/dash",
             "priority": "0",
             "csrf": _csrf_from(page.text),
         },

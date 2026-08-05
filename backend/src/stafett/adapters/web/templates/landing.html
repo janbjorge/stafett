@@ -5,19 +5,21 @@
 {% block body %}
 <div class="landing">
   <div class="eyebrow">Hosted HTTP delivery queue</div>
-  <h1>Send us a job. We call your URL back.</h1>
+  <h1>Give us a job. We push it to the endpoint you want.</h1>
   <p>
-    Stafett hosts the queue and delivery machinery for you. Send us a payload
-    and an HTTPS callback URL; we handle retries, exponential backoff, Standard
-    Webhooks signing, delivery history, and the dead-letter queue.
+    Stafett hosts the queue and delivery machinery for you. Enqueue a payload
+    and any HTTPS destination — your app, or someone else's API — and we handle
+    retries, exponential backoff, Standard Webhooks signing, delivery history,
+    and the dead-letter queue.
   </p>
   <pre>curl -X POST https://api.stafett.dev/enqueue \
   -H 'Authorization: Bearer stf_…' \
   -H 'Content-Type: application/json' \
-  -d '{"callback_url":"https://api.example.com/hooks/ship","payload":{"order":42}}'</pre>
+  -d '{"url":"https://api.example.com/hooks/ship","payload":{"order":42}}'</pre>
   <p>
-    Delivery is <strong>at-least-once</strong>: a callback can arrive more than
-    once, so your handler must be idempotent.
+    Delivery is <strong>at-least-once</strong>: the same job can arrive more
+    than once, so destinations must tolerate repeats (idempotent handlers, or
+    an idempotency key the remote API accepts).
   </p>
   <div class="landing-actions">
     {% if not public_site_only %}
@@ -42,8 +44,8 @@
         <span class="step-n">02</span>
         <div>
           <strong>We deliver.</strong> Stafett POSTs your payload to the HTTPS
-          callback you supplied and signs the request. A
-          <span class="mono">2xx</span> means delivered.
+          <span class="mono">url</span> you named (with any headers you supply)
+          and signs the request. A <span class="mono">2xx</span> means delivered.
         </div>
       </li>
       <li>
@@ -52,7 +54,7 @@
           <strong>We retry what deserves it.</strong> Connection failures,
           timeouts, <span class="mono">429</span> and <span class="mono">5xx</span>
           back off exponentially: one second, doubling, capped at five minutes.
-          Any other response is your rejection and goes straight to the
+          Any other response is a rejection and goes straight to the
           dead-letter queue.
         </div>
       </li>
@@ -79,10 +81,11 @@
         </p>
       </div>
       <div class="card">
-        <div class="eyebrow eyebrow-dense">Signed callbacks</div>
+        <div class="eyebrow eyebrow-dense">Signed deliveries</div>
         <p>
-          Standard Webhooks HMAC over the exact bytes we send. Verify with an
-          off-the-shelf library, not hand-rolled crypto.
+          Standard Webhooks HMAC over the exact bytes we send. Verify when the
+          destination is yours; third-party APIs ignore the headers and use the
+          auth you pass in <span class="mono">headers</span>.
         </p>
       </div>
       <div class="card">
@@ -111,7 +114,7 @@
       <div class="card">
         <div class="eyebrow eyebrow-dense">Boring limits, stated</div>
         <p>
-          HTTPS-only callbacks. Payloads up to 1 MiB of JSON. Up to 50
+          HTTPS-only destinations. Payloads up to 1 MiB of JSON. Up to 50
           forwarded headers. API tokens are shown once and revocable.
         </p>
       </div>
@@ -119,11 +122,11 @@
   </section>
 
   <section class="landing-section">
-    <div class="eyebrow">Verifying a callback</div>
+    <div class="eyebrow">Verifying a delivery</div>
     <p>
       Every delivery carries the three Standard Webhooks headers. The
       <span class="mono">webhook-id</span> is the job id and stays the same
-      across retries: use it as your idempotency key.
+      across retries: use it as your idempotency key when you own the endpoint.
     </p>
     <pre>POST /hooks/ship HTTP/1.1
 webhook-id: 018f3b7c-6c4a-7b32-9f21-2c0a5e4d9b11
@@ -138,8 +141,8 @@ content-type: application/json
     <div class="eyebrow">When not to use Stafett</div>
     <p>
       Stafett is a delivery queue, not a compute platform or a workflow
-      engine. We store the job and POST to your HTTPS callback; your service
-      does the work. Reach for something else when you need:
+      engine. We store the job and POST to the HTTPS URL you named; the
+      destination does the work. Reach for something else when you need:
     </p>
     <ul class="landing-list">
       <li>
@@ -153,7 +156,7 @@ content-type: application/json
   </section>
 
   <div class="landing-foot">
-    <span>Pre-alpha. Delivery is at-least-once, so make your handlers idempotent.</span>
+    <span>Pre-alpha. Delivery is at-least-once, so destinations must tolerate repeats.</span>
     <a href="/about">About Stafett</a>
     <a href="/docs">Get started &rarr;</a>
   </div>

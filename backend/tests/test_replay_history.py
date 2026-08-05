@@ -43,7 +43,7 @@ EXHAUSTED_ATTEMPTS = 3
 async def test_replay_attempt_numbers_do_not_overwrite_history(dsn: str) -> None:
     job = Job(
         tenant_id=TENANT,
-        callback_url="https://example.com/hook",
+        url="https://example.com/hook",
         status=JobStatus.dead,
         attempts=EXHAUSTED_ATTEMPTS,
     )
@@ -100,7 +100,7 @@ async def test_replay_attempt_numbers_do_not_overwrite_history(dsn: str) -> None
 
 
 async def test_replay_is_rejected_for_a_job_that_is_not_dead(dsn: str) -> None:
-    job = Job(tenant_id=TENANT, callback_url="https://example.com/hook")
+    job = Job(tenant_id=TENANT, url="https://example.com/hook")
 
     async with open_pool(dsn, max_size=4) as pool:
         async with pool.acquire() as connection:
@@ -124,7 +124,7 @@ async def test_replayed_job_delivers_and_keeps_a_full_attempt_log(
         sent.append(str(request.url))
         return httpx2.Response(responses[min(len(sent) - 1, len(responses) - 1)])
 
-    job = Job(tenant_id=TENANT, callback_url="https://customer.example/orders")
+    job = Job(tenant_id=TENANT, url="https://customer.example/orders")
 
     async with (
         open_pool(dsn, max_size=4) as pool,

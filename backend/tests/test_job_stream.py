@@ -38,7 +38,7 @@ async def _enqueue(backend: InMemoryBackend) -> tuple[JobService, Job]:
     service = JobService(backend)
     job = await service.enqueue(
         TENANT,
-        EnqueueJob(callback_url="https://example.com/hook"),
+        EnqueueJob(url="https://example.com/hook"),
     )
     return service, job
 
@@ -74,7 +74,7 @@ def test_a_plain_request_still_returns_json() -> None:
     """The default ``Accept: */*`` must not be promoted to a stream."""
     client = TestClient(create_app())
     job_id = client.post(
-        "/enqueue", json={"callback_url": "https://example.com/hook"}
+        "/enqueue", json={"url": "https://example.com/hook"}
     ).json()["id"]
 
     response = client.get(f"/jobs/{job_id}")
@@ -90,7 +90,7 @@ def test_accepting_event_stream_opens_a_stream_with_the_current_status() -> None
     job_id = JobId(
         uuid.UUID(
             client.post(
-                "/enqueue", json={"callback_url": "https://example.com/hook"}
+                "/enqueue", json={"url": "https://example.com/hook"}
             ).json()["id"]
         )
     )
@@ -130,7 +130,7 @@ def test_a_streamed_response_is_never_gzipped() -> None:
     job_id = JobId(
         uuid.UUID(
             client.post(
-                "/enqueue", json={"callback_url": "https://example.com/hook"}
+                "/enqueue", json={"url": "https://example.com/hook"}
             ).json()["id"]
         )
     )

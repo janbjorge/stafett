@@ -10,7 +10,7 @@ from stafett.adapters.api.deps import (
     bearer_scheme,
 )
 from stafett.adapters.api.schemas import CreateScheduleRequest, ScheduleResponse
-from stafett.domain.jobs.errors import UnsafeCallbackUrlError
+from stafett.domain.jobs.errors import UnsafeUrlError
 from stafett.domain.schedules.errors import (
     InvalidCronExpressionError,
     ScheduleNotFoundError,
@@ -51,13 +51,13 @@ async def create_schedule(
             CreateSchedule(
                 name=body.name,
                 cron_expression=body.cron_expression,
-                callback_url=str(body.callback_url),
+                url=str(body.url),
                 payload=body.payload,
                 headers=body.headers,
                 priority=body.queue.priority,
             ),
         )
-    except UnsafeCallbackUrlError as exc:
+    except UnsafeUrlError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=exc.reason,

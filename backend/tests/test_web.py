@@ -60,7 +60,8 @@ def _csrf_from(html: str) -> str:
 def test_landing_renders_without_a_session() -> None:
     response = _client().get("/")
     assert response.status_code == 200
-    assert "Send us a job" in response.text
+    assert "Give us a job" in response.text
+    assert '"url"' in response.text
     # at-least-once delivery has to be stated wherever we describe delivery
     assert "at-least-once" in response.text.lower()
     assert response.headers["content-security-policy"].endswith(
@@ -99,7 +100,7 @@ def test_memory_app_exposes_dashboard_and_gates_the_api() -> None:
     assert client.get("/login").status_code == 200
     assert (
         client.post(
-            "/enqueue", json={"callback_url": "https://example.com/hook"}
+            "/enqueue", json={"url": "https://example.com/hook"}
         ).status_code
         == 401
     )
@@ -317,7 +318,7 @@ def test_overview_renders_metrics_and_recent_jobs() -> None:
     backend = InMemoryBackend()
     client = _logged_in(queue=backend)
 
-    client.post("/enqueue", json={"callback_url": "https://api.acme.dev/webhooks/ship"})
+    client.post("/enqueue", json={"url": "https://api.acme.dev/webhooks/ship"})
     response = client.get("/app")
 
     assert response.status_code == 200
@@ -336,7 +337,7 @@ def test_overview_recent_jobs_is_narrower_than_the_ledger() -> None:
     """
     backend = InMemoryBackend()
     client = _logged_in(queue=backend)
-    client.post("/enqueue", json={"callback_url": "https://api.acme.dev/hook"})
+    client.post("/enqueue", json={"url": "https://api.acme.dev/hook"})
 
     overview = client.get("/app").text
     recent = overview.split('id="recent-rows"')[1].split("</tbody>")[0]
@@ -358,7 +359,7 @@ def test_overview_recent_jobs_is_narrower_than_the_ledger() -> None:
 def test_jobs_ledger_filters_by_status_chip() -> None:
     backend = InMemoryBackend()
     client = _logged_in(queue=backend)
-    client.post("/enqueue", json={"callback_url": "https://api.acme.dev/hook"})
+    client.post("/enqueue", json={"url": "https://api.acme.dev/hook"})
 
     listed = client.get("/app/jobs")
     assert listed.status_code == 200
@@ -373,8 +374,8 @@ def test_jobs_ledger_filters_by_status_chip() -> None:
 
 def test_jobs_ledger_searches_by_endpoint() -> None:
     client = _logged_in()
-    client.post("/enqueue", json={"callback_url": "https://api.acme.dev/hook"})
-    client.post("/enqueue", json={"callback_url": "https://other.example/hook"})
+    client.post("/enqueue", json={"url": "https://api.acme.dev/hook"})
+    client.post("/enqueue", json={"url": "https://other.example/hook"})
 
     fragment = client.get("/app/jobs/fragment?q=acme")
     assert "api.acme.dev/hook" in fragment.text
@@ -384,7 +385,7 @@ def test_jobs_ledger_searches_by_endpoint() -> None:
 def test_job_detail_always_states_the_privacy_and_idempotency_contract() -> None:
     client = _logged_in()
     job_id = client.post(
-        "/enqueue", json={"callback_url": "https://api.acme.dev/hook"}
+        "/enqueue", json={"url": "https://api.acme.dev/hook"}
     ).json()["id"]
 
     response = client.get(f"/app/jobs/{job_id}")
@@ -447,7 +448,7 @@ def test_operator_can_create_use_and_revoke_api_token() -> None:
     # The secret authenticates against the API.
     enqueued = client.post(
         "/enqueue",
-        json={"callback_url": "https://example.com/hook"},
+        json={"url": "https://example.com/hook"},
         headers={"Authorization": f"Bearer {secret}"},
     )
     assert enqueued.status_code == 202
@@ -467,7 +468,7 @@ def test_operator_can_create_use_and_revoke_api_token() -> None:
 
     rejected = client.post(
         "/enqueue",
-        json={"callback_url": "https://example.com/hook"},
+        json={"url": "https://example.com/hook"},
         headers={"Authorization": f"Bearer {secret}"},
     )
     assert rejected.status_code == 401
@@ -476,7 +477,7 @@ def test_operator_can_create_use_and_revoke_api_token() -> None:
 def test_enqueue_requires_a_bearer_token_when_enforcement_is_on() -> None:
     client = _client(require_api_token=True)
     unauthenticated = client.post(
-        "/enqueue", json={"callback_url": "https://example.com/hook"}
+        "/enqueue", json={"url": "https://example.com/hook"}
     )
     assert unauthenticated.status_code == 401
     assert unauthenticated.headers["www-authenticate"] == "Bearer"
@@ -534,7 +535,7 @@ def test_operator_can_replay_dead_job() -> None:
 def test_replaying_a_live_job_is_a_conflict() -> None:
     client = _logged_in()
     job_id = client.post(
-        "/enqueue", json={"callback_url": "https://example.com/hook"}
+        "/enqueue", json={"url": "https://example.com/hook"}
     ).json()["id"]
     page = client.get("/app/jobs")
 
@@ -549,7 +550,7 @@ def test_bulk_replay_skips_jobs_that_are_no_longer_dead() -> None:
     client = _logged_in(queue=backend)
     dead = _dead_job(backend)
     live_id = client.post(
-        "/enqueue", json={"callback_url": "https://example.com/hook"}
+        "/enqueue", json={"url": "https://example.com/hook"}
     ).json()["id"]
 
     page = client.get("/app/dlq")
@@ -721,7 +722,7 @@ def _dead_job(backend: InMemoryBackend) -> Job:
 
     job = Job(
         tenant_id=TenantId("default"),
-        callback_url="https://cb.northwind.app/sync",
+        url="https://cb.northwind.app/sync",
         status=JobStatus.dead,
         attempts=3,
     )

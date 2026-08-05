@@ -28,7 +28,7 @@ async def test_pgqueuer_delivers_enqueued_job_and_updates_status(dsn: str) -> No
 
     job = Job(
         tenant_id=TenantId("integration"),
-        callback_url="https://customer.example/jobs",
+        url="https://customer.example/jobs",
         payload={"order_id": "o-123"},
     )
 
@@ -86,7 +86,7 @@ async def test_pgqueuer_cancel_removes_queued_job_before_delivery(dsn: str) -> N
 
     job = Job(
         tenant_id=TenantId("integration"),
-        callback_url="https://customer.example/cancel-me",
+        url="https://customer.example/cancel-me",
     )
 
     async with (
@@ -134,7 +134,7 @@ async def test_pgqueuer_retries_then_moves_job_to_dlq(dsn: str) -> None:
 
     job = Job(
         tenant_id=TenantId("integration"),
-        callback_url="https://customer.example/failing",
+        url="https://customer.example/failing",
     )
 
     async with (

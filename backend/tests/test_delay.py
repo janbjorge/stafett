@@ -38,7 +38,7 @@ async def test_memory_acquire_due_respects_execute_after() -> None:
     job = await service.enqueue(
         TENANT,
         EnqueueJob(
-            callback_url="https://example.com/hook",
+            url="https://example.com/hook",
             delay_seconds=3600,
         ),
     )
@@ -69,7 +69,7 @@ async def test_pgqueuer_stores_future_execute_after_then_delivers(dsn: str) -> N
     now = datetime.now(UTC)
     job = Job(
         tenant_id=TenantId("integration"),
-        callback_url="https://customer.example/delayed",
+        url="https://customer.example/delayed",
         execute_after=now + timedelta(hours=1),
     )
 
@@ -134,7 +134,7 @@ async def test_memory_worker_skips_future_jobs() -> None:
     attempt_log = InMemoryDeliveryLog()
     future = Job(
         tenant_id=TENANT,
-        callback_url="https://example.com/later",
+        url="https://example.com/later",
         execute_after=datetime.now(UTC) + timedelta(hours=1),
     )
     await backend.enqueue(future)

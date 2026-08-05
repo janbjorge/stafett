@@ -31,7 +31,7 @@ class ScheduleQueries:
         await self.connection.execute(
             """
             INSERT INTO stafett_schedules (
-                id, tenant_id, name, cron_expression, callback_url, payload,
+                id, tenant_id, name, cron_expression, url, payload,
                 headers, priority, enabled, next_run_at, last_enqueued_at,
                 created_at
             )
@@ -43,7 +43,7 @@ class ScheduleQueries:
             str(schedule.tenant_id),
             schedule.name,
             schedule.cron_expression,
-            schedule.callback_url,
+            schedule.url,
             schedule.payload,
             dict(schedule.headers),
             schedule.priority,
@@ -143,7 +143,7 @@ def _schedule_from_record(row: asyncpg.Record) -> Schedule:
         tenant_id=TenantId(row["tenant_id"]),
         name=row["name"],
         cron_expression=row["cron_expression"],
-        callback_url=row["callback_url"],
+        url=row["url"],
         payload=payload,
         headers=headers,
         priority=row["priority"],

@@ -25,7 +25,7 @@ class JobQueries:
         await self.connection.execute(
             """
             INSERT INTO stafett_jobs (
-                id, tenant_id, callback_url, payload, headers, status,
+                id, tenant_id, url, payload, headers, status,
                 attempts, created_at, execute_after, priority, dedupe_key
             )
             VALUES (
@@ -34,7 +34,7 @@ class JobQueries:
             """,
             job.id,
             str(job.tenant_id),
-            job.callback_url,
+            job.url,
             job.payload,
             dict(job.headers),
             job.status.value,
@@ -129,7 +129,7 @@ def _job_from_record(row: asyncpg.Record) -> Job:
     return Job(
         id=JobId(row["id"]),
         tenant_id=TenantId(row["tenant_id"]),
-        callback_url=row["callback_url"],
+        url=row["url"],
         payload=payload,
         headers=headers,
         status=JobStatus(row["status"]),

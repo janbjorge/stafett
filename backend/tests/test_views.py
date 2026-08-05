@@ -22,7 +22,7 @@ def _summary() -> JobSummary:
     now = utcnow()
     return JobSummary(
         id=new_job_id(),
-        callback_url="https://api.acme.dev/hook",
+        url="https://api.acme.dev/hook",
         status=JobStatus.queued,
         attempts=0,
         created_at=now,

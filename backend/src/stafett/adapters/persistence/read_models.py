@@ -32,8 +32,8 @@ from stafett.domain.jobs.views import (
 ROLLING_WINDOW = timedelta(hours=24)
 
 # Postgres has no portable URL parser, so the host is sliced out of the stored
-# callback URL: everything between "//" and the next "/".
-_HOST_EXPRESSION = "split_part(split_part(j.callback_url, '//', 2), '/', 1)"
+# URL: everything between "//" and the next "/".
+_HOST_EXPRESSION = "split_part(split_part(j.url, '//', 2), '/', 1)"
 
 
 class SupportsReadSql(Protocol):
@@ -109,7 +109,7 @@ class JobReadQueries:
         )
         rows = await self.connection.fetch(
             f"""
-            SELECT j.id, j.callback_url, j.status, j.attempts,
+            SELECT j.id, j.url, j.status, j.attempts,
                    j.created_at, j.updated_at
             FROM stafett_jobs j
             WHERE {_LEDGER_PREDICATE}
@@ -134,7 +134,7 @@ class JobReadQueries:
     ) -> Sequence[JobSummary]:
         rows = await self.connection.fetch(
             """
-            SELECT id, callback_url, status, attempts, created_at, updated_at
+            SELECT id, url, status, attempts, created_at, updated_at
             FROM stafett_jobs
             WHERE tenant_id = $1
             ORDER BY updated_at DESC, id
@@ -240,7 +240,7 @@ class JobReadQueries:
             """
             SELECT
                 j.id,
-                j.callback_url,
+                j.url,
                 j.attempts,
                 j.updated_at AS died_at,
                 last_attempt.error,
@@ -265,7 +265,7 @@ class JobReadQueries:
             items=[
                 DeadJob(
                     id=JobId(row["id"]),
-                    callback_url=row["callback_url"],
+                    url=row["url"],
                     attempts=row["attempts"],
                     last_error=_last_error(row["error"], row["status_code"]),
                     died_at=row["died_at"],
@@ -283,7 +283,7 @@ _LEDGER_PREDICATE = """
             AND ($2::text IS NULL OR j.status = $2::text)
             AND (
                 $3::text IS NULL
-                OR j.callback_url ILIKE '%' || $3::text || '%'
+                OR j.url ILIKE '%' || $3::text || '%'
                 OR replace(j.id::text, '-', '') LIKE $3::text || '%'
             )
 """
@@ -314,7 +314,7 @@ def _last_error(error: str | None, status_code: int | None) -> str | None:
 def _summary_from_record(row: asyncpg.Record) -> JobSummary:
     return JobSummary(
         id=JobId(row["id"]),
-        callback_url=row["callback_url"],
+        url=row["url"],
         status=JobStatus(row["status"]),
         attempts=row["attempts"],
         created_at=row["created_at"],

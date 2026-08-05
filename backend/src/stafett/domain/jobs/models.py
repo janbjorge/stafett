@@ -42,7 +42,7 @@ MAX_DEDUPE_KEY_LENGTH = 256
 
 @dataclass(frozen=True, slots=True)
 class EnqueueJob:
-    callback_url: str
+    url: str
     payload: object = None
     headers: Mapping[str, str] = field(default_factory=dict)
     delay_seconds: int = 0
@@ -53,7 +53,7 @@ class EnqueueJob:
 @dataclass(frozen=True, slots=True)
 class Job:
     tenant_id: TenantId
-    callback_url: str
+    url: str
     payload: object = None
     headers: Mapping[str, str] = field(default_factory=dict)
     id: JobId = field(default_factory=new_job_id)

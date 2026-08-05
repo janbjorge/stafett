@@ -34,13 +34,13 @@ from stafett.domain.schedules.models import (
 # App-level job-size contract: what Stafett will store and deliver. A coarser
 # whole-body cap belongs at the edge (nginx/Fly) — see ADR 0011.
 MAX_PAYLOAD_BYTES = 1_048_576  # 1 MiB, compact-JSON encoded
-MAX_CALLBACK_URL_LENGTH = 2048
+MAX_URL_LENGTH = 2048
 MAX_HEADER_COUNT = 50
 MAX_HEADER_VALUE_LENGTH = 4096
 
 HttpsUrl = Annotated[
     AnyHttpUrl,
-    UrlConstraints(allowed_schemes=["https"], max_length=MAX_CALLBACK_URL_LENGTH),
+    UrlConstraints(allowed_schemes=["https"], max_length=MAX_URL_LENGTH),
 ]
 
 
@@ -93,7 +93,7 @@ class EnqueueRequest(BaseModel):
         "json_schema_extra": {
             "examples": [
                 {
-                    "callback_url": "https://api.example.com/hooks/ship",
+                    "url": "https://api.example.com/hooks/ship",
                     "payload": {"order": 42},
                     "headers": {"x-source": "checkout"},
                     "queue": {
@@ -105,8 +105,11 @@ class EnqueueRequest(BaseModel):
         }
     }
 
-    callback_url: HttpsUrl = Field(
-        description="HTTPS endpoint Stafett POSTs the signed payload to.",
+    url: HttpsUrl = Field(
+        description=(
+            "HTTPS destination Stafett POSTs the payload to. Your app or a "
+            "third-party API; pass remote auth in `headers` when needed."
+        ),
     )
     payload: JsonValue = Field(
         default=None,
@@ -188,7 +191,7 @@ class CreateScheduleRequest(BaseModel):
                 {
                     "name": "nightly-cleanup",
                     "cron_expression": "0 3 * * *",
-                    "callback_url": "https://api.example.com/hooks/cleanup",
+                    "url": "https://api.example.com/hooks/cleanup",
                     "payload": {"task": "cleanup"},
                     "queue": {"priority": 0},
                 }
@@ -206,8 +209,11 @@ class CreateScheduleRequest(BaseModel):
         max_length=MAX_CRON_EXPRESSION_LENGTH,
         description="Five-field cron expression (minute hour day month weekday).",
     )
-    callback_url: HttpsUrl = Field(
-        description="HTTPS endpoint Stafett POSTs to on each fire.",
+    url: HttpsUrl = Field(
+        description=(
+            "HTTPS destination Stafett POSTs to on each fire. Your app or a "
+            "third-party API."
+        ),
     )
     payload: JsonValue = Field(
         default=None,
@@ -248,7 +254,7 @@ class ScheduleResponse(BaseModel):
     id: ScheduleId = Field(description="Stable schedule id.")
     name: str
     cron_expression: str
-    callback_url: str
+    url: str
     queue: ScheduleQueueOptions
     enabled: bool
     next_run_at: datetime
@@ -261,7 +267,7 @@ class ScheduleResponse(BaseModel):
             id=schedule.id,
             name=schedule.name,
             cron_expression=schedule.cron_expression,
-            callback_url=schedule.callback_url,
+            url=schedule.url,
             queue=ScheduleQueueOptions(priority=schedule.priority),
             enabled=schedule.enabled,
             next_run_at=schedule.next_run_at,

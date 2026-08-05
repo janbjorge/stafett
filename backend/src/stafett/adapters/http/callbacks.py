@@ -23,7 +23,7 @@ class HttpxCallbackClient(CallbackClientPort):
 
     async def post(
         self,
-        callback_url: str,
+        url: str,
         *,
         payload: object,
         headers: Mapping[str, str],
@@ -37,7 +37,7 @@ class HttpxCallbackClient(CallbackClientPort):
         }
         try:
             response = await self.client.post(
-                callback_url,
+                url,
                 content=body,
                 headers=request_headers,
             )

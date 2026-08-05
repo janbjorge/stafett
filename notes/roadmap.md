@@ -14,12 +14,18 @@ remains research context but its self-host-first thesis is superseded.
 Rolling state for whoever (human or agent) picks this up next. Update this
 section at the end of a working session; keep it short and factual.
 
-**Last updated:** 2026-08-04
+**Last updated:** 2026-08-05
 
 **Next action:** Rate limits on `/enqueue` (per token or tenant) — last
 blocker before any public Postgres-backed deploy. SSRF is done.
 
-**Just landed:** ADR 0028 — nest queue policy under `queue` on
+**Just landed:** ADR 0029 — destination field is `url`, not `callback_url`.
+Public enqueue/schedule JSON, domain models, persistence columns (migration
+`0008`), and control-plane form use `url`. Landing/docs pitch is "give us a
+job, we push it to the endpoint you want" (own app or third-party API via
+`headers` auth). Breaking while pre-alpha; no dual-read of `callback_url`.
+
+**Before that:** ADR 0028 — nest queue policy under `queue` on
 `POST /enqueue` and `/schedules` (`queue.delay_seconds` /
 `queue.priority` / `queue.dedupe_key`). Destination and payload stay
 top-level; domain commands remain flat. Flat knobs return `422`
@@ -204,6 +210,10 @@ still open.
 - **0027** — Cron → HTTP: Stafett owns `stafett_schedules`; a single pgqueuer
   minute ticker (`stafett.tick_schedules`) enqueues ordinary delivery jobs.
   Not decorator-per-schedule. REST + `/app/schedules` UI.
+- **0028** — Nest queue policy under `queue` on enqueue/schedules; keep
+  destination (`url`) and payload top-level.
+- **0029** — Public destination field is `url` (not `callback_url`); copy leads
+  with push-to-any-HTTPS-destination, including third-party APIs via `headers`.
 
 ## Phase 0 defaults (locked)
 

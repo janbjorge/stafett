@@ -18,7 +18,7 @@ TENANT = TenantId("tenant-cancel")
 def test_delete_cancels_queued_job() -> None:
     client = TestClient(create_app())
     job_id = client.post(
-        "/enqueue", json={"callback_url": "https://example.com/hook"}
+        "/enqueue", json={"url": "https://example.com/hook"}
     ).json()["id"]
 
     deleted = client.delete(f"/jobs/{job_id}")
@@ -35,7 +35,7 @@ async def test_delete_leaves_delivering_job_alone() -> None:
     service = JobService(backend)
     job = await service.enqueue(
         TENANT,
-        EnqueueJob(callback_url="https://example.com/hook"),
+        EnqueueJob(url="https://example.com/hook"),
     )
     claimed = await backend.acquire_due(limit=1)
     assert claimed[0].status is JobStatus.delivering
@@ -59,7 +59,7 @@ def test_delete_terminal_job_is_best_effort_success() -> None:
     job_id = JobId(
         uuid.UUID(
             client.post(
-                "/enqueue", json={"callback_url": "https://example.com/hook"}
+                "/enqueue", json={"url": "https://example.com/hook"}
             ).json()["id"]
         )
     )

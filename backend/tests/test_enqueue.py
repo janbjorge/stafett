@@ -10,7 +10,7 @@ def test_enqueue_returns_202_with_status_url() -> None:
     client = TestClient(create_app())
     resp = client.post(
         "/enqueue",
-        json={"callback_url": "https://example.com/hook", "payload": {"x": 1}},
+        json={"url": "https://example.com/hook", "payload": {"x": 1}},
     )
     assert resp.status_code == 202
     body = resp.json()
@@ -20,13 +20,13 @@ def test_enqueue_returns_202_with_status_url() -> None:
 
 def test_enqueue_rejects_bad_url() -> None:
     client = TestClient(create_app())
-    resp = client.post("/enqueue", json={"callback_url": "not-a-url"})
+    resp = client.post("/enqueue", json={"url": "not-a-url"})
     assert resp.status_code == 422
 
 
 def test_enqueue_requires_https_callback() -> None:
     client = TestClient(create_app())
-    resp = client.post("/enqueue", json={"callback_url": "http://example.com/hook"})
+    resp = client.post("/enqueue", json={"url": "http://example.com/hook"})
     assert resp.status_code == 422
 
 
@@ -35,7 +35,7 @@ def test_enqueue_rejects_oversized_payload() -> None:
     resp = client.post(
         "/enqueue",
         json={
-            "callback_url": "https://example.com/hook",
+            "url": "https://example.com/hook",
             "payload": {"blob": "x" * 1_100_000},
         },
     )
@@ -47,7 +47,7 @@ def test_enqueue_accepts_payload_just_under_limit() -> None:
     resp = client.post(
         "/enqueue",
         json={
-            "callback_url": "https://example.com/hook",
+            "url": "https://example.com/hook",
             "payload": {"blob": "x" * 1_000_000},
         },
     )
@@ -59,7 +59,7 @@ def test_enqueue_rejects_too_many_headers() -> None:
     resp = client.post(
         "/enqueue",
         json={
-            "callback_url": "https://example.com/hook",
+            "url": "https://example.com/hook",
             "headers": {f"x-{i}": "v" for i in range(51)},
         },
     )
@@ -69,7 +69,7 @@ def test_enqueue_rejects_too_many_headers() -> None:
 def test_status_roundtrip_and_missing() -> None:
     client = TestClient(create_app())
     job_id = client.post(
-        "/enqueue", json={"callback_url": "https://example.com/hook"}
+        "/enqueue", json={"url": "https://example.com/hook"}
     ).json()["id"]
 
     ok = client.get(f"/jobs/{job_id}")

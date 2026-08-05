@@ -160,6 +160,6 @@ def resolve_callback_hosts_to_public_ip(monkeypatch: pytest.MonkeyPatch) -> None
         return ["93.184.216.34"]
 
     monkeypatch.setattr(
-        "stafett.domain.jobs.callback_url._resolve_ips",
+        "stafett.domain.jobs.url_safety._resolve_ips",
         public_resolve,
     )

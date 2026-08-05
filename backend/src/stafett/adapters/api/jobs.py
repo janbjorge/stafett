@@ -24,7 +24,7 @@ from stafett.adapters.events import SSE_MEDIA_TYPE, JobChanged, JobEventBroker
 from stafett.domain.jobs.errors import (
     DuplicateDedupeKeyError,
     JobNotFoundError,
-    UnsafeCallbackUrlError,
+    UnsafeUrlError,
 )
 from stafett.domain.jobs.models import EnqueueJob, Job, JobId, JobStatus, TenantId
 from stafett.domain.jobs.ports.input import JobServicePort
@@ -80,7 +80,7 @@ _UNAUTHORIZED_RESPONSE = {
         },
         422: {
             "description": (
-                "The request body failed validation, or `callback_url` targets a "
+                "The request body failed validation, or `url` targets a "
                 "private or unsafe network."
             ),
         },
@@ -93,16 +93,16 @@ async def enqueue(
 ) -> EnqueueResponse:
     """Accept a job for delivery.
 
-    Stafett stores the job and POSTs your `payload` to `callback_url` with
+    Stafett stores the job and POSTs your `payload` to `url` with
     retries, exponential backoff, and Standard Webhooks signing. Delivery is
-    **at-least-once**, so your handler must be idempotent. Poll `status_url` to
-    follow the outcome.
+    **at-least-once**, so destinations must tolerate repeats. Poll `status_url`
+    to follow the outcome.
     """
     try:
         job = await service.enqueue(
             tenant,
             EnqueueJob(
-                callback_url=str(body.callback_url),
+                url=str(body.url),
                 payload=body.payload,
                 headers=body.headers,
                 delay_seconds=body.queue.delay_seconds,
@@ -110,7 +110,7 @@ async def enqueue(
                 dedupe_key=body.queue.dedupe_key,
             ),
         )
-    except UnsafeCallbackUrlError as exc:
+    except UnsafeUrlError as exc:
         raise HTTPException(status_code=422, detail=exc.reason) from exc
     except DuplicateDedupeKeyError as exc:
         raise HTTPException(

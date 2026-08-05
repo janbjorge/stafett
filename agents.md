@@ -1,7 +1,8 @@
 # AGENTS.md
 
-Stafett — HTTP job queue on Postgres. Clients `POST /enqueue`; we deliver each job
-to their HTTPS callback with retries, backoff, HMAC signing, and a dead-letter queue.
+Stafett — HTTP job queue on Postgres. Clients `POST /enqueue`; we deliver each
+job to the HTTPS destination they name with retries, backoff, HMAC signing, and
+a dead-letter queue.
 
 **Status:** pre-alpha.
 
@@ -68,7 +69,7 @@ documentation shell, so the OpenAPI explorer lives at `/api-docs`.
   Listener DSN must stay direct / non-pooled on Fly Postgres too.
 - Keep the enqueue and status endpoints compatible with the MCP async task
   lifecycle (call-now, fetch-later). Don't break that shape.
-- Never log payloads, callback URLs with secrets, or signing keys.
+- Never log payloads, destination URLs with secrets, or signing keys.
 - **JSON encode/decode is `orjson`.** No stdlib `json.loads` / `json.dumps` for
  Stafett-owned job JSON (ADR 0015).
 - **Dashboard CSP is strict.** `default-src 'self'`, no `unsafe-inline`, no CDN.

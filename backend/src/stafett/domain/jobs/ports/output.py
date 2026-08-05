@@ -52,7 +52,7 @@ class QueueBackend(Protocol):
 class CallbackClientPort(Protocol):
     async def post(
         self,
-        callback_url: str,
+        url: str,
         *,
         payload: object,
         headers: Mapping[str, str],

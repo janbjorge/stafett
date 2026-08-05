@@ -6,7 +6,7 @@
   <tr>
     <td><input type="checkbox" name="job_id" value="{{ job.id }}" aria-label="Select {{ job.id | short_id }}"></td>
     <td class="mono">{{ job.id | short_id }}</td>
-    <td class="mono">{{ job.callback_url | endpoint }}</td>
+    <td class="mono">{{ job.url | endpoint }}</td>
     <td>{{ job.attempts }}/{{ max_attempts }}</td>
     <td class="mono error-cell">{{ job.last_error or "—" }}</td>
     <td class="mono">{{ job.died_at | relative }}</td>

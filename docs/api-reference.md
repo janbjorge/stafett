@@ -18,7 +18,7 @@ the raw spec is at [`/openapi.json`](/openapi.json).
 
 ```json
 {
-  "callback_url": "https://api.example.com/hooks/ship",
+  "url": "https://api.example.com/hooks/ship",
   "payload": {"order": 42},
   "headers": {"x-source": "checkout"},
   "queue": {
@@ -31,7 +31,7 @@ the raw spec is at [`/openapi.json`](/openapi.json).
 
 | Field | Required | Contract |
 |---|---:|---|
-| `callback_url` | yes | HTTPS URL, at most 2,048 characters |
+| `url` | yes | HTTPS URL, at most 2,048 characters |
 | `payload` | no | Any JSON value, at most 1 MiB when compactly encoded; defaults to `null` |
 | `headers` | no | Up to 50 string headers; each value at most 4,096 characters |
 | `queue` | no | Queue policy object; omit or pass `{}` for defaults |
@@ -130,7 +130,7 @@ Best-effort cancel. Returns `204` when the job exists for the authenticated
 tenant:
 
 - If the job is still `queued`, it becomes `canceled` and is removed from the
-  delivery queue — no callback will be sent.
+  delivery queue — no delivery will be sent.
 - If delivery has already started (`delivering` / `retrying`) or the job is
   finished, the request succeeds without stopping in-flight work. Poll
   `GET /jobs/{id}` for the real outcome.
@@ -139,7 +139,7 @@ An unknown job ID returns `404`.
 
 ## Delivery and retries
 
-Stafett POSTs the exact JSON payload bytes to `callback_url`.
+Stafett POSTs the exact JSON payload bytes to `url`.
 
 - `2xx` marks the job delivered.
 - Connection failures, timeouts, `429`, and `5xx` responses retry with
@@ -147,9 +147,9 @@ Stafett POSTs the exact JSON payload bytes to `callback_url`.
 - Other non-`2xx` responses move the job directly to `dead`.
 - A retryable failure on the final configured attempt also moves to `dead`.
 
-Delivery is at-least-once. Callback handlers must be idempotent.
+Delivery is at-least-once. Destinations must tolerate repeats.
 
-## Callback signatures
+## Delivery signatures
 
 Every attempt follows the Standard Webhooks signing contract:
 
@@ -177,7 +177,7 @@ verification.
 {
   "name": "nightly-cleanup",
   "cron_expression": "0 3 * * *",
-  "callback_url": "https://api.example.com/hooks/cleanup",
+  "url": "https://api.example.com/hooks/cleanup",
   "payload": {"task": "cleanup"},
   "queue": { "priority": 0 }
 }
@@ -187,7 +187,7 @@ verification.
 |---|---:|---|
 | `name` | yes | 1–128 characters |
 | `cron_expression` | yes | Five-field cron (minute hour day month weekday) |
-| `callback_url` | yes | HTTPS URL, at most 2,048 characters |
+| `url` | yes | HTTPS URL, at most 2,048 characters |
 | `payload` | no | Same limits as enqueue |
 | `headers` | no | Same limits as enqueue |
 | `queue` | no | Queue policy object; omit or pass `{}` for defaults |

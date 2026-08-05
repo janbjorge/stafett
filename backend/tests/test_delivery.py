@@ -33,7 +33,7 @@ async def test_successful_delivery_marks_delivered() -> None:
 
     job = Job(
         tenant_id=TENANT,
-        callback_url="https://example.com/hook",
+        url="https://example.com/hook",
         payload={"a": 1},
     )
     await backend.enqueue(job)
@@ -67,7 +67,7 @@ async def test_server_error_marks_retrying() -> None:
     def handler(request: httpx2.Request) -> httpx2.Response:
         return httpx2.Response(500)
 
-    job = Job(tenant_id=TENANT, callback_url="https://example.com/x")
+    job = Job(tenant_id=TENANT, url="https://example.com/x")
     await backend.enqueue(job)
 
     async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as client:
@@ -93,7 +93,7 @@ async def test_transport_error_marks_retrying() -> None:
     def handler(request: httpx2.Request) -> httpx2.Response:
         raise httpx2.ConnectError("unreachable", request=request)
 
-    job = Job(tenant_id=TENANT, callback_url="https://example.com/x")
+    job = Job(tenant_id=TENANT, url="https://example.com/x")
     await backend.enqueue(job)
 
     async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as client:
@@ -118,7 +118,7 @@ async def test_callback_timeout_marks_retrying() -> None:
     def handler(request: httpx2.Request) -> httpx2.Response:
         raise httpx2.ReadTimeout("callback too slow", request=request)
 
-    job = Job(tenant_id=TENANT, callback_url="https://example.com/slow")
+    job = Job(tenant_id=TENANT, url="https://example.com/slow")
     await backend.enqueue(job)
 
     async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as client:
@@ -143,7 +143,7 @@ async def test_client_error_goes_directly_to_dead() -> None:
     def handler(request: httpx2.Request) -> httpx2.Response:
         return httpx2.Response(400, text="x" * 600)
 
-    job = Job(tenant_id=TENANT, callback_url="https://example.com/x")
+    job = Job(tenant_id=TENANT, url="https://example.com/x")
     await backend.enqueue(job)
 
     async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as client:
@@ -169,7 +169,7 @@ async def test_retryable_error_goes_dead_at_max_attempts() -> None:
     def handler(request: httpx2.Request) -> httpx2.Response:
         return httpx2.Response(503)
 
-    job = Job(tenant_id=TENANT, callback_url="https://example.com/x")
+    job = Job(tenant_id=TENANT, url="https://example.com/x")
     await backend.enqueue(job)
 
     async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as client:
@@ -192,7 +192,7 @@ async def test_acquire_due_respects_batch_limit() -> None:
     backend = InMemoryBackend()
     for i in range(3):
         await backend.enqueue(
-            Job(tenant_id=TENANT, callback_url=f"https://example.com/{i}")
+            Job(tenant_id=TENANT, url=f"https://example.com/{i}")
         )
 
     claimed = await backend.acquire_due(limit=2)

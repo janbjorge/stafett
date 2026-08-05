@@ -1,7 +1,7 @@
 [project]
 name = "stafett"
 version = "0.1.0"
-description = "HTTP job queue on Postgres — POST a job, we call your URL back."
+description = "HTTP job queue on Postgres — give us a job, we push it to the endpoint you want."
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [

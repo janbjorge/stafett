@@ -204,7 +204,7 @@ async def test_delivery_signs_body_and_overrides_spoofed_headers() -> None:
 
     job = Job(
         tenant_id=TENANT,
-        callback_url="https://example.com/hook",
+        url="https://example.com/hook",
         payload={"test": 2432232314},
         headers={
             "webhook-id": "spoofed-id",
@@ -276,7 +276,7 @@ async def test_webhook_id_stable_across_retry_attempts() -> None:
 
     job = Job(
         tenant_id=TENANT,
-        callback_url="https://example.com/flaky",
+        url="https://example.com/flaky",
         payload={"n": 1},
     )
     backend = InMemoryBackend()
@@ -296,7 +296,7 @@ async def test_webhook_id_stable_across_retry_attempts() -> None:
         await delivery.deliver(
             Job(
                 tenant_id=got.tenant_id,
-                callback_url=got.callback_url,
+                url=got.url,
                 payload=got.payload,
                 headers=got.headers,
                 id=got.id,

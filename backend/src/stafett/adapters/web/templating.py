@@ -5,7 +5,7 @@ request: templates are compiled on first use, cached in memory, and cached
 across processes via a bytecode cache so a fresh worker does not recompile.
 
 Every filter here is presentation-only. None of them accept a job payload,
-callback URL with credentials, or signing key.
+URL with credentials, or signing key.
 """
 
 from __future__ import annotations

@@ -25,7 +25,7 @@
 {% macro job_row(job, max_attempts) -%}
 <tr>
   <td class="mono">{{ job.id | short_id }}</td>
-  <td class="mono">{{ job.callback_url | endpoint }}</td>
+  <td class="mono">{{ job.url | endpoint }}</td>
   <td>{{ status_dot(job.status) }}</td>
   <td>{{ attempts(job.attempts, max_attempts) }}</td>
   <td class="mono">{{ job.created_at | clocktime }}</td>
@@ -44,7 +44,7 @@
   <td class="mono">
     <a class="cell-link" href="/app/jobs/{{ job.id }}">{{ job.id | short_id }}</a>
   </td>
-  <td class="mono">{{ job.callback_url | endpoint }}</td>
+  <td class="mono">{{ job.url | endpoint }}</td>
   <td>{{ status_dot(job.status) }}</td>
   <td>{{ job.attempts }}</td>
   <td class="mono">{{ job.updated_at | relative }}</td>
