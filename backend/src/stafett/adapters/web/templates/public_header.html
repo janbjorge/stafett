@@ -1,0 +1,12 @@
+<header class="site-header">
+  <a class="brand" href="/">STAFETT</a>
+  <nav class="site-nav" aria-label="Public navigation">
+    <a href="/about">About</a>
+    <a href="/docs/getting-started">Quickstart</a>
+    <a href="/docs/api-reference">API reference</a>
+    {% if not public_site_only %}
+    <a href="/api-docs">OpenAPI explorer</a>
+    <a class="btn small" href="/app">Control plane</a>
+    {% endif %}
+  </nav>
+</header>

@@ -19,7 +19,12 @@ section at the end of a working session; keep it short and factual.
 **Next action:** Rate limits on `/enqueue` (per token or tenant) — last
 blocker before any public Postgres-backed deploy. SSRF is done.
 
-**Just landed:** Public docs detail pass (Quickstart + API reference only;
+**Just landed:** Compact public docs navigation. Landing, About, Quickstart,
+API reference, and the OpenAPI explorer share a header; anonymous docs use a
+centered content column instead of a sidebar. Public page titles share one size
+and top edge, without redundant eyebrow labels. The operator shell stays unchanged.
+
+**Before that:** Public docs detail pass (Quickstart + API reference only;
 nav unchanged). Token minting, third-party `headers` example, Standard
 Webhooks verify snippet, concrete retry/timeout defaults, URL safety,
 DLQ/replay (control-plane only), and SSE browser-auth note. Deploy /

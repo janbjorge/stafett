@@ -3,37 +3,20 @@
 {% block title %}{{ page_title }} · Stafett documentation{% endblock %}
 
 {% block body %}
-<div class="shell">
-  <nav class="sidebar">
-    <a class="brand" href="/">STAFETT</a>
-    <div class="navgroup">
-      <div class="navlabel">Documentation</div>
-      {% for item in pages %}
-      <a class="navitem{{ ' active' if item.slug == slug }}"
-         href="/docs/{{ item.slug }}">{{ item.nav_label }}</a>
-      {% endfor %}
-      {% if not public_site_only %}
-      <a class="navitem" href="/api-docs">OpenAPI explorer</a>
-      <div class="navlabel">Control plane</div>
-      <a class="navitem" href="/app">Dashboard</a>
-      {% endif %}
-    </div>
-    <div class="sidebar-foot">Stafett documentation</div>
-  </nav>
-  <main class="main">
-    {#
-      `content` is trusted because markdown-it is configured with html=False:
-      any raw HTML in the source document is escaped during rendering, so the
-      only tags reaching here are ones markdown-it generated itself.
-    #}
-    <article class="prose">
-      {% if content %}
-      {{ content | safe }}
-      {% else %}
-      <h1>{{ page_title }}</h1>
-      <p class="muted">This page has not been written yet.</p>
-      {% endif %}
-    </article>
-  </main>
-</div>
+{% include "public_header.html" %}
+<main class="docs-page">
+  {#
+    `content` is trusted because markdown-it is configured with html=False:
+    any raw HTML in the source document is escaped during rendering, so the
+    only tags reaching here are ones markdown-it generated itself.
+  #}
+  <article class="prose">
+    {% if content %}
+    {{ content | safe }}
+    {% else %}
+    <h1>{{ page_title }}</h1>
+    <p class="muted">This page has not been written yet.</p>
+    {% endif %}
+  </article>
+</main>
 {% endblock %}

@@ -80,11 +80,11 @@ def test_public_site_exposes_only_marketing_docs_and_health() -> None:
 
     assert 'href="/app"' not in client.get("/").text
     docs = client.get("/docs").text
-    # Site-only sidebar must omit dashboard / OpenAPI nav items. Markdown may
+    # Site-only header must omit control-plane / OpenAPI nav items. Markdown may
     # still link to those paths in prose.
-    assert 'class="navitem" href="/app"' not in docs
-    assert 'class="navitem" href="/api-docs"' not in docs
-    assert 'class="navlabel">Control plane<' not in docs
+    header = docs.split('<header class="site-header">', 1)[1].split("</header>", 1)[0]
+    assert 'href="/app"' not in header
+    assert 'href="/api-docs"' not in header
 
 
 def test_memory_app_exposes_dashboard_and_gates_the_api() -> None:
@@ -142,6 +142,17 @@ def test_about_renders_without_a_session() -> None:
     assert "at-least-once" in body
 
 
+def test_public_pages_share_the_compact_docs_header() -> None:
+    client = _client()
+    for path in ("/", "/about", "/docs", "/api-docs"):
+        body = client.get(path).text
+        assert '<header class="site-header">' in body
+        assert '<a class="brand" href="/">STAFETT</a>' in body
+        assert 'href="/docs/getting-started">Quickstart</a>' in body
+        assert 'href="/docs/api-reference">API reference</a>' in body
+        assert 'href="/api-docs">OpenAPI explorer</a>' in body
+
+
 def test_docs_index_is_stafett_documentation_not_swagger() -> None:
     client = _client()
     response = client.get("/docs")
@@ -166,6 +177,7 @@ def test_openapi_explorer_is_served_without_a_cdn_or_inline_script() -> None:
     assert "/static/vendor/swagger-ui-bundle.js" in page.text
     assert "/static/vendor/swagger-ui.css" in page.text
     assert "/static/api-docs.js" in page.text
+    assert '<header class="site-header">' in page.text
     # Nothing off-origin, and no inline boot call.
     assert "cdn.jsdelivr.net" not in page.text
     assert "fastapi.tiangolo.com" not in page.text
@@ -200,9 +212,11 @@ def test_docs_keep_the_control_plane_sidebar_for_an_operator() -> None:
     assert "api.stafett.dev" in docs
 
 
-def test_docs_use_the_public_shell_without_a_session() -> None:
+def test_docs_use_the_public_header_without_a_session() -> None:
     docs = _client().get("/docs/api-reference").text
-    assert "Stafett documentation" in docs
+    assert '<header class="site-header">' in docs
+    assert 'class="docs-page"' in docs
+    assert 'class="sidebar"' not in docs
     assert ">Overview<" not in docs
 
 
