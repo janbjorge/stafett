@@ -1,6 +1,7 @@
 # Stafett roadmap
 
 **Status:** Phase 2 + Phase 3 (minus OTel) + Phase 4 dashboard done.
+Public site + control-plane UI polish done (Aug 2026).
 In-memory preview live on Fly. Aug 2026.
 **Infra:** local Docker Compose; reference / demo deploy on **Fly.io** (preview
 live at `https://stafett.dev`, no Postgres yet).
@@ -19,13 +20,11 @@ section at the end of a working session; keep it short and factual.
 **Next action:** Rate limits on `/enqueue` (per token or tenant) — last
 blocker before any public Postgres-backed deploy. SSRF is done.
 
-**Just landed:** Schedules form cron help: UTC five-field hint plus Hourly /
-Daily / Weekdays / Weekly preset chips that fill the expression via app.js.
-
-**Before that:** Compact public docs navigation. Landing, About, Quickstart,
-API reference, and the OpenAPI explorer share a header; docs use a centered
-content column. Public page titles share one size and top edge. The control
-plane sidebar is operator-only (no docs links).
+**Just landed:** Public site + control-plane UI polish — done for now.
+Shared public header (landing / About / Quickstart / API reference / OpenAPI);
+centered docs; consistent public titles; operator-only `/app` sidebar; Schedules
+form left-aligned with compact UTC cron presets. No further UI work planned
+until after rate limits / Postgres-backed deploy.
 
 **Before that:** Public docs detail pass (Quickstart + API reference only;
 nav unchanged). Token minting, third-party `headers` example, Standard
@@ -173,6 +172,8 @@ still open.
 - Repo layout + empty modules: done
 - Docs: hosted quickstart + API reference + troubleshooting footguns filled
 - Phase 0–2: done; Phase 3 (minus OTel): done; Phase 4 dashboard: done
+- Public site + control-plane UI polish: done (header nav, centered docs,
+  operator-only `/app`, Schedules form + cron presets)
 - Name: pending spelling test (parallel, not blocking)
 
 ## Architecture decisions (see notes/decisions/)
