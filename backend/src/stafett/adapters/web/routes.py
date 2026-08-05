@@ -886,13 +886,6 @@ async def api_docs(request: Request) -> HTMLResponse:
     return await _render(request, "api_docs.html", with_csrf=False)
 
 
-# Sidebar highlight for a docs page shown inside the control-plane shell.
-DOCS_ACTIVE = {
-    "getting-started": "docs-quickstart",
-    "api-reference": "docs-api",
-}
-
-
 async def _docs_page(request: Request, slug: str) -> Response:
     pages = docs_source.available()
     page = next((item for item in pages if item.slug == slug), None)
@@ -900,34 +893,9 @@ async def _docs_page(request: Request, slug: str) -> Response:
         raise HTTPException(status_code=404, detail="documentation page not found")
 
     content = _markdown.render(docs_source.read(page))
-
-    # An operator keeps the control-plane sidebar; swapping to the standalone
-    # docs navigation mid-session reads as a flicker under hx-boost.
-    if is_authenticated(request):
-        return no_store(
-            await _render(
-                request,
-                "docs_app.html",
-                active=DOCS_ACTIVE.get(slug),
-                page_title=page.title,
-                content=content,
-                dead_count=await _dead_count(request),
-            )
-        )
-
     return await _render(
         request,
         "docs.html",
         page_title=page.title,
-        pages=pages,
-        slug=slug,
         content=content,
     )
-
-
-async def _dead_count(request: Request) -> int:
-    """DLQ badge count for the shell, or zero where no read model is wired."""
-    plane = getattr(request.app.state, "control_plane", None)
-    if not isinstance(plane, ControlPlane):
-        return 0
-    return (await plane.reads.metrics(current_tenant())).dead

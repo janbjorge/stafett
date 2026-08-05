@@ -19,10 +19,13 @@ section at the end of a working session; keep it short and factual.
 **Next action:** Rate limits on `/enqueue` (per token or tenant) — last
 blocker before any public Postgres-backed deploy. SSRF is done.
 
-**Just landed:** Compact public docs navigation. Landing, About, Quickstart,
-API reference, and the OpenAPI explorer share a header; anonymous docs use a
-centered content column instead of a sidebar. Public page titles share one size
-and top edge, without redundant eyebrow labels. The operator shell stays unchanged.
+**Just landed:** Schedules form cron help: UTC five-field hint plus Hourly /
+Daily / Weekdays / Weekly preset chips that fill the expression via app.js.
+
+**Before that:** Compact public docs navigation. Landing, About, Quickstart,
+API reference, and the OpenAPI explorer share a header; docs use a centered
+content column. Public page titles share one size and top edge. The control
+plane sidebar is operator-only (no docs links).
 
 **Before that:** Public docs detail pass (Quickstart + API reference only;
 nav unchanged). Token minting, third-party `headers` example, Standard

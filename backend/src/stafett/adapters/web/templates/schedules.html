@@ -12,29 +12,40 @@
 <div class="flash flash-error">{{ error }}</div>
 {% endif %}
 
-<form class="create-row stack" method="post" action="/app/schedules">
+<form class="schedule-form" method="post" action="/app/schedules">
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  <div class="grow">
-    <div class="eyebrow field-label">Name</div>
+  <label class="field">
+    <span class="eyebrow">Name</span>
     <input class="input" type="text" name="name" placeholder="e.g. nightly-cleanup"
            maxlength="{{ max_name_length }}" required>
-  </div>
-  <div class="grow">
-    <div class="eyebrow field-label">Cron</div>
+  </label>
+  <label class="field">
+    <span class="eyebrow">Cron</span>
     <input class="input mono" type="text" name="cron_expression"
            placeholder="0 3 * * *" maxlength="{{ max_cron_length }}" required>
-  </div>
-  <div class="grow">
-    <div class="eyebrow field-label">URL</div>
-    <input class="input" type="url" name="url"
-           placeholder="https://api.example.com/hooks/cleanup" required>
-  </div>
-  <div>
-    <div class="eyebrow field-label">Priority</div>
+  </label>
+  <label class="field">
+    <span class="eyebrow">Priority</span>
     <input class="input mono" type="number" name="priority" value="0"
            min="-100" max="100">
+  </label>
+  <div class="cron-help">
+    <span class="field-hint muted">Five fields: minute hour day month weekday · UTC</span>
+    <div class="cron-presets" role="group" aria-label="Common schedules">
+      <button type="button" class="chip" data-cron-preset="0 * * * *">Hourly</button>
+      <button type="button" class="chip" data-cron-preset="0 3 * * *">Daily 03:00</button>
+      <button type="button" class="chip" data-cron-preset="0 9 * * 1-5">Weekdays 09:00</button>
+      <button type="button" class="chip" data-cron-preset="0 9 * * 1">Weekly Mon</button>
+    </div>
   </div>
-  <button class="btn" type="submit">Create schedule</button>
+  <label class="field schedule-url">
+    <span class="eyebrow">URL</span>
+    <input class="input" type="url" name="url"
+           placeholder="https://api.example.com/hooks/cleanup" required>
+  </label>
+  <div class="schedule-actions">
+    <button class="btn" type="submit">Create schedule</button>
+  </div>
 </form>
 
 <table>

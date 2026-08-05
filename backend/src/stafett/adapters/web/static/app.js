@@ -67,6 +67,22 @@
     });
   });
 
+  /* Cron presets on the schedules form fill the expression field without
+   * submitting. The input stays editable so operators can tweak afterward. */
+  document.addEventListener("click", function (event) {
+    var preset = event.target.closest("[data-cron-preset]");
+    if (!preset) return;
+    event.preventDefault();
+
+    var form = preset.closest("form");
+    if (!form) return;
+    var input = form.querySelector("input[name='cron_expression']");
+    if (!(input instanceof HTMLInputElement)) return;
+
+    input.value = preset.getAttribute("data-cron-preset") || "";
+    input.focus();
+  });
+
   /* Confirm destructive posts. htmx has hx-confirm, but revoke and bulk
    * replay are plain form submits so they need their own guard. */
   document.addEventListener("submit", function (event) {

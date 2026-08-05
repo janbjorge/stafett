@@ -195,29 +195,24 @@ def test_openapi_explorer_is_served_without_a_cdn_or_inline_script() -> None:
     assert client.get("/openapi.json").status_code == 200
 
 
-def test_docs_keep_the_control_plane_sidebar_for_an_operator() -> None:
-    """Swapping navigation mid-session shows up as a flicker under hx-boost."""
-    client = _logged_in()
-    shell = client.get("/app").text
-    docs = client.get("/docs/api-reference").text
-
-    for navitem in ("Overview", "Jobs", "Tokens", "Quickstart", "API reference"):
+def test_control_plane_sidebar_stays_operator_only() -> None:
+    """Docs live in the public header; /app keeps only queue operations."""
+    shell = _logged_in().get("/app").text
+    for navitem in ("Overview", "Jobs", "Tokens", "Schedules"):
         assert f">{navitem}<" in shell
-        assert f">{navitem}<" in docs
-
-    # The standalone docs navigation must not appear inside the operator shell.
-    assert "Stafett documentation" not in docs
-    assert ">Dashboard<" not in docs
-    # And the page still renders its content.
-    assert "api.stafett.dev" in docs
+    assert ">Quickstart<" not in shell
+    assert ">API reference<" not in shell
+    assert ">OpenAPI explorer<" not in shell
+    assert 'class="navlabel">Docs<' not in shell
 
 
-def test_docs_use_the_public_header_without_a_session() -> None:
-    docs = _client().get("/docs/api-reference").text
+def test_docs_use_the_public_header_even_when_logged_in() -> None:
+    docs = _logged_in().get("/docs/api-reference").text
     assert '<header class="site-header">' in docs
     assert 'class="docs-page"' in docs
     assert 'class="sidebar"' not in docs
     assert ">Overview<" not in docs
+    assert "api.stafett.dev" in docs
 
 
 def test_docs_page_renders_markdown_as_html() -> None:
@@ -339,6 +334,25 @@ def test_overview_renders_metrics_and_recent_jobs() -> None:
     assert "api.acme.dev/webhooks/ship" in response.text
     # Authenticated pages must not be cached by a shared proxy or the back button
     assert response.headers["cache-control"] == "no-store"
+
+
+def test_schedule_form_uses_a_left_aligned_grid() -> None:
+    response = _logged_in().get("/app/schedules")
+    assert response.status_code == 200
+    assert '<form class="schedule-form"' in response.text
+    assert 'class="field schedule-url"' in response.text
+    assert 'class="schedule-actions"' in response.text
+    assert 'class="create-row stack"' not in response.text
+
+
+def test_schedule_cron_field_offers_presets_and_a_format_hint() -> None:
+    page = _logged_in().get("/app/schedules").text
+    assert "Five fields: minute hour day month weekday" in page
+    assert "weekday · UTC" in page
+    assert 'class="cron-help"' in page
+    for expression in ("0 * * * *", "0 3 * * *", "0 9 * * 1-5", "0 9 * * 1"):
+        assert f'data-cron-preset="{expression}"' in page
+    assert "data-cron-preset" in (STATIC / "app.js").read_text()
 
 
 def test_overview_recent_jobs_is_narrower_than_the_ledger() -> None:
