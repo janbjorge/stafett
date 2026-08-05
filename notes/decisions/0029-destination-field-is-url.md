@@ -31,7 +31,8 @@ still send `callback_url` get `422` (`extra="forbid"`).
 
 ## Consequences
 
-- Migration `0008_rename_callback_url_to_url.sql` renames the columns.
+- Destination columns are `url` in `backend/migrations/0001_schema.sql`
+  (pre-alpha: single editable schema file, not a migration log).
 - Docs, landing, OpenAPI examples, and AGENTS.md follow the `url` name.
 - When HTTP method support lands, it sits beside `url` (or under a small
   destination object) — not inside `queue` (ADR 0028).

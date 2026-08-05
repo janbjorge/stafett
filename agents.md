@@ -30,6 +30,10 @@ Python 3.14 · uv (deps/venv) · FastAPI · pgqueuer (queue engine) · PostgreSQ
 - `backend/src/stafett/adapters/queue/` — queue-engine output adapters and worker inputs.
 - `backend/src/stafett/adapters/http/` — callback transport output adapters.
 - `backend/src/stafett/adapters/persistence/` — Stafett-owned queries, once tables exist.
+- `backend/migrations/` — pre-alpha: **one** SQL file (`0001_schema.sql`). Edit it
+  in place; do not append a migration log. Wipe the local DB when a shape change
+  is awkward to express with `IF NOT EXISTS`. Numbered forward migrations come
+  after we leave pre-alpha.
 - `backend/src/stafett/adapters/web/` — server-rendered control plane: Jinja2 +
  htmx input adapter, `templates/`, `static/`, and the SSE change feed. Templates
  and assets live here (not `frontend/`) so they package with the app that serves

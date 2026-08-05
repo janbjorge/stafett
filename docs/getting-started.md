@@ -42,6 +42,19 @@ curl https://api.stafett.dev/jobs/018f3b7c-6c4a-7b32-9f21-2c0a5e4d9b11 \
 The status moves through `queued`, `delivering`, `retrying`, `delivered`, or
 `dead`.
 
+Tip: follow one job live instead of polling. Same URL, add
+`Accept: text/event-stream` and use curl's `-N` so output is not buffered:
+
+```bash
+curl -N https://api.stafett.dev/jobs/018f3b7c-6c4a-7b32-9f21-2c0a5e4d9b11 \
+  -H 'Authorization: Bearer stf_…' \
+  -H 'Accept: text/event-stream'
+```
+
+You get a `status` event immediately, another on each change, then `end` when
+the job is finished and the connection closes. Details in the
+[API reference](/docs/api-reference#following-a-job-live-sse).
+
 ## Receive the delivery
 
 Stafett POSTs the JSON payload to the `url` you supplied. Every delivery

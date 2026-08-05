@@ -3,7 +3,7 @@
 The API and the delivery worker run as separate processes, so an in-process
 event bus would never observe worker-side status transitions. Postgres is the
 only place that sees every writer, so the change feed originates from a trigger
-there (see ``migrations/0003_dashboard.sql``) and arrives over LISTEN/NOTIFY.
+there (see ``migrations/0001_schema.sql``) and arrives over LISTEN/NOTIFY.
 
 One listener connection serves every subscriber: the broker fans a notification
 out to per-subscriber queues. Both the dashboard stream (``adapters.web.routes``)

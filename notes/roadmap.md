@@ -19,11 +19,18 @@ section at the end of a working session; keep it short and factual.
 **Next action:** Rate limits on `/enqueue` (per token or tenant) — last
 blocker before any public Postgres-backed deploy. SSRF is done.
 
-**Just landed:** ADR 0029 — destination field is `url`, not `callback_url`.
-Public enqueue/schedule JSON, domain models, persistence columns (migration
-`0008`), and control-plane form use `url`. Landing/docs pitch is "give us a
-job, we push it to the endpoint you want" (own app or third-party API via
-`headers` auth). Breaking while pre-alpha; no dual-read of `callback_url`.
+**Just landed:** Pre-alpha schema is a single editable
+`backend/migrations/0001_schema.sql` (no numbered migration log). Edit in
+place; wipe local DB when shape changes are awkward. Documented in AGENTS.md.
+
+**Before that:** Getting-started tip for following a job with curl SSE
+(`-N` + `Accept: text/event-stream`), linking to the API reference section.
+
+**Before that:** ADR 0029 — destination field is `url`, not `callback_url`.
+Public enqueue/schedule JSON, domain models, persistence columns, and
+control-plane form use `url`. Landing/docs pitch is "give us a job, we push
+it to the endpoint you want" (own app or third-party API via `headers`
+auth). Breaking while pre-alpha; no dual-read of `callback_url`.
 
 **Before that:** ADR 0028 — nest queue policy under `queue` on
 `POST /enqueue` and `/schedules` (`queue.delay_seconds` /
@@ -33,7 +40,7 @@ top-level; domain commands remain flat. Flat knobs return `422`
 
 **Before that:** `DELETE /jobs/{id}` best-effort cancel. Queued jobs become
 `canceled` and are removed from pgqueuer; delivering / retrying / terminal
-jobs are left alone (204 still). Migration `0007_canceled_status.sql`.
+jobs are left alone (204 still).
 
 **Before that (committed `4fc63c7`, on `origin/main`):** Phase 3 scheduling
 (minus OTel). Delayed delivery proven (memory + Postgres ETA assert without
