@@ -8,9 +8,8 @@ All job endpoints require:
 Authorization: Bearer stf_…
 ```
 
-Prefer to click around? The [interactive OpenAPI explorer](/api-docs) has the
-full schema, request/response examples, and a built-in "Authorize" button, and
-the raw spec is at [`/openapi.json`](/openapi.json).
+The [OpenAPI explorer](/api-docs) has the full schema and a built-in Authorize
+button. Raw spec: [`/openapi.json`](/openapi.json).
 
 ## Enqueue
 
@@ -31,7 +30,7 @@ the raw spec is at [`/openapi.json`](/openapi.json).
 
 | Field | Required | Contract |
 |---|---:|---|
-| `url` | yes | HTTPS URL, at most 2,048 characters |
+| `url` | yes | HTTPS URL, at most 2,048 characters. No userinfo. Localhost, metadata, and private/link-local destinations are rejected (`422` at enqueue; a DNS rebind between accept and deliver marks the job `dead` without retry) |
 | `payload` | no | Any JSON value, at most 1 MiB when compactly encoded; defaults to `null` |
 | `headers` | no | Up to 50 string headers; each value at most 4,096 characters |
 | `queue` | no | Queue policy object; omit or pass `{}` for defaults |
@@ -69,7 +68,7 @@ Possible statuses:
 - `queued`: waiting for delivery
 - `delivering`: an attempt is in progress
 - `retrying`: a retryable attempt failed and is backing off
-- `delivered`: the callback returned a `2xx` response
+- `delivered`: the destination returned a `2xx` response
 - `dead`: the failure is terminal or the retry budget is exhausted
 - `canceled`: cancelled before the first delivery attempt
 
@@ -110,15 +109,8 @@ data: delivered
   one `status` and one `end`.
 - Requests without that `Accept` header are unaffected: `*/*` still returns JSON.
 - An unknown job ID is still a plain `404`, not a stream.
-
-From a browser, `EventSource` sends the right `Accept` header on its own. Close
-it on `end`, or it reconnects and is told the same terminal state again:
-
-```js
-const source = new EventSource("/jobs/018f3b7c-…");
-source.addEventListener("status", (e) => render(JSON.parse(e.data)));
-source.addEventListener("end", () => source.close());
-```
+- Browser `EventSource` cannot send `Authorization`; use a stream client that
+  can, and close on `end`.
 
 One connection follows one job. To track many at once, poll `GET /jobs/{id}`.
 
@@ -141,6 +133,10 @@ An unknown job ID returns `404`.
 
 Stafett POSTs the exact JSON payload bytes to `url`.
 
+Defaults: five attempts per cycle; backoff starts at one second, doubles each
+retry, capped at five minutes; connect timeout five seconds; overall request
+timeout thirty seconds.
+
 - `2xx` marks the job delivered.
 - Connection failures, timeouts, `429`, and `5xx` responses retry with
   exponential backoff while attempts remain.
@@ -148,6 +144,13 @@ Stafett POSTs the exact JSON payload bytes to `url`.
 - A retryable failure on the final configured attempt also moves to `dead`.
 
 Delivery is at-least-once. Destinations must tolerate repeats.
+
+## Dead-letter and replay
+
+Exhausted or non-retryable jobs become `dead` and stay in the dead-letter queue
+with every attempt logged. Replay is control-plane only ([`/app/dlq`](/app/dlq)):
+it starts a new cycle with a fresh retry budget. Attempt numbers stay absolute;
+history is never rewritten.
 
 ## Delivery signatures
 
@@ -161,13 +164,13 @@ content-type: application/json
 ```
 
 `webhook-id` is the Stafett job ID and stays stable across retries. Use it as
-the idempotency key. `webhook-timestamp` and `webhook-signature` are generated
-for each attempt. Stafett's signing headers override any conflicting values in
-the enqueue request.
+the idempotency key when you own the endpoint. `webhook-timestamp` and
+`webhook-signature` are generated for each attempt. Stafett's signing headers
+override any conflicting values in the enqueue request.
 
-Verify the signature over the raw request body with a Standard
-Webhooks-compatible library. Do not parse and re-encode the JSON before
-verification.
+Verify over the raw request body with a Standard Webhooks-compatible library.
+Do not parse and re-encode the JSON before verification. Third-party APIs ignore
+these headers; pass their auth in `headers` instead.
 
 ## Schedules (cron → HTTP)
 
@@ -187,7 +190,7 @@ verification.
 |---|---:|---|
 | `name` | yes | 1–128 characters |
 | `cron_expression` | yes | Five-field cron (minute hour day month weekday) |
-| `url` | yes | HTTPS URL, at most 2,048 characters |
+| `url` | yes | Same HTTPS and safety rules as enqueue |
 | `payload` | no | Same limits as enqueue |
 | `headers` | no | Same limits as enqueue |
 | `queue` | no | Queue policy object; omit or pass `{}` for defaults |
@@ -209,4 +212,4 @@ The control plane at `/app/schedules` manages the same resources.
 - `401`: bearer token missing, invalid, or revoked
 - `404`: job or schedule not found for the authenticated account
 - `409`: a job with this `queue.dedupe_key` is already queued or in flight
-- `422`: request validation failed
+- `422`: request validation failed (including an unsafe or non-HTTPS `url`)

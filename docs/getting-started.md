@@ -4,9 +4,10 @@ Give Stafett a job and an HTTPS destination. Stafett stores the job, POSTs the
 payload to that URL, and handles retries and dead-lettering. The destination can
 be your own endpoint or a third-party API.
 
-## Enqueue a job
+Mint an API token in the [control plane](/app/tokens). The secret is shown once;
+use it as a bearer token (`stf_…`) on every request below.
 
-Use the `stf_` bearer token issued for your account:
+## Enqueue a job
 
 ```bash
 curl -X POST https://api.stafett.dev/enqueue \
@@ -39,8 +40,8 @@ curl https://api.stafett.dev/jobs/018f3b7c-6c4a-7b32-9f21-2c0a5e4d9b11 \
   -H 'Authorization: Bearer stf_…'
 ```
 
-The status moves through `queued`, `delivering`, `retrying`, `delivered`, or
-`dead`.
+The status moves through `queued`, `delivering`, `retrying`, `delivered`,
+`dead`, or `canceled`.
 
 Tip: follow one job live instead of polling. Same URL, add
 `Accept: text/event-stream` and use curl's `-N` so output is not buffered:
@@ -59,14 +60,36 @@ the job is finished and the connection closes. Details in the
 
 Stafett POSTs the JSON payload to the `url` you supplied. Every delivery
 includes the Standard Webhooks `webhook-id`, `webhook-timestamp`, and
-`webhook-signature` headers. When you own the endpoint, verify the signature
-with a Standard Webhooks-compatible library before processing the body. When the
-destination is a third-party API, pass its auth in `headers` instead — it will
-ignore Stafett's signing headers.
+`webhook-signature` headers.
+
+When you own the endpoint, verify the signature over the raw request body with
+a [Standard Webhooks](https://www.standardwebhooks.com/)-compatible library
+before processing. Do not parse and re-encode the JSON first. The stable
+`webhook-id` is the Stafett job ID — use it as your idempotency key.
+
+```python
+from standardwebhooks.webhooks import Webhook
+
+wh = Webhook("whsec_…")  # signing secret for your Stafett account
+payload = wh.verify(request.body, dict(request.headers))
+```
+
+When the destination is a third-party API, pass its auth in `headers`. Remote
+APIs ignore Stafett's signing headers:
+
+```bash
+curl -X POST https://api.stafett.dev/enqueue \
+  -H 'Authorization: Bearer stf_…' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "url": "https://api.resend.com/emails",
+    "headers": {"Authorization": "Bearer re_…"},
+    "payload": {"from": "hi@example.com", "to": ["you@example.com"], "subject": "Shipped"}
+  }'
+```
 
 Delivery is at-least-once. The same job may arrive more than once, so make the
-destination tolerate repeats. The stable `webhook-id` is the Stafett job ID and
-is the recommended idempotency key for endpoints you control.
+destination tolerate repeats.
 
-See the [API reference](/docs/api-reference) for fields, limits, and retry
-behavior, or try the [interactive OpenAPI explorer](/api-docs).
+See the [API reference](/docs/api-reference) for fields, limits, retries,
+cancel, and schedules, or try the [OpenAPI explorer](/api-docs).

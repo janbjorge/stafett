@@ -80,11 +80,11 @@ def test_public_site_exposes_only_marketing_docs_and_health() -> None:
 
     assert 'href="/app"' not in client.get("/").text
     docs = client.get("/docs").text
-    # The site-only sidebar chrome must not advertise the dashboard or the
-    # OpenAPI explorer, even though shared Markdown may still mention them.
+    # Site-only sidebar must omit dashboard / OpenAPI nav items. Markdown may
+    # still link to those paths in prose.
     assert 'class="navitem" href="/app"' not in docs
-    assert ">OpenAPI explorer<" not in docs
-    assert "Control plane" not in docs
+    assert 'class="navitem" href="/api-docs"' not in docs
+    assert 'class="navlabel">Control plane<' not in docs
 
 
 def test_memory_app_exposes_dashboard_and_gates_the_api() -> None:
