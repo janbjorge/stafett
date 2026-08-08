@@ -3,6 +3,8 @@ linked from the public README.
 
 - `stafett-product-brief.md` — product scope, personas, MVP, launch
 - `pgqueuer-strategy-dossier.md` — market research / competitive map
+- `hosted-pivot-risks.md` — risks of the ADR 0024 hosted pivot; lost
+  differentiators, surviving use-cases, BYO-database hybrid idea
 - `roadmap.md` — phased build plan, plus the **Session handoff** section at the
   top that tracks current state, the open blocker, and the next action
 - `decisions/` — ADRs, numbered and append-only
