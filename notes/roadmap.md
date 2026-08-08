@@ -15,12 +15,20 @@ remains research context but its self-host-first thesis is superseded.
 Rolling state for whoever (human or agent) picks this up next. Update this
 section at the end of a working session; keep it short and factual.
 
-**Last updated:** 2026-08-05
+**Last updated:** 2026-08-08
 
-**Next action:** Rate limits on `/enqueue` (per token or tenant) — last
-blocker before any public Postgres-backed deploy. SSRF is done.
+**Next action:** Rate limits on `/enqueue` (per token or tenant) plus the
+per-tenant backlog cap from ADR 0030 — one piece of work, same enqueue touch
+points. Last blocker before the public Postgres-backed deploy. SSRF is done.
+The ordered gate list lives in **Road to MVP** below.
 
-**Just landed:** Public site + control-plane UI polish — done for now.
+**Just landed:** ADR 0030 — queue backend stays pgqueuer on Postgres; Redis
+(Fly/Upstash) evaluated and rejected. Fairness in two layers: admission
+control now (rate limits + backlog cap), dispatch fairness via an upstream
+pgqueuer fairness key before the public free tier opens. Dispatch fairness
+does **not** gate the MVP deploy.
+
+**Before that:** Public site + control-plane UI polish — done for now.
 Shared public header (landing / About / Quickstart / API reference / OpenAPI);
 centered docs; consistent public titles; operator-only `/app` sidebar; Schedules
 form left-aligned with compact UTC cron presets. No further UI work planned
@@ -166,6 +174,28 @@ still open.
 
 ---
 
+## Road to MVP
+
+MVP = the Postgres-backed deploy on Fly serving real enqueue -> deliver ->
+status for invited users. Ordered; each item unblocks the next. Anything not
+listed here does not gate the MVP.
+
+1. [x] ADR 0030: queue backend stays pgqueuer; fairness plan fixed
+2. [ ] Rate limits on `/enqueue` (per token / tenant) + per-tenant backlog
+       cap (429 over cap) — one change, same enqueue path
+3. [ ] Fly Postgres attached; **listener on a direct non-pooled DSN**
+4. [ ] 2 MiB whole-request cap in app middleware (ADR 0011; Fly Proxy has no
+       body-size knob)
+5. [ ] Delivery worker (`pgq run`) running on Fly beside the API
+6. [ ] Production smoke: enqueue -> deliver -> status, retry -> DLQ ->
+       replay, against the live deploy
+
+Explicitly **not** MVP gates: dispatch fairness (pgqueuer fairness key,
+needed before public free tier per ADR 0004/0030), OpenTelemetry, examples
+and tutorials (Phase 5), billing, name spelling test.
+
+---
+
 ## Current state
 
 - Product thesis, cut-list, and competitive map: done
@@ -241,6 +271,10 @@ still open.
   destination (`url`) and payload top-level.
 - **0029** — Public destination field is `url` (not `callback_url`); copy leads
   with push-to-any-HTTPS-destination, including third-party APIs via `headers`.
+- **0030** — Queue backend stays pgqueuer on Postgres; Redis rejected.
+  Fairness: admission control (rate limits + per-tenant backlog cap) gates
+  MVP; dispatch fairness via upstream pgqueuer fairness key gates the public
+  free tier only.
 
 ## Phase 0 defaults (locked)
 
