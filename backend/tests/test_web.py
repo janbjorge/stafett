@@ -168,7 +168,27 @@ def test_public_pages_share_the_compact_docs_header() -> None:
         assert '<a class="brand" href="/">STAFETT</a>' in body
         assert 'href="/docs/getting-started">Quickstart</a>' in body
         assert 'href="/docs/api-reference">API reference</a>' in body
-        assert 'href="/api-docs">OpenAPI explorer</a>' in body
+
+
+def test_public_header_leads_with_the_docs() -> None:
+    """Order is deliberate: docs, then commercial pages, then the duty page."""
+    body = _client().get("/").text
+    nav = body.split('<nav class="site-nav"', 1)[1].split("</nav>", 1)[0]
+    positions = [
+        nav.index(f'href="{href}"')
+        for href in (
+            "/docs/getting-started",
+            "/docs/api-reference",
+            "/pricing",
+            "/about",
+            "/abuse",
+            "/app",
+        )
+    ]
+    assert positions == sorted(positions), nav
+
+    # The explorer is reached from the docs pages, not from the header.
+    assert 'href="/api-docs"' not in nav
 
 
 def test_docs_index_is_stafett_documentation_not_swagger() -> None:
