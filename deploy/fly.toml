@@ -18,7 +18,9 @@ swap_size_mb = 256
   # In-memory preview: landing, docs, dashboard, and API in one process.
   # No Postgres and no delivery worker — queued jobs are not delivered, and
   # auto-stop wipes all in-process state (jobs, tokens).
-  web = "gunicorn stafett.app:memory_app -k uvicorn.workers.UvicornWorker -b 0.0.0.0:8000 --access-logfile - --graceful-timeout 25"
+  # --no-control-socket matches the image CMD: gunicorn 25.1+ otherwise opens a
+  # control socket under $HOME, which the nologin app user cannot create.
+  web = "gunicorn stafett.app:memory_app -k uvicorn.workers.UvicornWorker -b 0.0.0.0:8000 --access-logfile - --graceful-timeout 25 --no-control-socket"
 
 [env]
   PORT = "8000"

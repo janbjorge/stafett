@@ -45,6 +45,8 @@ services:
         "uvicorn.workers.UvicornWorker",
         "-b",
         "0.0.0.0:8000",
+        # Matches the image CMD; see deploy/Dockerfile.
+        "--no-control-socket",
       ]
     environment:
       STAFETT_DATABASE_URL: postgresql://stafett:stafett@db:5432/stafett

@@ -2,6 +2,15 @@
 .DS_Store
 .pytest_cache
 
+# Credentials must never reach the build context, let alone a layer.
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.p12
+**/.netrc
+**/id_rsa*
+
 # Local tooling and caches — never needed in the image.
 backend/.mypy_cache
 backend/.pytest_cache
