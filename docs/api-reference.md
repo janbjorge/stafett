@@ -213,3 +213,7 @@ The control plane at `/app/schedules` manages the same resources.
 - `404`: job or schedule not found for the authenticated account
 - `409`: a job with this `queue.dedupe_key` is already queued or in flight
 - `422`: request validation failed (including an unsafe or non-HTTPS `url`)
+- `429`: enqueue admission control. Either the per-minute rate limit was
+  exceeded — the response carries a `Retry-After` header in seconds — or the
+  account is at its cap of undelivered jobs, which clears as jobs deliver,
+  die, or are canceled. Cron schedule fires are never rate limited.

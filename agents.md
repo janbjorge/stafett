@@ -95,4 +95,7 @@ documentation shell, so the OpenAPI explorer lives at `/api-docs`.
 
 ## Style
 - Type hints everywhere, mypy strict. Pydantic models for all request/response bodies.
+- Prefer dataclasses whenever possible — `@dataclass(frozen=True, slots=True)` for
+  domain and internal types. Pydantic only at the API boundary (ADR 0006); don't
+  reach for a plain class or a Pydantic model where a dataclass does the job.
 - Every delivery path needs a test: retry, backoff, signature verification, DLQ, replay.

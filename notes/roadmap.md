@@ -17,12 +17,26 @@ section at the end of a working session; keep it short and factual.
 
 **Last updated:** 2026-08-08
 
-**Next action:** Rate limits on `/enqueue` (per token or tenant) plus the
-per-tenant backlog cap from ADR 0030 — one piece of work, same enqueue touch
-points. Last blocker before the public Postgres-backed deploy. SSRF is done.
-The ordered gate list lives in **Road to MVP** below.
+**Next action:** Fly Postgres attach (Road to MVP gate 3) — listener must use
+a direct non-pooled DSN. Then the 2 MiB body cap (ADR 0011) and the `pgq run`
+worker Machine.
 
-**Just landed:** ADR 0030 — queue backend stays pgqueuer on Postgres; Redis
+**Just landed:** Enqueue admission control (ADR 0030, Road to MVP gate 2).
+`LimitedJobService` decorates the job service on the API path only:
+per-tenant rate limit (count of `stafett_jobs.created_at` in the last
+minute) and backlog cap (count of queued/delivering/retrying). Over limit is
+`429`; rate-limited responses carry `Retry-After` computed from the oldest
+job in the window. Cron fires bypass it — `ScheduleService` is wired to the
+unlimited service, so a throttled tick can never silently drop occurrences.
+Knobs: `STAFETT_ENQUEUE_RATE_PER_MINUTE` (60) and
+`STAFETT_MAX_ACTIVE_JOBS_PER_TENANT` (1000); always on for Postgres deploys,
+on with defaults for the public in-memory preview, off for bare
+`create_app()` tests. Checks are read-then-insert, so concurrent enqueues
+can overshoot by a few — protective limits, not billing. Existing indexes
+`(tenant_id, created_at)` / `(tenant_id, status)` bound both counts; no
+schema change.
+
+**Before that:** ADR 0030 — queue backend stays pgqueuer on Postgres; Redis
 (Fly/Upstash) evaluated and rejected. Fairness in two layers: admission
 control now (rate limits + backlog cap), dispatch fairness via an upstream
 pgqueuer fairness key before the public free tier opens. Dispatch fairness
@@ -181,7 +195,7 @@ status for invited users. Ordered; each item unblocks the next. Anything not
 listed here does not gate the MVP.
 
 1. [x] ADR 0030: queue backend stays pgqueuer; fairness plan fixed
-2. [ ] Rate limits on `/enqueue` (per token / tenant) + per-tenant backlog
+2. [x] Rate limits on `/enqueue` (per token / tenant) + per-tenant backlog
        cap (429 over cap) — one change, same enqueue path
 3. [ ] Fly Postgres attached; **listener on a direct non-pooled DSN**
 4. [ ] 2 MiB whole-request cap in app middleware (ADR 0011; Fly Proxy has no

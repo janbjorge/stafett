@@ -51,6 +51,14 @@ class EnqueueJob:
 
 
 @dataclass(frozen=True, slots=True)
+class RecentEnqueues:
+    """How much a tenant enqueued inside the rate window (ADR 0030)."""
+
+    count: int
+    oldest_at: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
 class Job:
     tenant_id: TenantId
     url: str

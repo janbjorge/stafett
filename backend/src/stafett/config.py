@@ -89,6 +89,21 @@ class Settings(BaseSettings):
         validation_alias="STAFETT_DELIVERY_CONNECT_TIMEOUT_SECONDS",
     )
 
+    # Enqueue admission control (ADR 0030), applied per tenant on
+    # POST /enqueue. Cron fires bypass it: the composition root wires
+    # ScheduleService to the unlimited service. Protects the shared queue
+    # from a flooding tenant; not billing-grade accounting.
+    enqueue_rate_per_minute: int = Field(
+        default=60,
+        ge=1,
+        validation_alias="STAFETT_ENQUEUE_RATE_PER_MINUTE",
+    )
+    max_active_jobs_per_tenant: int = Field(
+        default=1_000,
+        ge=1,
+        validation_alias="STAFETT_MAX_ACTIVE_JOBS_PER_TENANT",
+    )
+
     max_delivery_attempts: int = Field(
         default=5,
         ge=1,

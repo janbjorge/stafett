@@ -22,11 +22,12 @@ from stafett.adapters.persistence import (
     PgDeliveryAttemptLog,
     PgJobReadModel,
     PgScheduleRepository,
+    PgTenantUsage,
     open_pool,
 )
 from stafett.adapters.persistence.tokens import MemoryApiTokenRepository
 from stafett.adapters.queue import InMemoryBackend, PgQueuerBackend
-from stafett.adapters.queue.memory import InMemoryDeliveryLog
+from stafett.adapters.queue.memory import InMemoryDeliveryLog, InMemoryTenantUsage
 from stafett.adapters.queue.memory_reads import InMemoryJobReadModel
 from stafett.adapters.web import routes as web_routes
 from stafett.adapters.web.deps import ControlPlane
@@ -38,10 +39,13 @@ from stafett.adapters.web.security import (
 from stafett.adapters.web.templating import STATIC
 from stafett.config import Settings, get_settings
 from stafett.domain.auth import ApiTokenRepository, ApiTokenService
+from stafett.domain.jobs.limits import EnqueueLimits, LimitedJobService
+from stafett.domain.jobs.ports.input import JobServicePort
 from stafett.domain.jobs.ports.output import (
     DeliveryAttemptLogPort,
     JobReadPort,
     QueueBackend,
+    TenantUsagePort,
 )
 from stafett.domain.jobs.service import JobService, ReplayService
 from stafett.domain.schedules.ports import ScheduleRepository
@@ -110,6 +114,8 @@ def create_app(
     lifespan: Lifespan | None = None,
     session_secret: str | None = None,
     require_api_token: bool = False,
+    limits: EnqueueLimits | None = None,
+    usage: TenantUsagePort | None = None,
 ) -> FastAPI:
     """Assemble the app.
 
@@ -120,6 +126,10 @@ def create_app(
     ``require_api_token`` gates bearer-token enforcement on ``/enqueue`` and
     ``/jobs/{id}``. It is off by default so the in-memory app stays usable with
     no setup, and on for every Postgres deployment.
+
+    ``limits`` turns on enqueue admission control (ADR 0030) for the API path.
+    Off by default for the same reason as the token gate; Postgres deployments
+    get it from settings in ``production_lifespan``.
     """
     app = FastAPI(
         title="Stafett",
@@ -156,8 +166,19 @@ def create_app(
         raise ValueError("a read model is required for non in-memory backends")
 
     job_service = JobService(backend)
+    api_job_service: JobServicePort = job_service
+    if limits is not None:
+        if usage is None:
+            if not isinstance(backend, InMemoryBackend):
+                raise ValueError(
+                    "limits need a tenant usage adapter for non in-memory backends"
+                )
+            usage = InMemoryTenantUsage(backend)
+        api_job_service = LimitedJobService(job_service, usage, limits)
+    # Cron fires bypass admission control (ADR 0030): a throttled tick would
+    # silently drop occurrences, so schedules use the unlimited service.
     schedule_service = ScheduleService(schedule_repository, job_service)
-    app.state.job_service = job_service
+    app.state.job_service = api_job_service
     app.state.schedule_service = schedule_service
     app.state.api_tokens = ApiTokenService(token_repository)
     app.state.require_api_token = require_api_token
@@ -271,10 +292,20 @@ async def production_lifespan(app: FastAPI) -> AsyncIterator[None]:
 
         backend = PgQueuerBackend(pool)
         job_service = JobService(backend)
+        # Admission control (ADR 0030) is always on for Postgres deployments;
+        # schedules keep the unlimited service so cron fires cannot be dropped.
+        api_job_service = LimitedJobService(
+            job_service,
+            PgTenantUsage(pool),
+            EnqueueLimits(
+                rate_per_minute=settings.enqueue_rate_per_minute,
+                max_active=settings.max_active_jobs_per_tenant,
+            ),
+        )
         schedule_service = ScheduleService(PgScheduleRepository(pool), job_service)
         token_service = ApiTokenService(PgApiTokenRepository(pool))
 
-        app.state.job_service = job_service
+        app.state.job_service = api_job_service
         app.state.schedule_service = schedule_service
         app.state.api_tokens = token_service
         # Postgres deployments are the ones that can be reached from the
@@ -297,5 +328,6 @@ app = create_app(lifespan=production_lifespan)
 site_app = create_site_app()
 # Preview / demo on Fly without Postgres. State lives in this process only:
 # auto-stop or restart wipes jobs and API tokens, and nothing delivers callbacks
-# until a real queue + worker are attached.
-memory_app = create_app(require_api_token=True)
+# until a real queue + worker are attached. Default limits apply: the preview
+# is public, and in-process state makes flooding cheap.
+memory_app = create_app(require_api_token=True, limits=EnqueueLimits())

@@ -9,9 +9,12 @@ from stafett.domain.jobs.delivery import (
 from stafett.domain.jobs.errors import (
     CallbackDeliveryError,
     DuplicateDedupeKeyError,
+    EnqueueBacklogFullError,
+    EnqueueRateLimitedError,
     JobNotFoundError,
     UnsafeUrlError,
 )
+from stafett.domain.jobs.limits import EnqueueLimits, LimitedJobService
 from stafett.domain.jobs.models import (
     MAX_DEDUPE_KEY_LENGTH,
     MAX_PRIORITY,
@@ -20,6 +23,7 @@ from stafett.domain.jobs.models import (
     Job,
     JobId,
     JobStatus,
+    RecentEnqueues,
     TenantId,
     new_job_id,
 )
@@ -33,15 +37,20 @@ __all__ = [
     "DeliveryOutcome",
     "DeliveryService",
     "DuplicateDedupeKeyError",
+    "EnqueueBacklogFullError",
     "EnqueueJob",
+    "EnqueueLimits",
+    "EnqueueRateLimitedError",
     "Job",
     "JobId",
     "JobNotFoundError",
     "JobService",
     "JobStatus",
+    "LimitedJobService",
     "MAX_DEDUPE_KEY_LENGTH",
     "MAX_PRIORITY",
     "MIN_PRIORITY",
+    "RecentEnqueues",
     "RetryPolicy",
     "TenantId",
     "UnsafeUrlError",

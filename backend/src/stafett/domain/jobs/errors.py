@@ -39,6 +39,23 @@ class DuplicateDedupeKeyError(Exception):
         super().__init__(f"dedupe key {dedupe_key!r} is already active")
 
 
+class EnqueueRateLimitedError(Exception):
+    """The tenant exceeded its enqueue rate limit (ADR 0030)."""
+
+    def __init__(self, *, limit: int, retry_after_seconds: int) -> None:
+        self.limit = limit
+        self.retry_after_seconds = retry_after_seconds
+        super().__init__(f"enqueue rate limit of {limit} per minute exceeded")
+
+
+class EnqueueBacklogFullError(Exception):
+    """The tenant is at its cap of undelivered jobs (ADR 0030)."""
+
+    def __init__(self, *, limit: int) -> None:
+        self.limit = limit
+        super().__init__(f"backlog cap of {limit} undelivered jobs reached")
+
+
 class UnsafeUrlError(Exception):
     """The URL would reach a private, local, or otherwise unsafe target."""
 

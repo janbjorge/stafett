@@ -3,10 +3,17 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 from typing import Protocol
 
 from stafett.domain.jobs.delivery import CallbackResult, DeliveryAttempt
-from stafett.domain.jobs.models import Job, JobId, JobStatus, TenantId
+from stafett.domain.jobs.models import (
+    Job,
+    JobId,
+    JobStatus,
+    RecentEnqueues,
+    TenantId,
+)
 from stafett.domain.jobs.views import (
     DeadLetterPage,
     EndpointHealth,
@@ -46,6 +53,18 @@ class QueueBackend(Protocol):
         already started or finished. Raises ``JobNotFoundError`` when the job
         is missing for this tenant.
         """
+        ...
+
+
+class TenantUsagePort(Protocol):
+    """Per-tenant counters behind enqueue admission control (ADR 0030)."""
+
+    async def recent_enqueues(
+        self, tenant_id: TenantId, *, since: datetime
+    ) -> RecentEnqueues: ...
+
+    async def active_count(self, tenant_id: TenantId) -> int:
+        """Jobs still owed a delivery: queued, delivering, or retrying."""
         ...
 
 

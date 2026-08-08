@@ -13,6 +13,7 @@ from stafett.adapters.persistence.tokens import (
     MemoryApiTokenRepository,
     PgApiTokenRepository,
 )
+from stafett.adapters.persistence.usage import PgTenantUsage
 
 __all__ = [
     "ApiTokenQueries",
@@ -25,6 +26,7 @@ __all__ = [
     "PgDeliveryAttemptLog",
     "PgJobReadModel",
     "PgScheduleRepository",
+    "PgTenantUsage",
     "ScheduleQueries",
     "open_connection",
     "open_pool",

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 
 from stafett.domain.jobs.delivery import DeliveryAttempt
@@ -13,7 +13,13 @@ from stafett.domain.jobs.errors import (
     JobNotFoundError,
     JobNotReplayableError,
 )
-from stafett.domain.jobs.models import Job, JobId, JobStatus, TenantId
+from stafett.domain.jobs.models import (
+    Job,
+    JobId,
+    JobStatus,
+    RecentEnqueues,
+    TenantId,
+)
 from stafett.domain.jobs.ports.output import DeliveryAttemptLogPort, QueueBackend
 
 _ACTIVE = frozenset({JobStatus.queued, JobStatus.delivering, JobStatus.retrying})
@@ -103,6 +109,28 @@ class InMemoryBackend(QueueBackend):
         for existing in self._jobs.values():
             if existing.status in _ACTIVE and existing.engine_dedupe_key == key:
                 raise DuplicateDedupeKeyError(key)
+
+
+@dataclass(frozen=True, slots=True)
+class InMemoryTenantUsage:
+    """Usage counters over ``InMemoryBackend``. Tests and demos only (ADR 0005)."""
+
+    backend: InMemoryBackend
+
+    async def recent_enqueues(
+        self, tenant_id: TenantId, *, since: datetime
+    ) -> RecentEnqueues:
+        created = [
+            job.created_at
+            for job in self.backend.snapshot(tenant_id)
+            if job.created_at > since
+        ]
+        return RecentEnqueues(count=len(created), oldest_at=min(created, default=None))
+
+    async def active_count(self, tenant_id: TenantId) -> int:
+        return sum(
+            1 for job in self.backend.snapshot(tenant_id) if job.status in _ACTIVE
+        )
 
 
 class InMemoryDeliveryLog(DeliveryAttemptLogPort):

@@ -23,6 +23,8 @@ from stafett.adapters.api.schemas import (
 from stafett.adapters.events import SSE_MEDIA_TYPE, JobChanged, JobEventBroker
 from stafett.domain.jobs.errors import (
     DuplicateDedupeKeyError,
+    EnqueueBacklogFullError,
+    EnqueueRateLimitedError,
     JobNotFoundError,
     UnsafeUrlError,
 )
@@ -84,6 +86,21 @@ _UNAUTHORIZED_RESPONSE = {
                 "private or unsafe network."
             ),
         },
+        429: {
+            "description": (
+                "The tenant is over its enqueue rate limit or its cap of "
+                "undelivered jobs. Rate-limited responses carry a "
+                "`Retry-After` header in seconds; a full backlog clears as "
+                "jobs deliver, die, or are canceled."
+            ),
+            "content": {
+                "application/json": {
+                    "example": {
+                        "detail": "enqueue rate limit of 60 per minute exceeded"
+                    }
+                }
+            },
+        },
     },
 )
 async def enqueue(
@@ -117,6 +134,14 @@ async def enqueue(
             status_code=409,
             detail="dedupe key already active",
         ) from exc
+    except EnqueueRateLimitedError as exc:
+        raise HTTPException(
+            status_code=429,
+            detail=str(exc),
+            headers={"retry-after": str(exc.retry_after_seconds)},
+        ) from exc
+    except EnqueueBacklogFullError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
     return EnqueueResponse.from_job(job)
 
 
