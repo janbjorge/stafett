@@ -85,3 +85,12 @@ def test_default_app_has_no_limits() -> None:
     client = TestClient(create_app())
     for _ in range(5):
         assert _enqueue(client).status_code == 202
+
+
+def test_retry_after_falls_back_to_the_full_window() -> None:
+    # Defensive branch: a rate-limited tenant always has an oldest job in the
+    # window through the API, so exercise the helper directly.
+    from stafett.domain.jobs.limits import RATE_WINDOW, _seconds_until_slot_frees
+    from stafett.domain.jobs.models import utcnow
+
+    assert _seconds_until_slot_frees(None, utcnow()) == int(RATE_WINDOW.total_seconds())

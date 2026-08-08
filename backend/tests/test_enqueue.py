@@ -79,3 +79,15 @@ def test_status_roundtrip_and_missing() -> None:
 
     missing = client.get(f"/jobs/{JobId(uuid.uuid4())}")
     assert missing.status_code == 404
+
+
+def test_enqueue_rejects_oversized_header_value() -> None:
+    client = TestClient(create_app())
+    resp = client.post(
+        "/enqueue",
+        json={
+            "url": "https://example.com/hook",
+            "headers": {"x-big": "v" * 5_000},
+        },
+    )
+    assert resp.status_code == 422

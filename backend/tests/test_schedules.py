@@ -198,3 +198,33 @@ def test_schedules_dashboard_create_and_delete() -> None:
     )
     assert deleted.status_code == 303
     assert "dashboard-cron" not in client.get("/app/schedules").text
+
+
+def test_schedules_api_rejects_reserved_header_prefixes() -> None:
+    client = TestClient(create_app())
+    for name in ("stafett-hops", "webhook-id"):
+        resp = client.post(
+            "/schedules",
+            json={
+                "name": "spoofy",
+                "cron_expression": "0 3 * * *",
+                "url": "https://example.com/x",
+                "headers": {name: "spoof"},
+            },
+        )
+        assert resp.status_code == 422, name
+        assert "reserved prefix" in resp.text
+
+
+def test_schedules_api_rejects_oversized_payload() -> None:
+    client = TestClient(create_app())
+    resp = client.post(
+        "/schedules",
+        json={
+            "name": "big",
+            "cron_expression": "0 3 * * *",
+            "url": "https://example.com/x",
+            "payload": {"blob": "x" * 1_100_000},
+        },
+    )
+    assert resp.status_code == 422

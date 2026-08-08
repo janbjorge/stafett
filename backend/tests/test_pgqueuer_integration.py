@@ -184,3 +184,17 @@ async def test_pgqueuer_retries_then_moves_job_to_dlq(dsn: str) -> None:
             (1, "retry", 503),
             (2, "dead", 503),
         ]
+
+
+async def test_job_hop_roundtrips_through_postgres(dsn: str) -> None:
+    job = Job(
+        tenant_id=TenantId("integration"),
+        url="https://customer.example/jobs",
+        hop=2,
+    )
+    async with open_pool(dsn, max_size=2) as pool:
+        backend = PgQueuerBackend(pool)
+        await backend.enqueue(job)
+        stored = await backend.get(job.tenant_id, job.id)
+    assert stored is not None
+    assert stored.hop == 2
