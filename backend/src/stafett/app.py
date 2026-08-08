@@ -33,6 +33,7 @@ from stafett.adapters.web import routes as web_routes
 from stafett.adapters.web.deps import ControlPlane
 from stafett.adapters.web.security import (
     ImmutableStaticFiles,
+    RequestSizeLimitMiddleware,
     SecurityHeadersMiddleware,
     SseSafeGZipMiddleware,
 )
@@ -216,6 +217,9 @@ def create_app(
         same_site="lax",
         https_only=False,
     )
+    # Outermost on purpose (ADR 0011): an oversized body is refused before the
+    # session is decoded or anything else runs.
+    app.add_middleware(RequestSizeLimitMiddleware)
     return app
 
 
@@ -243,6 +247,7 @@ def create_site_app() -> FastAPI:
         same_site="lax",
         https_only=False,
     )
+    site.add_middleware(RequestSizeLimitMiddleware)
     return site
 
 

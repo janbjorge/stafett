@@ -33,6 +33,15 @@ Enforce size at **two layers**, each with a distinct job. Use binary units:
 
 ## Fly / deploy reminder
 
+**Update 2026-08-08:** Fly Proxy turned out to have no body-size knob, so the
+2 MiB clip is enforced in application middleware instead
+(`RequestSizeLimitMiddleware` in `adapters/web/security.py`, outermost on both
+apps): a declared `Content-Length` over the cap is refused without reading
+the body, and a chunked or lying body is counted mid-stream and cut off with
+`413`. If an edge proxy with a body limit ever fronts the app, keep both.
+
+Original plan below, kept for the record.
+
 **This is not wired yet: apply it when `deploy/` is hardened (Phase 4).**
 - Fly proxy / any nginx in front: set `client_max_body_size 2m;` (or the Fly
   equivalent). It cannot understand "payload field only," so keep semantic

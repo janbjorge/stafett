@@ -17,11 +17,28 @@ section at the end of a working session; keep it short and factual.
 
 **Last updated:** 2026-08-08
 
-**Next action:** Fly Postgres attach (Road to MVP gate 3) — listener must use
-a direct non-pooled DSN. Then the 2 MiB body cap (ADR 0011) and the `pgq run`
-worker Machine.
+**Next action:** prep gates 5-6 so they can land the same day Postgres does
+(worker Machine config, smoke script), then attach Fly Postgres (gate 4,
+listener on a direct non-pooled DSN). Postgres is deliberately deferred:
+it starts costing money the moment it exists, so it goes in last, right
+before the production smoke.
 
-**Just landed:** ADR 0032 — delivery hop counting. Every outbound POST
+**Just landed:** Road to MVP gate: 2 MiB whole-request cap (ADR 0011).
+`RequestSizeLimitMiddleware` in `adapters/web/security.py`, outermost on
+both apps. Declared `Content-Length` over the cap is refused unread; chunked
+or lying bodies are counted mid-stream and cut off. The mid-stream signal is
+an `HTTPException(413)` subclass because FastAPI's body-read block converts
+any other exception from `receive` into a generic 400. The 1 MiB `payload`
+contract (422) is unchanged and tested to still win under the clip.
+
+**Before that:** ADR 0033 — one shared Postgres for every tier. The
+dedicated-Postgres-per-paying-customer model (ADR 0004 paid tier) is
+scrapped; soft tenancy (tenant_id + scoped tokens + admission control, RLS
+later) carries isolation for everyone, and paid differentiates on quotas
+and features. ADR 0017's provision-a-dedicated-deploy billing step is
+obsolete; rewrite when billing is built. MVP gates unchanged.
+
+**Before that:** ADR 0032 — delivery hop counting. Every outbound POST
 carries `stafett-hops: <depth>`; `POST /enqueue` reads it (forwarded by
 handlers that enqueue follow-ups), rejects depth > 3 with 422 "delivery
 chain too deep". Forward-header names may not start `stafett-` or
@@ -212,9 +229,11 @@ listed here does not gate the MVP.
 1. [x] ADR 0030: queue backend stays pgqueuer; fairness plan fixed
 2. [x] Rate limits on `/enqueue` (per token / tenant) + per-tenant backlog
        cap (429 over cap) — one change, same enqueue path
-3. [ ] Fly Postgres attached; **listener on a direct non-pooled DSN**
-4. [ ] 2 MiB whole-request cap in app middleware (ADR 0011; Fly Proxy has no
+3. [x] 2 MiB whole-request cap in app middleware (ADR 0011; Fly Proxy has no
        body-size knob)
+4. [ ] Fly Postgres attached; **listener on a direct non-pooled DSN**.
+       Deliberately last-possible: the moment it exists it costs money, so it
+       waits until gates 5-6 are ready to run right behind it
 5. [ ] Delivery worker (`pgq run`) running on Fly beside the API
 6. [ ] Production smoke: enqueue -> deliver -> status, retry -> DLQ ->
        replay, against the live deploy
@@ -310,6 +329,9 @@ and tutorials (Phase 5), billing, name spelling test.
 - **0032** — Hop counting blocks circular enqueue chains: `stafett-hops`
   on every delivery, +1 per handler enqueue that forwards it, depth > 3
   rejected. `stafett-*` / `webhook-*` reserved in forward headers.
+- **0033** — One shared Postgres for every tier; the dedicated-Postgres-per-
+  paying-customer tier (ADR 0004) is scrapped. Paid differentiates on quotas
+  and features, not infrastructure. RLS planned before paid tenants onboard.
 
 ## Phase 0 defaults (locked)
 
@@ -416,8 +438,9 @@ priority/dedupe work; footgun docs filled.
       in-memory preview (`memory_app`) is live on Fly at `https://stafett.dev`
       with a custom domain and TLS. Postgres-backed deploy still pending.
 - [ ] Fly Postgres (or attach existing): **listener uses direct DSN**, not pooled proxy
-- [ ] Whole-request cap at 2 MiB, per ADR 0011. Fly Proxy has no configurable
-      body-size limit; enforce it in application middleware or add an edge proxy.
+- [x] Whole-request cap at 2 MiB, per ADR 0011. Fly Proxy has no configurable
+      body-size limit, so it is enforced in application middleware
+      (`RequestSizeLimitMiddleware`, outermost on both apps).
 - [x] LICENSE (proprietary, all rights reserved — ADR 0026, not MIT) + README
       with SEO one-liner
 

@@ -231,6 +231,9 @@ The control plane at `/app/schedules` manages the same resources.
 - `401`: bearer token missing, invalid, or revoked
 - `404`: job or schedule not found for the authenticated account
 - `409`: a job with this `queue.dedupe_key` is already queued or in flight
+- `413`: the whole request body is over 2 MiB. The `payload` field itself is
+  capped at 1 MiB (`422`); this coarser limit covers everything else in the
+  request
 - `422`: request validation failed (including an unsafe or non-HTTPS `url`)
 - `429`: enqueue admission control. Either the per-minute rate limit was
   exceeded — the response carries a `Retry-After` header in seconds — or the

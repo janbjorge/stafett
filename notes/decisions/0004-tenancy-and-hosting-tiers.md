@@ -1,6 +1,8 @@
 # 0004: Tenancy & hosting tiers
 
-**Status:** accepted (2026-08-02)
+**Status:** accepted (2026-08-02); superseded in part by 0033 (2026-08-08) —
+the paid dedicated-Postgres tier is dropped, the free-tier soft-tenancy
+design now applies to every tier
 
 ## Decision
 
