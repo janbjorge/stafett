@@ -57,8 +57,10 @@ def test_page_needs_no_session() -> None:
 
 
 def test_page_gives_a_reporting_address() -> None:
+    """Munged, not a bare mailto, so scrapers don't harvest a live address."""
     body = _clients()[0].get(ABUSE_URL_PATH).text
-    assert "abuse@stafett.dev" in body
+    assert "abuse [at] stafett.dev" in body
+    assert "abuse@stafett.dev" not in body
 
 
 def test_page_explains_how_to_identify_our_traffic() -> None:
