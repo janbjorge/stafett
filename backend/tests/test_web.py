@@ -72,7 +72,7 @@ def test_landing_renders_without_a_session() -> None:
 def test_public_site_exposes_only_marketing_docs_and_health() -> None:
     client = TestClient(create_site_app(), follow_redirects=False)
 
-    for path in ("/", "/about", "/docs", "/docs/api-reference", "/health"):
+    for path in ("/", "/about", "/pricing", "/docs", "/docs/api-reference", "/health"):
         assert client.get(path).status_code == 200
 
     for path in ("/enqueue", "/api-docs", "/login", "/app"):
@@ -142,9 +142,27 @@ def test_about_renders_without_a_session() -> None:
     assert "at-least-once" in body
 
 
+def test_pricing_renders_on_both_apps() -> None:
+    for client in (_client(), TestClient(create_site_app(), follow_redirects=False)):
+        response = client.get("/pricing")
+        assert response.status_code == 200
+        body = response.text
+        assert "$8 per million" in body
+        assert "50,000" in body
+        # the free tier's hard cap is part of the offer, not fine print
+        assert "429" in body
+        # at-least-once delivery has to be stated wherever we describe delivery
+        assert "at-least-once" in body.lower()
+        # planned pricing, not live: the preview stays free until billing exists
+        assert "free while we finish billing" in body
+        # jb: the page talks about us only, never about competitors
+        for competitor in ("qstash", "upstash", "hookdeck", "svix", "cloud tasks"):
+            assert competitor not in body.lower()
+
+
 def test_public_pages_share_the_compact_docs_header() -> None:
     client = _client()
-    for path in ("/", "/about", "/docs", "/api-docs"):
+    for path in ("/", "/about", "/pricing", "/docs", "/api-docs"):
         body = client.get(path).text
         assert '<header class="site-header">' in body
         assert '<a class="brand" href="/">STAFETT</a>' in body

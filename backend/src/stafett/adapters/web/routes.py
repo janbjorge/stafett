@@ -239,6 +239,11 @@ async def about(request: Request) -> HTMLResponse:
     return await _render(request, "about.html", with_csrf=False)
 
 
+@public_router.get("/pricing")
+async def pricing(request: Request) -> HTMLResponse:
+    return await _render(request, "pricing.html", with_csrf=False)
+
+
 # --------------------------------------------------------------------- login
 
 
