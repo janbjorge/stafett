@@ -136,6 +136,7 @@ class DeliveryService:
                 payload=job.payload,
                 headers={**job.headers, HOP_HEADER: str(job.hop)},
                 msg_id=str(job.id),
+                tenant_id=job.tenant_id,
             )
         except UnsafeUrlError as exc:
             status_code = None

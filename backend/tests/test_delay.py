@@ -9,7 +9,11 @@ import httpx2
 from pgqueuer import PgQueuer
 from pgqueuer.types import QueueExecutionMode
 
-from stafett.adapters.http import HttpxCallbackClient, StandardWebhooksSigner
+from stafett.adapters.http import (
+    HttpxCallbackClient,
+    StandardWebhooksSigner,
+    TenantFingerprint,
+)
 from stafett.adapters.persistence import (
     PgDeliveryAttemptLog,
     open_connection,
@@ -30,6 +34,7 @@ from stafett.domain.jobs import (
 
 TENANT = TenantId("t1")
 SIGNER = StandardWebhooksSigner.from_secret("whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw")
+FINGERPRINTER = TenantFingerprint.from_secret("whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw")
 
 
 async def test_memory_acquire_due_respects_execute_after() -> None:
@@ -111,7 +116,7 @@ async def test_pgqueuer_stores_future_execute_after_then_delivers(dsn: str) -> N
         ) as client:
             delivery = DeliveryService(
                 backend,
-                HttpxCallbackClient(client, SIGNER),
+                HttpxCallbackClient(client, SIGNER, FINGERPRINTER),
                 RetryPolicy(),
                 PgDeliveryAttemptLog(pool),
             )
@@ -144,7 +149,7 @@ async def test_memory_worker_skips_future_jobs() -> None:
     ) as client:
         delivery = DeliveryService(
             backend,
-            HttpxCallbackClient(client, SIGNER),
+            HttpxCallbackClient(client, SIGNER, FINGERPRINTER),
             RetryPolicy(),
             attempt_log,
         )

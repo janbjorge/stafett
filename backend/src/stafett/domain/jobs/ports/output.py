@@ -76,12 +76,15 @@ class CallbackClientPort(Protocol):
         payload: object,
         headers: Mapping[str, str],
         msg_id: str,
+        tenant_id: TenantId,
     ) -> CallbackResult:
         """Return the callback response metadata.
 
         ``msg_id`` is the stable webhook identifier (job id) used for
-        Standard Webhooks signing. Raise ``CallbackDeliveryError`` when
-        transport fails.
+        Standard Webhooks signing. ``tenant_id`` is attribution only: the
+        implementation derives an opaque fingerprint from it for the
+        ``stafett-tenant`` header (ADR 0034) and never sends it verbatim.
+        Raise ``CallbackDeliveryError`` when transport fails.
         """
         ...
 

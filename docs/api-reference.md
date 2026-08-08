@@ -32,7 +32,7 @@ button. Raw spec: [`/openapi.json`](/openapi.json).
 |---|---:|---|
 | `url` | yes | HTTPS URL, at most 2,048 characters. No userinfo. Localhost, metadata, and private/link-local destinations are rejected (`422` at enqueue; a DNS rebind between accept and deliver marks the job `dead` without retry) |
 | `payload` | no | Any JSON value, at most 1 MiB when compactly encoded; defaults to `null` |
-| `headers` | no | Up to 50 string headers; each value at most 4,096 characters. Names must not start with `stafett-` or `webhook-` (reserved) |
+| `headers` | no | Up to 50 string headers; each value at most 4,096 characters. Names must not start with `stafett-` or `webhook-` (reserved), and origin-describing names are refused: `x-forwarded-*`, `forwarded`, `x-real-ip`, `x-client-ip`, `x-originating-ip`, `x-cluster-client-ip`, `cf-connecting-ip`, `true-client-ip`, `fastly-client-ip`, `host`, `user-agent` |
 | `queue` | no | Queue policy object; omit or pass `{}` for defaults |
 | `queue.delay_seconds` | no | Non-negative integer; defaults to `0` |
 | `queue.priority` | no | Integer from `-100` to `100`; higher values are claimed first; defaults to `0` |
@@ -165,6 +165,8 @@ webhook-id: 018f3b7c-6c4a-7b32-9f21-2c0a5e4d9b11
 webhook-timestamp: 1785772800
 webhook-signature: v1,...
 stafett-hops: 0
+stafett-tenant: 9f24a0e7c31b5d08
+user-agent: Stafett/0.1.0 (+https://stafett.dev/abuse)
 content-type: application/json
 ```
 
@@ -190,6 +192,25 @@ verbatim.
 
 The `stafett-*` and `webhook-*` prefixes are reserved: enqueue `headers`
 using them are rejected with `422`.
+
+## Attribution
+
+Every delivery carries `user-agent: Stafett/<version> (+https://stafett.dev/abuse)`
+and `stafett-tenant`, an opaque 16-character token that is stable for one
+account across jobs and retries. Together they let the receiving side identify
+the traffic, block a single account rather than all of Stafett, and quote
+something we can trace when reporting abuse — pair `stafett-tenant` with the
+`webhook-id` of a specific delivery.
+
+The token is a keyed digest, not the account ID, so it discloses nothing about
+the sender. Stafett sets both headers itself; they cannot be supplied or
+overridden at enqueue.
+
+Because Stafett is a queue rather than a proxy, it never forwards client-IP
+headers: there is no live client behind a delivery, and a destination that
+trusts `x-forwarded-for` from a proxy would otherwise be reading a value the
+enqueuing account chose. Those names are rejected at enqueue and stripped
+before delivery.
 
 ## Schedules (cron → HTTP)
 

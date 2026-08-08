@@ -17,7 +17,11 @@ from standardwebhooks.webhooks import (
     WebhookVerificationError,
 )
 
-from stafett.adapters.http import HttpxCallbackClient, StandardWebhooksSigner
+from stafett.adapters.http import (
+    HttpxCallbackClient,
+    StandardWebhooksSigner,
+    TenantFingerprint,
+)
 from stafett.adapters.queue import InMemoryBackend, InMemoryDeliveryLog, PollingWorker
 from stafett.domain.jobs import DeliveryService, Job, JobStatus, RetryPolicy, TenantId
 
@@ -31,6 +35,7 @@ GOLDEN_SIGNATURE = "v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE="
 
 TENANT = TenantId("t1")
 SIGNER = StandardWebhooksSigner.from_secret(GOLDEN_SECRET)
+FINGERPRINTER = TenantFingerprint.from_secret(GOLDEN_SECRET)
 
 
 def _capture_transport(captured: list[httpx2.Request]) -> httpx2.MockTransport:
@@ -220,7 +225,7 @@ async def test_delivery_signs_body_and_overrides_spoofed_headers() -> None:
     async with httpx2.AsyncClient(transport=_capture_transport(captured)) as client:
         delivery = DeliveryService(
             backend,
-            HttpxCallbackClient(client, SIGNER),
+            HttpxCallbackClient(client, SIGNER, FINGERPRINTER),
             RetryPolicy(),
             InMemoryDeliveryLog(),
         )
@@ -255,11 +260,12 @@ async def test_delivery_signs_edge_case_payloads(
     captured: list[httpx2.Request] = []
 
     async with httpx2.AsyncClient(transport=_capture_transport(captured)) as client:
-        await HttpxCallbackClient(client, SIGNER).post(
+        await HttpxCallbackClient(client, SIGNER, FINGERPRINTER).post(
             "https://example.com/hook",
             payload=payload,
             headers={},
             msg_id="msg_edge",
+            tenant_id=TENANT,
         )
 
     assert captured[0].content == expected_body
@@ -285,7 +291,7 @@ async def test_webhook_id_stable_across_retry_attempts() -> None:
     async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as client:
         delivery = DeliveryService(
             backend,
-            HttpxCallbackClient(client, SIGNER),
+            HttpxCallbackClient(client, SIGNER, FINGERPRINTER),
             RetryPolicy(max_attempts=3),
             InMemoryDeliveryLog(),
         )
@@ -321,11 +327,12 @@ async def test_signed_body_is_exactly_orjson_bytes() -> None:
     payload = {"z": 1, "a": True, "n": None}
 
     async with httpx2.AsyncClient(transport=_capture_transport(captured)) as client:
-        await HttpxCallbackClient(client, SIGNER).post(
+        await HttpxCallbackClient(client, SIGNER, FINGERPRINTER).post(
             "https://example.com/hook",
             payload=payload,
             headers={},
             msg_id="msg_orjson",
+            tenant_id=TENANT,
         )
 
     assert captured[0].content == orjson.dumps(payload)

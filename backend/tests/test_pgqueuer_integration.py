@@ -6,7 +6,11 @@ import httpx2
 from pgqueuer import PgQueuer
 from pgqueuer.types import QueueExecutionMode
 
-from stafett.adapters.http import HttpxCallbackClient, StandardWebhooksSigner
+from stafett.adapters.http import (
+    HttpxCallbackClient,
+    StandardWebhooksSigner,
+    TenantFingerprint,
+)
 from stafett.adapters.persistence import (
     PgDeliveryAttemptLog,
     open_connection,
@@ -17,6 +21,7 @@ from stafett.adapters.queue.pgqueuer_worker import register_delivery_entrypoint
 from stafett.domain.jobs import DeliveryService, Job, JobStatus, RetryPolicy, TenantId
 
 SIGNER = StandardWebhooksSigner.from_secret("whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw")
+FINGERPRINTER = TenantFingerprint.from_secret("whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw")
 
 
 async def test_pgqueuer_delivers_enqueued_job_and_updates_status(dsn: str) -> None:
@@ -48,7 +53,7 @@ async def test_pgqueuer_delivers_enqueued_job_and_updates_status(dsn: str) -> No
         ) as client:
             delivery = DeliveryService(
                 backend,
-                HttpxCallbackClient(client, SIGNER),
+                HttpxCallbackClient(client, SIGNER, FINGERPRINTER),
                 RetryPolicy(),
                 PgDeliveryAttemptLog(pool),
             )
@@ -106,7 +111,7 @@ async def test_pgqueuer_cancel_removes_queued_job_before_delivery(dsn: str) -> N
         ) as client:
             delivery = DeliveryService(
                 backend,
-                HttpxCallbackClient(client, SIGNER),
+                HttpxCallbackClient(client, SIGNER, FINGERPRINTER),
                 RetryPolicy(),
                 PgDeliveryAttemptLog(pool),
             )
@@ -149,7 +154,7 @@ async def test_pgqueuer_retries_then_moves_job_to_dlq(dsn: str) -> None:
         ) as client:
             delivery = DeliveryService(
                 backend,
-                HttpxCallbackClient(client, SIGNER),
+                HttpxCallbackClient(client, SIGNER, FINGERPRINTER),
                 RetryPolicy(
                     max_attempts=2,
                     initial_delay=timedelta(),

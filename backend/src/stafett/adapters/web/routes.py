@@ -244,6 +244,17 @@ async def pricing(request: Request) -> HTMLResponse:
     return await _render(request, "pricing.html", with_csrf=False)
 
 
+@public_router.get("/abuse")
+async def abuse(request: Request) -> HTMLResponse:
+    """Where the delivery User-Agent points (ADR 0034).
+
+    A destination operator reaching this page is not a customer and may be
+    having a bad day, so it stays reachable without a session and says what to
+    send us and how to stop the traffic themselves.
+    """
+    return await _render(request, "abuse.html", with_csrf=False)
+
+
 # --------------------------------------------------------------------- login
 
 

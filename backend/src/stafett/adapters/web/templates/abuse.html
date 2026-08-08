@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+
+{% block title %}Report Stafett abuse{% endblock %}
+
+{% block body %}
+{% include "public_header.html" %}
+<div class="landing">
+  <h1>Getting unwanted traffic from Stafett? Tell us and we will stop it.</h1>
+  <p>
+    Stafett is a hosted delivery queue. Customers hand us a payload and an
+    HTTPS destination, and we POST it there with retries &mdash; delivery is
+    at-least-once, so the same payload can arrive more than once. That means
+    requests reach your server from our addresses, sent on behalf of an account
+    that is not us. If those requests are unwanted, this page is the fastest
+    way to end them.
+  </p>
+  <p>
+    Write to <span class="mono">abuse@stafett.dev</span>. Reports are read by
+    a human, not a queue.
+  </p>
+
+  <section class="landing-section">
+    <div class="eyebrow">Recognising our traffic</div>
+    <p>Every delivery we make carries these headers:</p>
+    <table>
+      <thead>
+        <tr><th>Header</th><th>What it tells you</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="mono">user-agent</td>
+          <td>
+            <span class="mono">Stafett/&lt;version&gt; (+https://stafett.dev/abuse)</span>
+            &mdash; the traffic is ours to deal with
+          </td>
+        </tr>
+        <tr>
+          <td class="mono">stafett-tenant</td>
+          <td>
+            an opaque, stable token for the sending account. Same account, same
+            token, across every job and retry. It identifies one customer to us
+            without disclosing anything about them to you
+          </td>
+        </tr>
+        <tr>
+          <td class="mono">webhook-id</td>
+          <td>the individual delivery, stable across its retries</td>
+        </tr>
+      </tbody>
+    </table>
+    <p>
+      We never forward client-IP headers such as
+      <span class="mono">x-forwarded-for</span>. A queue has no live client
+      behind a delivery, so any address there would be invented. If you see one
+      on a request claiming to be from us, the request is not from us.
+    </p>
+  </section>
+
+  <section class="landing-section">
+    <div class="eyebrow">What to include</div>
+    <ul class="landing-list">
+      <li>
+        the <span class="mono">stafett-tenant</span> value, and one or more
+        <span class="mono">webhook-id</span> values;
+      </li>
+      <li>the destination URL or hostname receiving the traffic;</li>
+      <li>timestamps in UTC, and roughly how many requests over what period;</li>
+      <li>whether the traffic is affecting availability, and how;</li>
+      <li>a way to reach you for follow-up.</li>
+    </ul>
+    <p>
+      A raw log excerpt with the headers intact is ideal. Send what you have
+      &mdash; a report missing the token is still worth sending, it just takes
+      us longer to trace.
+    </p>
+  </section>
+
+  <section class="landing-section">
+    <div class="eyebrow">What we do with it</div>
+    <ul class="landing-list">
+      <li>
+        we acknowledge the report and tell you what we found;
+      </li>
+      <li>
+        we can stop deliveries from a single account without affecting anyone
+        else, and we do that when the traffic is unwanted at the destination;
+      </li>
+      <li>
+        we keep delivery records that let us tie a report to an account, and we
+        act on them rather than asking you to prove intent;
+      </li>
+      <li>
+        sending to destinations the customer does not control violates our
+        terms. Repeat or deliberate abuse ends the account.
+      </li>
+    </ul>
+    <p>
+      Stafett is pre-alpha and small, so we do not yet publish a response-time
+      commitment we would be able to keep under load. What we will say plainly:
+      reports go to people, not a ticket queue, and stopping unwanted traffic
+      takes priority over anything else we are doing.
+    </p>
+  </section>
+
+  <section class="landing-section">
+    <div class="eyebrow">Stopping it yourself, immediately</div>
+    <p>
+      You do not have to wait for us. Reject the request with a
+      <span class="mono">4xx</span> status &mdash; <span class="mono">403</span>
+      is the clearest &mdash; and we stop retrying that delivery at once and
+      move it to the sender's dead-letter queue. The one exception is
+      <span class="mono">429</span>, which we read as "slow down" and retry with
+      backoff; so are <span class="mono">5xx</span> responses and timeouts,
+      since those mean your side is temporarily unavailable rather than
+      refusing.
+    </p>
+    <p>
+      Blocking by <span class="mono">stafett-tenant</span> stops one account
+      while leaving other Stafett senders you may actually want unaffected.
+    </p>
+  </section>
+
+  <section class="landing-section">
+    <div class="eyebrow">Security and legal</div>
+    <p>
+      Vulnerabilities in Stafett itself: <span class="mono">security@stafett.dev</span>.
+      Preservation requests and law-enforcement enquiries:
+      <span class="mono">legal@stafett.dev</span>. Data-protection questions,
+      including requests about personal data that reached you through a
+      delivery, go to <span class="mono">privacy@stafett.dev</span> &mdash;
+      note that for payload contents our customer is the controller and we are
+      their processor.
+    </p>
+  </section>
+
+  <div class="landing-foot">
+    <span>Reports: <span class="mono">abuse@stafett.dev</span></span>
+    <a href="/about">About Stafett</a>
+    <a href="/docs/api-reference">API reference &rarr;</a>
+  </div>
+</div>
+{% endblock %}

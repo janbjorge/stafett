@@ -14,7 +14,11 @@ import httpx2
 from pgqueuer import PgQueuer
 from pgqueuer.types import QueueExecutionMode
 
-from stafett.adapters.http import HttpxCallbackClient, StandardWebhooksSigner
+from stafett.adapters.http import (
+    HttpxCallbackClient,
+    StandardWebhooksSigner,
+    TenantFingerprint,
+)
 from stafett.adapters.persistence import (
     DeliveryAttemptLogQueries,
     JobQueries,
@@ -36,6 +40,7 @@ from stafett.domain.jobs.models import utcnow
 from stafett.domain.jobs.service import ReplayService
 
 SIGNER = StandardWebhooksSigner.from_secret("whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw")
+FINGERPRINTER = TenantFingerprint.from_secret("whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw")
 TENANT = TenantId("integration")
 EXHAUSTED_ATTEMPTS = 3
 
@@ -134,7 +139,7 @@ async def test_replayed_job_delivers_and_keeps_a_full_attempt_log(
         backend = PgQueuerBackend(pool)
         delivery = DeliveryService(
             backend,
-            HttpxCallbackClient(client, SIGNER),
+            HttpxCallbackClient(client, SIGNER, FINGERPRINTER),
             RetryPolicy(
                 max_attempts=2, initial_delay=timedelta(), max_delay=timedelta()
             ),

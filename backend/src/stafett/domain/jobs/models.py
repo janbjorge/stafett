@@ -47,6 +47,12 @@ MAX_DEDUPE_KEY_LENGTH = 256
 HOP_HEADER = "stafett-hops"
 MAX_DELIVERY_HOPS = 3
 
+# Opaque, stable per-tenant attribution carried on every delivery (ADR 0034)
+# so a destination operator can name the sender in an abuse report and block
+# one tenant rather than all of Stafett. The value is derived in the HTTP
+# adapter; the domain only owns the name.
+TENANT_HEADER = "stafett-tenant"
+
 
 @dataclass(frozen=True, slots=True)
 class EnqueueJob:

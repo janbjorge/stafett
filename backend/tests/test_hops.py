@@ -7,13 +7,18 @@ import asyncio
 import httpx2
 from fastapi.testclient import TestClient
 
-from stafett.adapters.http import HttpxCallbackClient, StandardWebhooksSigner
+from stafett.adapters.http import (
+    HttpxCallbackClient,
+    StandardWebhooksSigner,
+    TenantFingerprint,
+)
 from stafett.adapters.queue.memory import InMemoryBackend, InMemoryDeliveryLog
 from stafett.app import create_app
 from stafett.domain.jobs import DeliveryService, Job, RetryPolicy, TenantId
 from stafett.domain.jobs.models import HOP_HEADER, MAX_DELIVERY_HOPS
 
 SIGNER = StandardWebhooksSigner.from_secret("whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw")
+FINGERPRINTER = TenantFingerprint.from_secret("whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw")
 
 
 def _enqueue(
@@ -87,7 +92,7 @@ def test_delivery_posts_carry_the_hop_header() -> None:
         ) as http:
             service = DeliveryService(
                 backend,
-                HttpxCallbackClient(http, SIGNER),
+                HttpxCallbackClient(http, SIGNER, FINGERPRINTER),
                 RetryPolicy(),
                 InMemoryDeliveryLog(),
             )
