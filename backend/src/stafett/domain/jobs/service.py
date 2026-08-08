@@ -21,6 +21,7 @@ from stafett.domain.jobs.errors import (
     UnsafeUrlError,
 )
 from stafett.domain.jobs.models import (
+    HOP_HEADER,
     EnqueueJob,
     Job,
     JobId,
@@ -50,6 +51,7 @@ class JobService:
             execute_after=utcnow() + timedelta(seconds=command.delay_seconds),
             priority=command.priority,
             dedupe_key=command.dedupe_key,
+            hop=command.hop,
         )
         await self.queue.enqueue(job)
         return job
@@ -129,8 +131,10 @@ class DeliveryService:
             await assert_safe_url(job.url)
             result = await self.callbacks.post(
                 job.url,
+                # The hop header rides after the user's headers so it cannot
+                # be shadowed; reserved prefixes are also rejected at enqueue.
                 payload=job.payload,
-                headers=job.headers,
+                headers={**job.headers, HOP_HEADER: str(job.hop)},
                 msg_id=str(job.id),
             )
         except UnsafeUrlError as exc:

@@ -32,7 +32,7 @@ button. Raw spec: [`/openapi.json`](/openapi.json).
 |---|---:|---|
 | `url` | yes | HTTPS URL, at most 2,048 characters. No userinfo. Localhost, metadata, and private/link-local destinations are rejected (`422` at enqueue; a DNS rebind between accept and deliver marks the job `dead` without retry) |
 | `payload` | no | Any JSON value, at most 1 MiB when compactly encoded; defaults to `null` |
-| `headers` | no | Up to 50 string headers; each value at most 4,096 characters |
+| `headers` | no | Up to 50 string headers; each value at most 4,096 characters. Names must not start with `stafett-` or `webhook-` (reserved) |
 | `queue` | no | Queue policy object; omit or pass `{}` for defaults |
 | `queue.delay_seconds` | no | Non-negative integer; defaults to `0` |
 | `queue.priority` | no | Integer from `-100` to `100`; higher values are claimed first; defaults to `0` |
@@ -143,7 +143,11 @@ timeout thirty seconds.
 - Other non-`2xx` responses move the job directly to `dead`.
 - A retryable failure on the final configured attempt also moves to `dead`.
 
-Delivery is at-least-once. Destinations must tolerate repeats.
+Delivery is typically exactly once. An attempt that cannot be verified (a
+timeout, or a dropped connection after the request went out) is retried
+rather than dropped, so the contract is formally at-least-once and
+destinations must tolerate repeats. Dedupe on `webhook-id` when repeats
+matter.
 
 ## Dead-letter and replay
 
@@ -160,6 +164,7 @@ Every attempt follows the Standard Webhooks signing contract:
 webhook-id: 018f3b7c-6c4a-7b32-9f21-2c0a5e4d9b11
 webhook-timestamp: 1785772800
 webhook-signature: v1,...
+stafett-hops: 0
 content-type: application/json
 ```
 
@@ -171,6 +176,20 @@ override any conflicting values in the enqueue request.
 Verify over the raw request body with a Standard Webhooks-compatible library.
 Do not parse and re-encode the JSON before verification. Third-party APIs ignore
 these headers; pass their auth in `headers` instead.
+
+## Loop protection
+
+`stafett-hops` is the job's chain depth: 0 for a job enqueued from outside
+Stafett, one more for each enqueue made from inside a delivery handler. If
+your handler enqueues follow-up work, forward the header on that enqueue.
+Chains keep working; an enqueue more than 3 hops from its origin returns
+`422 "delivery chain too deep"`, which is what an accidental enqueue loop
+looks like. A fresh enqueue without the header always starts at 0, so the
+guard only catches handlers that forward it; do not enqueue what you received
+verbatim.
+
+The `stafett-*` and `webhook-*` prefixes are reserved: enqueue `headers`
+using them are rejected with `422`.
 
 ## Schedules (cron → HTTP)
 

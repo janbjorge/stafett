@@ -43,7 +43,8 @@ async def create_schedule(
     """Register a recurring HTTPS delivery.
 
     Each fire enqueues a normal Stafett job with the same delivery, retry, and
-    signing contract as ``POST /enqueue``. Delivery is **at-least-once**.
+    signing contract as ``POST /enqueue``: typically delivered exactly once,
+    retried when an attempt cannot be verified (**at-least-once**).
     """
     try:
         schedule = await service.create(

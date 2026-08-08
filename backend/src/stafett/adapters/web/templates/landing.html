@@ -17,9 +17,12 @@
   -H 'Content-Type: application/json' \
   -d '{"url":"https://api.example.com/hooks/ship","payload":{"order":42}}'</pre>
   <p>
-    Delivery is <strong>at-least-once</strong>: the same job can arrive more
-    than once, so destinations must tolerate repeats (idempotent handlers, or
-    an idempotency key the remote API accepts).
+    Deliveries typically arrive <strong>exactly once</strong>. When an attempt
+    fails in a way we cannot verify (a timeout, or a dropped connection after
+    the request went out), Stafett retries rather than risk losing the job, so
+    the same job can occasionally arrive more than once (at-least-once).
+    Idempotent handlers, or an idempotency key the remote API accepts, make
+    repeats harmless.
   </p>
   <div class="landing-actions">
     {% if not public_site_only %}
@@ -156,7 +159,7 @@ content-type: application/json
   </section>
 
   <div class="landing-foot">
-    <span>Pre-alpha. Delivery is at-least-once, so destinations must tolerate repeats.</span>
+    <span>Pre-alpha. Typically delivered once; retried when in doubt, so destinations must tolerate repeats.</span>
     <a href="/about">About Stafett</a>
     <a href="/docs">Get started &rarr;</a>
   </div>

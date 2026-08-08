@@ -67,7 +67,11 @@ documentation shell, so the OpenAPI explorer lives at `/api-docs`.
 
 ## Rules
 - **Never invent crypto.** HMAC signing follows the Standard Webhooks spec.
-- **Delivery is at-least-once.** Consumers must be idempotent — say so in every doc.
+- **Delivery copy leads with "typically once" (ADR 0031).** Semantics stay
+  at-least-once: an attempt Stafett cannot verify is retried rather than
+  dropped, so duplicates are possible and consumers must be idempotent. Every
+  doc that describes delivery says so, keeps the term "at-least-once", and
+  never claims exactly-once.
 - **LISTEN/NOTIFY needs a direct, non-pooled connection.** pgbouncer transaction
   pooling breaks listeners. Never route the listener through the pool.
 - **Scope is frozen.** No DAGs/workflows, inbound webhook gateway, or broad

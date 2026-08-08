@@ -33,12 +33,22 @@ CREATE TABLE IF NOT EXISTS stafett_jobs (
     -- monotonic across replays.
     attempt_offset INTEGER NOT NULL DEFAULT 0
         CONSTRAINT stafett_jobs_attempt_offset_check CHECK (attempt_offset >= 0),
+    -- Delivery chain depth (ADR 0032): 0 for jobs enqueued from outside
+    -- Stafett, +1 for each enqueue made from inside a delivery handler.
+    hop INTEGER NOT NULL DEFAULT 0
+        CONSTRAINT stafett_jobs_hop_check CHECK (hop >= 0),
     created_at TIMESTAMPTZ NOT NULL,
     execute_after TIMESTAMPTZ NOT NULL,
     -- Ledger "Updated" column; cannot be derived from attempts (queued jobs
     -- have none yet).
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Idempotent catch-up for databases created before the column existed
+-- (CREATE TABLE IF NOT EXISTS does not add columns to an existing table).
+ALTER TABLE stafett_jobs
+    ADD COLUMN IF NOT EXISTS hop INTEGER NOT NULL DEFAULT 0
+        CONSTRAINT stafett_jobs_hop_check CHECK (hop >= 0);
 
 CREATE INDEX IF NOT EXISTS stafett_jobs_tenant_created_idx
     ON stafett_jobs (tenant_id, created_at DESC);

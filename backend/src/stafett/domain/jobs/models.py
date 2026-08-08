@@ -39,6 +39,14 @@ MIN_PRIORITY = -100
 MAX_PRIORITY = 100
 MAX_DEDUPE_KEY_LENGTH = 256
 
+# Delivery chain depth (ADR 0032). Every outbound delivery carries
+# HOP_HEADER; an enqueue that arrives with it is one hop deeper than the
+# delivery that triggered it, and depth beyond MAX_DELIVERY_HOPS is rejected
+# so an accidental enqueue loop cannot run away. No "x-" prefix: RFC 6648
+# deprecated it, and Standard Webhooks / Stripe / Svix all ship bare names.
+HOP_HEADER = "stafett-hops"
+MAX_DELIVERY_HOPS = 3
+
 
 @dataclass(frozen=True, slots=True)
 class EnqueueJob:
@@ -48,6 +56,8 @@ class EnqueueJob:
     delay_seconds: int = 0
     priority: int = 0
     dedupe_key: str | None = None
+    # Chain depth (ADR 0032): 0 when enqueued from outside Stafett.
+    hop: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,6 +89,10 @@ class Job:
     # When unset the engine dedupes on ``str(id)`` so a replay can still
     # re-enqueue with a qualified key.
     dedupe_key: str | None = None
+    # Delivery chain depth (ADR 0032), carried on every outbound POST as
+    # HOP_HEADER so a handler that enqueues from inside a delivery can be
+    # stopped before it loops.
+    hop: int = 0
 
     @property
     def is_replayable(self) -> bool:

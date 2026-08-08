@@ -79,9 +79,11 @@ signing, then holds anything that runs out of attempts in a replayable
 dead-letter queue. The destination can be your app or a third-party API —
 pass auth in `headers` when the remote expects it.
 
-**Delivery is at-least-once** — the same job can arrive more than once, so
-destinations must tolerate repeats. The `webhook-id` header is the job id and
-is a stable idempotency key across retries.
+Deliveries typically arrive **exactly once**. When an attempt fails in a way
+Stafett cannot verify (a timeout, or a dropped connection after the request
+went out), we retry rather than risk losing the job, so the same job can
+occasionally arrive more than once (at-least-once). The `webhook-id` header is
+the job id and is a stable idempotency key across retries.
 
 Authenticate with a tenant API token (`Authorization: Bearer stf_…`) created in
 the control plane.

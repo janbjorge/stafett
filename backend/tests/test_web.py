@@ -421,7 +421,8 @@ def test_job_detail_always_states_the_privacy_and_idempotency_contract() -> None
         in response.text
     )
     assert "Consumers must be idempotent" in response.text
-    assert "delivery is at-least-once" in response.text
+    assert "delivery is typically once" in response.text
+    assert "at-least-once" in response.text
 
 
 def test_job_detail_404s_for_an_unknown_job() -> None:

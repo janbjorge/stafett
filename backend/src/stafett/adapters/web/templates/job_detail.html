@@ -40,7 +40,8 @@
 #}
 <div class="notice">
   Payload, callback headers, and signing keys are never stored or displayed.
-  Consumers must be idempotent: delivery is at-least-once.
+  Consumers must be idempotent: delivery is typically once, but a job is
+  retried when an attempt cannot be verified (at-least-once).
 </div>
 
 {% if job.status == 'dead' %}

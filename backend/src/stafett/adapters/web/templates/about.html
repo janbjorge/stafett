@@ -26,8 +26,9 @@
     <p>
       The delivery engine is <a href="https://github.com/janbjorge/pgqueuer">pgqueuer</a>,
       an open-source job-queue library by the same maintainer. Stafett wraps it
-      in plain HTTP and a delivery contract: at-least-once, signed, retried,
-      and never silently dropped.
+      in plain HTTP and a delivery contract: signed, never silently dropped,
+      typically delivered exactly once, and retried whenever an attempt cannot
+      be verified (at-least-once).
     </p>
   </section>
 

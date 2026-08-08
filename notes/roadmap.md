@@ -21,7 +21,22 @@ section at the end of a working session; keep it short and factual.
 a direct non-pooled DSN. Then the 2 MiB body cap (ADR 0011) and the `pgq run`
 worker Machine.
 
-**Just landed:** Enqueue admission control (ADR 0030, Road to MVP gate 2).
+**Just landed:** ADR 0032 — delivery hop counting. Every outbound POST
+carries `stafett-hops: <depth>`; `POST /enqueue` reads it (forwarded by
+handlers that enqueue follow-ups), rejects depth > 3 with 422 "delivery
+chain too deep". Forward-header names may not start `stafett-` or
+`webhook-` (422, spoof guard). `stafett_jobs.hop` column added with an
+idempotent ALTER catch-up. Detection needs the handler to forward the
+header; fresh unheadered enqueues start at 0 by design.
+
+**Before that:** ADR 0031 — delivery contract copy leads with "typically
+once": ambiguous attempts (timeout, dropped connection) are retried rather
+than dropped, duplicates possible, "at-least-once" kept in parentheses and
+never dropped from delivery descriptions. Semantics unchanged (ADR 0012).
+Applied to landing/about/job-detail copy, OpenAPI descriptions, public docs,
+and the AGENTS.md rule. Never claim exactly-once.
+
+**Before that:** Enqueue admission control (ADR 0030, Road to MVP gate 2).
 `LimitedJobService` decorates the job service on the API path only:
 per-tenant rate limit (count of `stafett_jobs.created_at` in the last
 minute) and backlog cap (count of queued/delivering/retrying). Over limit is
@@ -289,6 +304,12 @@ and tutorials (Phase 5), billing, name spelling test.
   Fairness: admission control (rate limits + per-tenant backlog cap) gates
   MVP; dispatch fairness via upstream pgqueuer fairness key gates the public
   free tier only.
+- **0031** — Delivery copy leads with "typically once, retried when an
+  attempt cannot be verified"; semantics stay at-least-once (ADR 0012) and
+  exactly-once is never claimed.
+- **0032** — Hop counting blocks circular enqueue chains: `stafett-hops`
+  on every delivery, +1 per handler enqueue that forwards it, depth > 3
+  rejected. `stafett-*` / `webhook-*` reserved in forward headers.
 
 ## Phase 0 defaults (locked)
 

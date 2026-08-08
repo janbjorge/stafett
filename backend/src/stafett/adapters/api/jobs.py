@@ -28,7 +28,15 @@ from stafett.domain.jobs.errors import (
     JobNotFoundError,
     UnsafeUrlError,
 )
-from stafett.domain.jobs.models import EnqueueJob, Job, JobId, JobStatus, TenantId
+from stafett.domain.jobs.models import (
+    HOP_HEADER,
+    MAX_DELIVERY_HOPS,
+    EnqueueJob,
+    Job,
+    JobId,
+    JobStatus,
+    TenantId,
+)
 from stafett.domain.jobs.ports.input import JobServicePort
 
 router = APIRouter(tags=["jobs"], dependencies=[Depends(bearer_scheme)])
@@ -58,7 +66,10 @@ _UNAUTHORIZED_RESPONSE = {
     "/enqueue",
     status_code=202,
     summary="Enqueue a job",
-    response_description="The job was accepted and will be delivered at least once.",
+    response_description=(
+        "The job was accepted and will be delivered, typically exactly once "
+        "and retried when an attempt cannot be verified."
+    ),
     responses={
         202: {
             "content": {
@@ -82,8 +93,11 @@ _UNAUTHORIZED_RESPONSE = {
         },
         422: {
             "description": (
-                "The request body failed validation, or `url` targets a "
-                "private or unsafe network."
+                "The request body failed validation, `url` targets a private "
+                "or unsafe network, a forwarded header uses a reserved prefix "
+                "(`stafett-*`, `webhook-*`), or the enqueue is more than "
+                f"{MAX_DELIVERY_HOPS} delivery hops from its origin "
+                "(a circular enqueue chain, see the `stafett-hops` header)."
             ),
         },
         429: {
@@ -104,6 +118,7 @@ _UNAUTHORIZED_RESPONSE = {
     },
 )
 async def enqueue(
+    request: Request,
     body: EnqueueRequest,
     service: JobServiceDependency,
     tenant: TenantDependency,
@@ -112,9 +127,24 @@ async def enqueue(
 
     Stafett stores the job and POSTs your `payload` to `url` with
     retries, exponential backoff, and Standard Webhooks signing. Delivery is
-    **at-least-once**, so destinations must tolerate repeats. Poll `status_url`
-    to follow the outcome.
+    typically exactly once; an attempt that cannot be verified is retried
+    rather than dropped (**at-least-once**), so destinations must tolerate
+    repeats. Poll `status_url` to follow the outcome.
+
+    Every delivery carries a `stafett-hops` header. If your handler
+    enqueues follow-up work, forward that header: chains keep working, while
+    an accidental enqueue loop is cut off after a few hops (422).
     """
+    hop = _next_hop(request)
+    if hop > MAX_DELIVERY_HOPS:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"delivery chain too deep: this enqueue is {hop} hops from "
+                f"its origin and the limit is {MAX_DELIVERY_HOPS}; this "
+                "usually means a handler is re-enqueueing what it received"
+            ),
+        )
     try:
         job = await service.enqueue(
             tenant,
@@ -125,6 +155,7 @@ async def enqueue(
                 delay_seconds=body.queue.delay_seconds,
                 priority=body.queue.priority,
                 dedupe_key=body.queue.dedupe_key,
+                hop=hop,
             ),
         )
     except UnsafeUrlError as exc:
@@ -143,6 +174,24 @@ async def enqueue(
     except EnqueueBacklogFullError as exc:
         raise HTTPException(status_code=429, detail=str(exc)) from exc
     return EnqueueResponse.from_job(job)
+
+
+def _next_hop(request: Request) -> int:
+    """Chain depth for this enqueue: one past the delivery that triggered it.
+
+    The header is only present when the caller sits inside a delivery handler
+    and forwarded it (ADR 0032). Absent, negative, or unparsable values mean
+    a fresh chain; being forgiving here can only under-count, and the cap is
+    a loop guard rather than an accounting invariant.
+    """
+    raw = request.headers.get(HOP_HEADER)
+    if raw is None:
+        return 0
+    try:
+        hops = int(raw)
+    except ValueError:
+        return 0
+    return hops + 1 if hops >= 0 else 0
 
 
 @router.get(

@@ -26,10 +26,10 @@ class JobQueries:
             """
             INSERT INTO stafett_jobs (
                 id, tenant_id, url, payload, headers, status,
-                attempts, created_at, execute_after, priority, dedupe_key
+                attempts, created_at, execute_after, priority, dedupe_key, hop
             )
             VALUES (
-                $1, $2, $3, $4::jsonb, $5::jsonb, $6, $7, $8, $9, $10, $11
+                $1, $2, $3, $4::jsonb, $5::jsonb, $6, $7, $8, $9, $10, $11, $12
             )
             """,
             job.id,
@@ -43,6 +43,7 @@ class JobQueries:
             job.execute_after,
             job.priority,
             job.dedupe_key,
+            job.hop,
         )
 
     async def get(self, tenant_id: TenantId, job_id: JobId) -> Job | None:
@@ -139,4 +140,5 @@ def _job_from_record(row: asyncpg.Record) -> Job:
         attempt_offset=row["attempt_offset"],
         priority=row["priority"],
         dedupe_key=row["dedupe_key"],
+        hop=row["hop"],
     )

@@ -88,8 +88,11 @@ curl -X POST https://api.stafett.dev/enqueue \
   }'
 ```
 
-Delivery is at-least-once. The same job may arrive more than once, so make the
-destination tolerate repeats.
+Deliveries typically arrive exactly once. When an attempt fails in a way
+Stafett cannot verify (a timeout, or a dropped connection after the request
+went out), we retry rather than risk losing the job, so the same job can
+occasionally arrive more than once (at-least-once). Make the destination
+tolerate repeats; the `webhook-id` header is a stable idempotency key.
 
 See the [API reference](/docs/api-reference) for fields, limits, retries,
 cancel, and schedules, or try the [OpenAPI explorer](/api-docs).

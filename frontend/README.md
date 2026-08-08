@@ -59,6 +59,7 @@ fragment when signalled, because the server cannot know each client's filter.
   attempt budget, and a view column on the ledger. Tests pin both.
 - Never render a payload, callback header, or signing key. The read projections
   deliberately do not select them.
-- Say "at-least-once" wherever delivery is described. Job detail carries this
-  notice unconditionally.
+- Delivery copy follows ADR 0031 wherever delivery is described: typically
+  once, retried when an attempt cannot be verified, with "at-least-once" kept
+  in the text. Job detail carries this notice unconditionally.
 - Dark mode is explicitly out of scope.

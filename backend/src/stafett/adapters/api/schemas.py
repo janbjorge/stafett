@@ -38,6 +38,27 @@ MAX_URL_LENGTH = 2048
 MAX_HEADER_COUNT = 50
 MAX_HEADER_VALUE_LENGTH = 4096
 
+# Stafett injects stafett-* (hop counting, ADR 0032) and webhook-* (Standard
+# Webhooks signing, ADR 0016) on every delivery, so forwarded headers must not
+# be able to spoof either namespace. x-stafett-* is reserved as well so a
+# look-alike of the RFC 6648-deprecated form cannot pose as ours.
+RESERVED_HEADER_PREFIXES = ("stafett-", "x-stafett-", "webhook-")
+
+
+def _validated_forward_headers(value: dict[str, str]) -> dict[str, str]:
+    if len(value) > MAX_HEADER_COUNT:
+        raise ValueError(f"at most {MAX_HEADER_COUNT} headers are allowed")
+    for name, header_value in value.items():
+        if name.lower().startswith(RESERVED_HEADER_PREFIXES):
+            raise ValueError(
+                f"header {name!r} uses a reserved prefix "
+                f"({', '.join(f'{p}*' for p in RESERVED_HEADER_PREFIXES)})"
+            )
+        if len(header_value) > MAX_HEADER_VALUE_LENGTH:
+            raise ValueError(f"header {name!r} exceeds {MAX_HEADER_VALUE_LENGTH} bytes")
+    return value
+
+
 HttpsUrl = Annotated[
     AnyHttpUrl,
     UrlConstraints(allowed_schemes=["https"], max_length=MAX_URL_LENGTH),
@@ -136,14 +157,7 @@ class EnqueueRequest(BaseModel):
     @field_validator("headers")
     @classmethod
     def _headers_within_limits(cls, value: dict[str, str]) -> dict[str, str]:
-        if len(value) > MAX_HEADER_COUNT:
-            raise ValueError(f"at most {MAX_HEADER_COUNT} headers are allowed")
-        for name, header_value in value.items():
-            if len(header_value) > MAX_HEADER_VALUE_LENGTH:
-                raise ValueError(
-                    f"header {name!r} exceeds {MAX_HEADER_VALUE_LENGTH} bytes"
-                )
-        return value
+        return _validated_forward_headers(value)
 
 
 class EnqueueResponse(BaseModel):
@@ -240,14 +254,7 @@ class CreateScheduleRequest(BaseModel):
     @field_validator("headers")
     @classmethod
     def _headers_within_limits(cls, value: dict[str, str]) -> dict[str, str]:
-        if len(value) > MAX_HEADER_COUNT:
-            raise ValueError(f"at most {MAX_HEADER_COUNT} headers are allowed")
-        for name, header_value in value.items():
-            if len(header_value) > MAX_HEADER_VALUE_LENGTH:
-                raise ValueError(
-                    f"header {name!r} exceeds {MAX_HEADER_VALUE_LENGTH} bytes"
-                )
-        return value
+        return _validated_forward_headers(value)
 
 
 class ScheduleResponse(BaseModel):
