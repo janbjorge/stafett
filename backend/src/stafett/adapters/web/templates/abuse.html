@@ -8,7 +8,7 @@
   <h1>Getting unwanted traffic from Stafett? Tell us and we will stop it.</h1>
   <p>
     Stafett is a hosted delivery queue. Customers hand us a payload and an
-    HTTPS destination, and we POST it there with retries &mdash; delivery is
+    HTTPS destination, and we POST it there with retries. Delivery is
     at-least-once, so the same payload can arrive more than once. That means
     requests reach your server from our addresses, sent on behalf of an account
     that is not us. If those requests are unwanted, this page is the fastest
@@ -30,8 +30,8 @@
         <tr>
           <td class="mono">user-agent</td>
           <td>
-            <span class="mono">Stafett/&lt;version&gt; (+https://stafett.dev/abuse)</span>
-            &mdash; the traffic is ours to deal with
+            <span class="mono">Stafett/&lt;version&gt; (+https://stafett.dev/abuse)</span>:
+            the traffic is ours to deal with
           </td>
         </tr>
         <tr>
@@ -69,8 +69,8 @@
       <li>a way to reach you for follow-up.</li>
     </ul>
     <p>
-      A raw log excerpt with the headers intact is ideal. Send what you have
-      &mdash; a report missing the token is still worth sending, it just takes
+      A raw log excerpt with the headers intact is ideal. Send what you have.
+      A report missing the token is still worth sending, it just takes
       us longer to trace.
     </p>
   </section>
@@ -106,8 +106,8 @@
     <div class="eyebrow">Stopping it yourself, immediately</div>
     <p>
       You do not have to wait for us. Reject the request with a
-      <span class="mono">4xx</span> status &mdash; <span class="mono">403</span>
-      is the clearest &mdash; and we stop retrying that delivery at once and
+      <span class="mono">4xx</span> status (<span class="mono">403</span>
+      is the clearest) and we stop retrying that delivery at once and
       move it to the sender's dead-letter queue. The one exception is
       <span class="mono">429</span>, which we read as "slow down" and retry with
       backoff; so are <span class="mono">5xx</span> responses and timeouts,
@@ -127,8 +127,8 @@
       Preservation requests and law-enforcement enquiries:
       <span class="mono">legal@stafett.dev</span>. Data-protection questions,
       including requests about personal data that reached you through a
-      delivery, go to <span class="mono">privacy@stafett.dev</span> &mdash;
-      note that for payload contents our customer is the controller and we are
+      delivery, go to <span class="mono">privacy@stafett.dev</span>. For
+      payload contents, our customer is the controller and we are
       their processor.
     </p>
   </section>
