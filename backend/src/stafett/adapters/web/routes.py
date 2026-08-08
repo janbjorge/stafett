@@ -604,7 +604,7 @@ def _replay_summary(replayed: Sequence[JobId], skipped: Sequence[JobId]) -> str:
         return "Nothing selected."
     parts = [f"Replayed {len(replayed)} job(s)."]
     if skipped:
-        parts.append(f"{len(skipped)} skipped — no longer dead-lettered.")
+        parts.append(f"{len(skipped)} skipped: no longer dead-lettered.")
     return " ".join(parts)
 
 
