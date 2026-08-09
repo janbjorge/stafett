@@ -69,7 +69,7 @@ async def _login_page(
         next_url=next_url,
         error=error,
         # Which halves of the form to draw. A deployment can have either, both,
-        # or — before anything is configured — neither.
+        # or (before anything is configured) neither.
         magic_link_enabled=settings.magic_link_login_enabled,
         password_enabled=settings.dashboard_enabled,
         signup_enabled=settings.signup_enabled,
@@ -94,8 +94,8 @@ async def login(
     target = _safe_next(next)
 
     # A stale token on the *login* form must not dead-end in a 403. The session
-    # is empty in exactly the cases that matter — cookie cleared, session
-    # expired, or the server restarted with a different signing key — so the form
+    # is empty in exactly the cases that matter (cookie cleared, session
+    # expired, or the server restarted with a different signing key), so the form
     # the operator is looking at can never succeed, and a 403 gives them no way
     # out but a manual reload. Re-render with a freshly minted token instead;
     # there is no privileged action to protect until the password checks out.
@@ -212,7 +212,7 @@ async def _request_login_link(
         # Safe to report: it says nothing about who has an account.
         return no_store(await _login_page(request, next_url=target, error=str(exc)))
 
-    # Per address, the domain already refuses one link a minute — that protects
+    # Per address, the domain already refuses one link a minute: that protects
     # a third party from being mailed repeatedly. This is the other half: one
     # client cycling through many addresses (ADR 0042).
     subject = _client_subject(request)
@@ -287,7 +287,7 @@ async def verify_login(
     """Redeem a login link.
 
     A GET that changes state, which is what a link in an email can be. The
-    token is single-use, so a mail scanner that follows links burns it — the
+    token is single-use, so a mail scanner that follows links burns it. The
     person then asks for another one, which is the accepted trade for one-click
     login (ADR 0037).
     """
@@ -341,7 +341,7 @@ async def impersonate(
     """Staff-only dev shortcut: become a customer account with no email hop.
 
     Only reachable from an already-authenticated operator-password session,
-    and only while ``STAFETT_EMAIL_LOG_LINKS`` is set — the same flag that
+    and only while ``STAFETT_EMAIL_LOG_LINKS`` is set: the same flag that
     marks this deployment as having no real email provider (ADR 0037). Turning
     that flag off turns this off too, on purpose: it has no place once real
     customers exist.
@@ -413,7 +413,7 @@ def _masked(value: str) -> str:
     """A log-safe fragment of an address.
 
     Authentication events have to be reviewable (OWASP Authentication), and an
-    address — email or IP — is personal data that a log is a poor place to
+    address (email or IP) is personal data that a log is a poor place to
     keep. Enough to correlate two lines, never enough to reconstruct.
     """
     if "@" in value:

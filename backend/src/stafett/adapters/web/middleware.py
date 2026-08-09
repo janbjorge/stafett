@@ -21,8 +21,8 @@ SSE_PATH_PREFIX = "/events/"
 STATIC_CACHE_CONTROL = "public, max-age=31536000, immutable"
 
 # Default for everything that is not a static file. Rendered HTML is
-# session-dependent — a docs page swaps its whole shell once an operator logs in
-# — and it embeds content-addressed asset URLs, so a copy kept across a deploy
+# session-dependent (a docs page swaps its whole shell once an operator logs in)
+# and it embeds content-addressed asset URLs, so a copy kept across a deploy
 # would go on requesting assets that have moved. Static responses set their own
 # far-future policy and keep it, because an explicit header wins below.
 DEFAULT_CACHE_CONTROL = "no-store"
@@ -40,7 +40,7 @@ DEFAULT_CACHE_CONTROL = "no-store"
 # permit any executable inline script.
 #
 # Note that style-src also governs style *attributes*, so templates cannot use
-# inline styles either — dynamic sizing goes through CSS classes.
+# inline styles either: dynamic sizing goes through CSS classes.
 FONT_STYLE_ORIGIN = "https://fonts.googleapis.com"
 FONT_FILE_ORIGIN = "https://fonts.gstatic.com"
 
@@ -119,7 +119,7 @@ class RequestSizeLimitMiddleware:
     """Reject request bodies over 2 MiB with 413 before a worker buffers them.
 
     A declared ``Content-Length`` over the cap is refused without reading the
-    body at all. A chunked body — or one whose declared length lies — is
+    body at all. A chunked body, or one whose declared length lies, is
     counted as it streams and cut off at the same threshold, which matters
     because FastAPI buffers the whole body before any validator runs. The
     semantic 1 MiB payload contract stays in the enqueue schema (ADR 0011);
@@ -198,7 +198,7 @@ class SseSafeGZipMiddleware:
     Starlette's ``GZipMiddleware`` compresses a streaming body without flushing
     per chunk, so an event-stream would sit in the compressor's buffer and the
     client would never see a live update. The decision has to be made before the
-    response exists, so the response content-type is not available to key on —
+    response exists, so the response content-type is not available to key on:
     only the request is.
 
     Two request shapes are excluded. The dashboard stream lives under a known
@@ -252,8 +252,8 @@ def no_store(response: Response) -> Response:
 
     ``SecurityHeadersMiddleware`` already defaults every non-static response to
     this, so calling it is belt and braces. It stays on the authenticated pages
-    because there it is a requirement — a shared cache or the browser's back
-    button must not resurface operator data after log-out — rather than the
+    because there it is a requirement (a shared cache or the browser's back
+    button must not resurface operator data after log-out), rather than the
     freshness convenience the default provides.
     """
     response.headers["cache-control"] = "no-store"

@@ -41,7 +41,7 @@ def current_tenant(request: Request) -> TenantId:
 
     A customer session carries the tenant its account owns (ADR 0037). The
     operator-password session (ADR 0022) is internal staff access with no
-    account behind it, so it keeps looking at the default tenant — which is
+    account behind it, so it keeps looking at the default tenant, which is
     also what the fully in-memory app and its tests run as.
 
     Read from the signed session and never from a query parameter or header:

@@ -142,7 +142,7 @@ def client_ip(request: Request, *, trusted_header: str | None = None) -> str:
 
     ``X-Forwarded-For`` is **not** read unless a deployment names the header it
     trusts. Any client can send that header, so an unconditional read would let
-    an attacker reset their own counter at will — the classic way a hand-rolled
+    an attacker reset their own counter at will, the classic way a hand-rolled
     limiter turns into decoration. On Fly the trusted header is ``Fly-Client-IP``.
 
     A request with no address at all (ASGI allows it) counts as one shared

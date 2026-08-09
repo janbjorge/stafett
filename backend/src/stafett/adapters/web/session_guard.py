@@ -1,7 +1,7 @@
 """Session freshness and revocation, enforced once for every request.
 
 A signed cookie is self-contained: the browser holds it, we only verify it. That
-buys statelessness and costs the two things OWASP Session Management asks for —
+buys statelessness and costs the two things OWASP Session Management asks for:
 an idle timeout the server enforces, and a logout that actually ends the session
 rather than asking the browser to forget it.
 
@@ -13,7 +13,7 @@ Both are bolted on here rather than in each handler:
   every worker, at the cost of one indexed lookup per authenticated request.
 
 The middleware does not reject anything. It **empties** the session, which is
-the state every existing guard already handles — ``is_authenticated`` goes
+the state every existing guard already handles: ``is_authenticated`` goes
 false, ``_require_operator`` bounces to the login form, ``current_tenant`` falls
 back. A handler cannot forget a check it never has to make.
 """

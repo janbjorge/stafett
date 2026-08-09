@@ -415,8 +415,8 @@ async def job_event_stream(
     """Push shell updates, and nudge filter-dependent tables to refetch.
 
     Filter-independent regions ship as rendered HTML so the browser needs no
-    follow-up request. The jobs and DLQ tables cannot be pushed that way — the
-    server does not know each client's filter or page — so they get a bare
+    follow-up request. The jobs and DLQ tables cannot be pushed that way: the
+    server does not know each client's filter or page, so they get a bare
     signal and refetch themselves.
     """
     assert plane.broker is not None
