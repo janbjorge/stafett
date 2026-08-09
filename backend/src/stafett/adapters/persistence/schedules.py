@@ -1,5 +1,3 @@
-"""Postgres queries for cron → HTTP schedules."""
-
 from __future__ import annotations
 
 from collections.abc import Sequence

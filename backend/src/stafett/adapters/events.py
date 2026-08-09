@@ -60,8 +60,6 @@ class JobChanged(BaseModel):
 
 
 class JobEventBroker:
-    """Fan Postgres job notifications out to SSE subscribers."""
-
     def __init__(self) -> None:
         self._subscribers: set[asyncio.Queue[JobChanged]] = set()
 

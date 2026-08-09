@@ -42,8 +42,6 @@ NON_REFRESHING_PREFIX = "/events/"
 
 
 class SessionFreshnessMiddleware:
-    """Expire idle, aged, and revoked sessions before a route sees them."""
-
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
 

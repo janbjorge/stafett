@@ -36,12 +36,10 @@ def new_job_id() -> JobId:
 
 
 def new_tenant_id() -> TenantId:
-    """Mint an opaque public tenant id."""
     return TenantId(f"{TENANT_ID_PREFIX}{secrets.token_hex(TENANT_ID_DIGITS // 2)}")
 
 
 def is_public_tenant_id(value: str) -> bool:
-    """Whether a value is safe to publish to a delivery destination."""
     return TENANT_ID_PATTERN.match(value) is not None
 
 
@@ -93,8 +91,6 @@ class EnqueueJob:
 
 @dataclass(frozen=True, slots=True)
 class RecentEnqueues:
-    """How much a tenant enqueued inside the rate window (ADR 0030)."""
-
     count: int
     oldest_at: datetime | None
 
@@ -135,5 +131,4 @@ class Job:
 
     @property
     def engine_dedupe_key(self) -> str:
-        """Key passed to the queue engine on the first enqueue of this job."""
         return self.dedupe_key if self.dedupe_key is not None else str(self.id)

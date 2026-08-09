@@ -1,5 +1,3 @@
-"""In-memory schedule repository for tests and demos."""
-
 from __future__ import annotations
 
 import asyncio

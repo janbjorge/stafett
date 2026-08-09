@@ -608,7 +608,6 @@ async def logout(
 
 
 def _client_subject(request: Request) -> str:
-    """What the login limiter counts against: this caller's address."""
     return client_ip(request, trusted_header=get_settings().client_ip_header)
 
 

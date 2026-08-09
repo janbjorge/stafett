@@ -23,8 +23,6 @@ from stafett.domain.schedules.ports import ScheduleServicePort
 
 
 class ControlPlaneUnavailableError(HTTPException):
-    """Raised when the dashboard is mounted but its collaborators are missing."""
-
     def __init__(self, what: str) -> None:
         super().__init__(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -34,8 +32,6 @@ class ControlPlaneUnavailableError(HTTPException):
 
 @dataclass(frozen=True, slots=True)
 class ControlPlane:
-    """The set of collaborators a control-plane request needs."""
-
     jobs: JobServicePort
     schedules: ScheduleServicePort
     reads: JobReadPort

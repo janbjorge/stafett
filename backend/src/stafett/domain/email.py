@@ -33,8 +33,6 @@ _FORBIDDEN_IN_HEADER = ("\r", "\n")
 
 
 class InvalidEmailAddressError(ValueError):
-    """Raised when a string cannot be used as an email address."""
-
     def __init__(self) -> None:
         # Deliberately not echoing the input: it ends up in rendered HTML and
         # in logs, and it is user-controlled.
@@ -86,8 +84,6 @@ class EmailDeliveryError(Exception):
 
 
 class EmailSender(Protocol):
-    """Output port for transactional email."""
-
     async def send(self, message: EmailMessage) -> None:
         """Hand the message to the provider.
 

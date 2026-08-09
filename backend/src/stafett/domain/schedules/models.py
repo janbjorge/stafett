@@ -1,5 +1,3 @@
-"""Pure schedule domain types."""
-
 from __future__ import annotations
 
 import uuid

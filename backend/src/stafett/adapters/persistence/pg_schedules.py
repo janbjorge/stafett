@@ -1,5 +1,3 @@
-"""Postgres schedule repository wrapping a connection pool."""
-
 from __future__ import annotations
 
 from collections.abc import Sequence

@@ -1,5 +1,3 @@
-"""Cron expression helpers for schedules."""
-
 from __future__ import annotations
 
 from datetime import UTC, datetime
@@ -17,7 +15,6 @@ def assert_valid_cron(expression: str) -> str:
 
 
 def next_run_after(expression: str, after: datetime) -> datetime:
-    """Return the next fire time strictly after ``after`` (UTC)."""
     normalized = assert_valid_cron(expression)
     base = after.astimezone(UTC)
     nxt = croniter(normalized, base).get_next(datetime)

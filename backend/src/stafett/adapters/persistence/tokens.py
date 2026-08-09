@@ -1,5 +1,3 @@
-"""API-token repositories for local use and Postgres."""
-
 from __future__ import annotations
 
 import asyncio

@@ -58,7 +58,6 @@ ASSET_DIGESTS = _digests(STATIC)
 
 
 def asset_url(path: str) -> str:
-    """Content-addressed URL for a static asset."""
     digest = ASSET_DIGESTS.get(path)
     return f"/static/{path}?v={digest}" if digest else f"/static/{path}"
 
@@ -82,13 +81,11 @@ def status_class(status: object) -> str:
 
 
 def short_id(value: object) -> str:
-    """Render a job UUID the way the design does: ``jb_9f2a1c``."""
     digits = str(value).replace("-", "")
     return f"jb_{digits[:6]}"
 
 
 def endpoint(url: object) -> str:
-    """Host plus path, with scheme and any credentials or query dropped."""
     parts = urlsplit(str(url))
     host = parts.hostname or ""
     if parts.port:
@@ -133,7 +130,6 @@ def _humanise(seconds: float) -> str:
 
 
 def relative(value: datetime | None) -> str:
-    """``12s ago`` / ``4m ago``, as the tables in the design show."""
     if value is None:
         return "—"
     delta = (utcnow() - value).total_seconds()
@@ -143,7 +139,6 @@ def relative(value: datetime | None) -> str:
 
 
 def countdown(value: datetime | None) -> str:
-    """``in 37s`` for the next-retry fact, or ``—`` when nothing is pending."""
     if value is None:
         return "—"
     delta = (value - utcnow()).total_seconds()
@@ -151,7 +146,6 @@ def countdown(value: datetime | None) -> str:
 
 
 def compact(value: object) -> str:
-    """``48.2k`` for large counters, exact numbers below 10,000."""
     try:
         number = int(value)  # type: ignore[call-overload]
     except TypeError, ValueError:

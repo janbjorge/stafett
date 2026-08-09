@@ -1,5 +1,3 @@
-"""Job application services: input-port implementations and units of work."""
-
 from __future__ import annotations
 
 from collections.abc import Sequence

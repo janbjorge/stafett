@@ -70,8 +70,6 @@ def billing_period(now: datetime | None = None) -> date:
 
 @dataclass(frozen=True, slots=True)
 class UsageTotals:
-    """What a tenant has run up inside one billing period."""
-
     attempts: int = 0
     delivered_bytes: int = 0
 
@@ -85,12 +83,10 @@ class PriceBook:
     charge_threshold_cents: int = CHARGE_THRESHOLD_CENTS
 
     def attempt_cents(self, attempts: int) -> int:
-        """Cents owed for ``attempts`` delivery tries, allowance deducted."""
         billable = max(0, attempts - self.free_attempts)
         return _cents(billable * self.attempt_cents_per_million, 1_000_000)
 
     def data_cents(self, delivered_bytes: int) -> int:
-        """Cents owed for delivered payload, first GB free."""
         billable = max(0, delivered_bytes - self.free_delivered_bytes)
         return _cents(billable * self.data_cents_per_gb, BYTES_PER_GB)
 
@@ -106,8 +102,6 @@ def _cents(numerator: int, denominator: int) -> int:
 
 @dataclass(frozen=True, slots=True)
 class BillingState:
-    """One tenant's plan and month-to-date meter, read in a single lookup."""
-
     plan: Plan = Plan.free
     status: BillingStatus = BillingStatus.ok
     # Owed from earlier periods and not yet collected, because it has not
@@ -118,8 +112,6 @@ class BillingState:
 
 @dataclass(frozen=True, slots=True)
 class BillingSnapshot:
-    """Everything the billing page shows, derived from state plus the prices."""
-
     tenant_id: TenantId
     period: date
     state: BillingState
@@ -157,7 +149,6 @@ class BillingSnapshot:
 
     @property
     def accrued_cents(self) -> int:
-        """This period's charge so far. Owed for the month it is used."""
         return self.attempt_cents + self.data_cents
 
     @property
@@ -166,7 +157,6 @@ class BillingSnapshot:
 
     @property
     def charge_pending(self) -> bool:
-        """Whether the total has reached the threshold a card is charged at."""
         return self.total_owed_cents >= self.prices.charge_threshold_cents
 
     @property
@@ -175,7 +165,6 @@ class BillingSnapshot:
 
     @property
     def free_attempts_used_percent(self) -> int:
-        """Share of the free allowance spent, 0-100 and clamped at the top."""
         if self.prices.free_attempts <= 0:  # pragma: no cover - defensive
             return 100
         used = self.usage.attempts * 100 // self.prices.free_attempts
@@ -197,19 +186,16 @@ class BillingSnapshot:
 
     @property
     def enqueues_blocked(self) -> bool:
-        """Whether the gate is currently refusing this tenant's enqueues."""
         if self.status is BillingStatus.past_due:
             return True
         return self.is_free_plan and self.is_over_free_cap
 
 
 class BillingBlockedError(Exception):
-    """Base for the reasons the billing gate refuses an enqueue."""
+    pass
 
 
 class FreePlanExhaustedError(BillingBlockedError):
-    """The tenant used its free attempts for the month (hard cap, never a bill)."""
-
     def __init__(self, *, limit: int) -> None:
         self.limit = limit
         super().__init__(
@@ -219,8 +205,6 @@ class FreePlanExhaustedError(BillingBlockedError):
 
 
 class BillingPastDueError(BillingBlockedError):
-    """A charge could not be collected, so new work is refused."""
-
     def __init__(self, *, balance_cents: int) -> None:
         self.balance_cents = balance_cents
         super().__init__(
@@ -249,8 +233,6 @@ class BillingPort(UsageMeterPort, Protocol):
 
 @dataclass(frozen=True, slots=True)
 class BillingService:
-    """Read side for the control plane's billing page."""
-
     billing: BillingPort
     prices: PriceBook = field(default_factory=PriceBook)
 

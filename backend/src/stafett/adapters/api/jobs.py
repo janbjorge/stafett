@@ -1,5 +1,3 @@
-"""HTTP input adapter for enqueue and status operations."""
-
 from __future__ import annotations
 
 import asyncio
@@ -342,7 +340,6 @@ async def job_status_stream(
 async def _subscription(
     events: JobEventBroker | None,
 ) -> AsyncIterator[asyncio.Queue[JobChanged] | None]:
-    """Subscribe when there is a change feed, and yield ``None`` when there is not."""
     if events is None:
         yield None
         return

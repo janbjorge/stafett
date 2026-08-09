@@ -1,5 +1,3 @@
-"""Pydantic models at the HTTP boundary."""
-
 from __future__ import annotations
 
 from datetime import datetime
@@ -103,8 +101,6 @@ class QueueOptions(BaseModel):
 
 
 class ScheduleQueueOptions(BaseModel):
-    """Queue policy applied to each job a schedule enqueues."""
-
     model_config = ConfigDict(extra="forbid")
 
     priority: int = Field(

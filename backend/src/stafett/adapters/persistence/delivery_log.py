@@ -42,7 +42,6 @@ class AttemptQueries:
     connection: SupportsAttemptSql
 
     async def list_for_job(self, job_id: JobId) -> Sequence[DeliveryAttempt]:
-        """Attempt history for one job, oldest first, as the detail page shows."""
         rows = await self.connection.fetch(
             """
             SELECT

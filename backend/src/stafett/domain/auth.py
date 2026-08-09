@@ -36,8 +36,6 @@ def new_api_token_id() -> ApiTokenId:
 
 @dataclass(frozen=True, slots=True)
 class ApiToken:
-    """A token record. Never holds the secret itself."""
-
     id: ApiTokenId
     tenant_id: TenantId
     name: str
@@ -54,8 +52,6 @@ class ApiToken:
 
 @dataclass(frozen=True, slots=True)
 class CreatedApiToken:
-    """A freshly minted token plus its one-time secret."""
-
     token: ApiToken
     secret: str
 

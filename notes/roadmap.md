@@ -26,19 +26,29 @@ that Postgres: accounts in the in-memory preview die with the process, so
 do not advertise sign-up until gate 4 lands. Verify the Resend sending
 domain at the same time.
 
-**Just landed:** AGENTS.md compliance pass. Audited the backend against every
-checkable House Rule and Style rule; almost everything was already compliant
-(domain purity, all five delivery-path test categories, directory layout,
-single-migration-file rule, tenant/session boundary). Fixed the two real
-gaps: 12 SQL string literals across `adapters/persistence/{jobs,accounts,
-schema,auth_attempts}.py` that weren't triple-quoted, and the logging
-pattern in `adapters/web/{routes,session_guard}.py` — structured context now
-goes through `extra={}` instead of string interpolation, and the one
-exception-swallowing handler (`session_guard.py`) uses `_log.exception()`
-instead of `_log.warning(..., exc_info=True)`. `LoggingEmailSender`'s
-multi-line dev-only log line is a deliberate exception (the log line *is*
-the human-readable output the tool exists to produce) and was left as-is.
-No behavior change; ruff/mypy clean, targeted unit + Postgres tests green.
+**Just landed:** AGENTS.md compliance pass, part 2 — a full docstring audit
+against the style rule ("no docstrings unless they carry the *why*"). Every
+docstring in `domain/` and `adapters/` was catalogued and judged KEEP (ADR
+references, concurrency traps, security invariants, `Protocol` contracts) or
+CUT (restates the class/field/method name, or the one-line body right below
+it). ~110 pure-restatement docstrings removed across 41 files; every
+ADR-referencing, trap-explaining, or contract-defining docstring was left
+alone. No behavior change; ruff/mypy clean across the repo, 639 tests green
+(587 in-memory + 52 Postgres).
+
+**Before that:** AGENTS.md compliance pass, part 1. Audited the backend
+against every checkable House Rule and Style rule; almost everything was
+already compliant (domain purity, all five delivery-path test categories,
+directory layout, single-migration-file rule, tenant/session boundary).
+Fixed the two real gaps: 12 SQL string literals across
+`adapters/persistence/{jobs,accounts,schema,auth_attempts}.py` that weren't
+triple-quoted, and the logging pattern in `adapters/web/{routes,
+session_guard}.py` — structured context now goes through `extra={}` instead
+of string interpolation, and the one exception-swallowing handler
+(`session_guard.py`) uses `_log.exception()` instead of
+`_log.warning(..., exc_info=True)`. `LoggingEmailSender`'s multi-line
+dev-only log line is a deliberate exception (the log line *is* the
+human-readable output the tool exists to produce) and was left as-is.
 
 **Before that:** ADRs 0041 + 0042 — the OWASP cheat sheets are normative
 for authentication, and the session/rate-limit hardening that closed the gaps

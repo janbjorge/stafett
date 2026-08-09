@@ -55,8 +55,6 @@ def new_login_token_id() -> LoginTokenId:
 
 @dataclass(frozen=True, slots=True)
 class Account:
-    """A customer login and the single tenant it owns."""
-
     id: AccountId
     email: EmailAddress
     tenant_id: TenantId
@@ -70,8 +68,6 @@ class Account:
 
 @dataclass(frozen=True, slots=True)
 class LoginToken:
-    """A pending magic link. Never holds the secret itself."""
-
     id: LoginTokenId
     email: EmailAddress
     digest: bytes
@@ -96,15 +92,13 @@ class IssuedLogin:
 
 
 class LoginThrottledError(Exception):
-    """A link was requested for this address moments ago."""
-
     def __init__(self, retry_after_seconds: int) -> None:
         super().__init__("a login link was already sent to that address")
         self.retry_after_seconds = retry_after_seconds
 
 
 class SignupClosedError(Exception):
-    """The address has no account and sign-up is turned off."""
+    pass
 
 
 class AccountRepository(Protocol):
@@ -133,8 +127,6 @@ class LoginTokenRepository(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class AccountService:
-    """Issue and redeem login links, minting a tenant on first successful login."""
-
     accounts: AccountRepository
     logins: LoginTokenRepository
     ttl: timedelta = DEFAULT_LOGIN_TTL
@@ -187,7 +179,6 @@ class AccountService:
         return cutoff is None or issued_at > cutoff
 
     async def sign_out_everywhere(self, tenant_id: TenantId) -> None:
-        """End every session this account has open, on every device."""
         await self.accounts.invalidate_sessions(tenant_id, utcnow())
 
     async def redeem(self, secret: str) -> Account | None:

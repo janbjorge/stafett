@@ -1,5 +1,3 @@
-"""Output ports used by the job domain."""
-
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
@@ -77,8 +75,6 @@ class QueueBackend(Protocol):
 
 
 class TenantUsagePort(Protocol):
-    """Per-tenant counters behind enqueue admission control (ADR 0030)."""
-
     async def recent_enqueues(
         self, tenant_id: TenantId, *, since: datetime
     ) -> RecentEnqueues: ...

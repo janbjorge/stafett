@@ -1,5 +1,3 @@
-"""Composition root: wire input/output adapters to the domain."""
-
 from __future__ import annotations
 
 import logging
@@ -311,7 +309,6 @@ def create_app(
 
 
 def create_site_app() -> FastAPI:
-    """Assemble the public landing and documentation site without a database."""
     site = FastAPI(
         title="Stafett",
         version=__version__,

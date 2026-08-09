@@ -1,5 +1,3 @@
-"""Liveness endpoint. No database dependency."""
-
 from __future__ import annotations
 
 from fastapi import APIRouter

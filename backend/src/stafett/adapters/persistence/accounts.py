@@ -1,5 +1,3 @@
-"""Account and login-token repositories for local use and Postgres."""
-
 from __future__ import annotations
 
 import asyncio
@@ -69,8 +67,6 @@ class MemoryAccountRepository(AccountRepository):
 
 
 class MemoryLoginTokenRepository(LoginTokenRepository):
-    """Ephemeral login-link store. Restarting invalidates every pending link."""
-
     def __init__(self) -> None:
         self._tokens: dict[LoginTokenId, LoginToken] = {}
         self._lock = asyncio.Lock()

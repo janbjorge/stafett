@@ -1,5 +1,3 @@
-"""Input ports exposed by the job domain."""
-
 from __future__ import annotations
 
 from typing import Protocol

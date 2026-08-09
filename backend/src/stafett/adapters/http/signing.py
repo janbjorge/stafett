@@ -14,8 +14,6 @@ from standardwebhooks.webhooks import Webhook
 
 @dataclass(frozen=True, slots=True)
 class StandardWebhooksSigner:
-    """Produce ``webhook-id`` / ``webhook-timestamp`` / ``webhook-signature``."""
-
     _webhook: Webhook
 
     @classmethod

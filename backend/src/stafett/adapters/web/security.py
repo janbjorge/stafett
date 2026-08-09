@@ -103,8 +103,6 @@ SECURITY_HEADERS = {
 
 
 class SecurityHeadersMiddleware:
-    """Attach hardening headers to every control-plane response."""
-
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
 
@@ -404,7 +402,6 @@ def client_ip(request: Request, *, trusted_header: str | None = None) -> str:
 
 
 def csrf_token(request: Request) -> str:
-    """Return this session's CSRF token, minting one on first use."""
     token = request.session.get(SESSION_CSRF_KEY)
     if not isinstance(token, str) or not token:
         token = secrets.token_urlsafe(32)

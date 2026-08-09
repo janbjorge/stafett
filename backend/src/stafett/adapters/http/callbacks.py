@@ -1,5 +1,3 @@
-"""httpx2 output adapter for callback delivery."""
-
 from __future__ import annotations
 
 from collections.abc import Mapping

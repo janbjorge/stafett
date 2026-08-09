@@ -1,5 +1,3 @@
-"""HTTP input adapter for cron → HTTP schedules."""
-
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Path, status

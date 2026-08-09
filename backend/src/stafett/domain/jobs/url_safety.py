@@ -37,7 +37,6 @@ async def assert_safe_url(
     *,
     resolve: ResolveIps | None = None,
 ) -> str:
-    """Return ``url`` when it is safe to call, else raise ``UnsafeUrlError``."""
     parsed = urlparse(url)
     if parsed.scheme != "https":
         raise UnsafeUrlError("url must use https")

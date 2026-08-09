@@ -30,8 +30,6 @@ from stafett.domain.jobs.models import utcnow
 
 
 class AttemptScope(enum.StrEnum):
-    """What is being guessed. Separate budgets, separate counters."""
-
     password = "password"
     link_request = "link_request"
     link_verify = "link_verify"
@@ -39,8 +37,6 @@ class AttemptScope(enum.StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class AttemptWindow:
-    """How many failures a subject has accumulated, and when the oldest was."""
-
     count: int
     oldest_at: datetime | None = None
 
@@ -52,8 +48,6 @@ class AttemptLimit:
 
 
 class TooManyAttemptsError(Exception):
-    """The caller has burned its budget for this scope."""
-
     def __init__(self, retry_after_seconds: int) -> None:
         super().__init__("too many attempts")
         self.retry_after_seconds = retry_after_seconds
@@ -90,8 +84,6 @@ class AuthAttemptPort(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class AuthThrottle:
-    """Counts failed authentication attempts and refuses once a budget is gone."""
-
     attempts: AuthAttemptPort
     limits: Mapping[AttemptScope, AttemptLimit] = field(default_factory=default_limits)
 
@@ -120,7 +112,6 @@ class AuthThrottle:
         await self.attempts.delete_before(now - self._longest_window())
 
     async def clear(self, scope: AttemptScope, subject: str) -> None:
-        """Forget this subject's failures. Called when it authenticates."""
         await self.attempts.clear(scope, subject_digest(subject))
 
     def _longest_window(self) -> timedelta:

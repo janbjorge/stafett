@@ -50,7 +50,6 @@ class InMemoryBackend(QueueBackend):
         return self._state(job)
 
     def snapshot(self, tenant_id: TenantId) -> list[Job]:
-        """Every stored job for a tenant. Read model support; tests/demo only."""
         return [job for job in self._jobs.values() if job.tenant_id == tenant_id]
 
     def updated_at(self, job_id: JobId) -> datetime | None:
@@ -178,8 +177,6 @@ class InMemoryTenantUsage:
 
 @dataclass(frozen=True, slots=True)
 class InMemoryAttemptHistory(AttemptHistoryPort):
-    """Attempt history over ``InMemoryBackend``, which records the attempts."""
-
     backend: InMemoryBackend
 
     async def list_for_job(self, job_id: JobId) -> Sequence[DeliveryAttempt]:

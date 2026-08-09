@@ -17,8 +17,6 @@ _log = logging.getLogger(__name__)
 
 
 class MemoryEmailSender(EmailSender):
-    """Collect messages in the process. For tests and nothing else."""
-
     def __init__(self) -> None:
         self._sent: list[EmailMessage] = []
 

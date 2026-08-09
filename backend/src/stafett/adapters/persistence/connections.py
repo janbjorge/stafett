@@ -38,7 +38,6 @@ async def open_pool(
     max_size: int = 10,
     **connect_kwargs: Any,
 ) -> AsyncIterator[asyncpg.Pool]:
-    """Yield an asyncpg pool sized for Stafett's IO-bound delivery path."""
     connect_kwargs = {**connect_kwargs, "init": install_orjson_codecs}
     async with asyncpg.create_pool(
         dsn,

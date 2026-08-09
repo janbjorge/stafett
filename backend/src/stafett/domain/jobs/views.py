@@ -60,8 +60,6 @@ class JobState:
 
 @dataclass(frozen=True, slots=True)
 class JobSummary:
-    """One row of the jobs ledger."""
-
     id: JobId
     url: str
     status: JobStatus
@@ -72,8 +70,6 @@ class JobSummary:
 
 @dataclass(frozen=True, slots=True)
 class DeadJob:
-    """One row of the dead-letter queue, with its final failure reason."""
-
     id: JobId
     url: str
     attempts: int
@@ -83,8 +79,6 @@ class DeadJob:
 
 @dataclass(frozen=True, slots=True)
 class QueueMetrics:
-    """The four-up metric strip on the overview."""
-
     queued: int = 0
     retrying: int = 0
     dead: int = 0
@@ -93,8 +87,6 @@ class QueueMetrics:
 
 @dataclass(frozen=True, slots=True)
 class StatusCounts:
-    """Per-status counts backing the ledger's filter chips."""
-
     counts: Mapping[JobStatus, int] = field(default_factory=dict)
 
     @property
@@ -107,8 +99,6 @@ class StatusCounts:
 
 @dataclass(frozen=True, slots=True)
 class EndpointHealth:
-    """Delivery success and latency for one callback host."""
-
     host: str
     delivered: int
     total: int
@@ -130,8 +120,6 @@ class EndpointHealth:
 
 @dataclass(frozen=True, slots=True)
 class ThroughputBucket:
-    """One bar of the throughput sparkline."""
-
     start: datetime
     count: int
 
@@ -167,8 +155,6 @@ class Throughput:
 
 @dataclass(frozen=True, slots=True)
 class JobPage:
-    """A slice of the jobs ledger plus the arithmetic its footer needs."""
-
     items: Sequence[JobSummary]
     total: int
     limit: int
@@ -192,7 +178,6 @@ class JobPage:
 
     @property
     def range_start(self) -> int:
-        """First row number, 1-based. Zero when the page is empty."""
         return 0 if not self.items else self.offset + 1
 
     @property

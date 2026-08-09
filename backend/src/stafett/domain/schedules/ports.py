@@ -1,5 +1,3 @@
-"""Ports for the schedule domain."""
-
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -13,8 +11,6 @@ from stafett.domain.schedules.models import CreateSchedule, Schedule, ScheduleId
 
 @dataclass(frozen=True, slots=True)
 class DueFire:
-    """One claimed schedule occurrence ready to enqueue."""
-
     schedule: Schedule
     fire_at: datetime
 

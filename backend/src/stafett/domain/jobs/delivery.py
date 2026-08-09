@@ -1,5 +1,3 @@
-"""Pure callback-delivery outcomes and retry policy."""
-
 from __future__ import annotations
 
 import enum
@@ -70,5 +68,4 @@ class DeliveryAttempt:
 
 
 def is_retryable(status_code: int | None) -> bool:
-    """Return whether a transport failure or HTTP response should be retried."""
     return status_code is None or status_code == 429 or 500 <= status_code < 600

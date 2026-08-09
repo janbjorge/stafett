@@ -360,8 +360,6 @@ def _summary_from_record(row: asyncpg.Record) -> JobSummary:
 
 
 class PgJobReadModel(JobReadPort):
-    """Pool-backed ``JobReadPort`` for the control plane."""
-
     def __init__(self, pool: asyncpg.Pool) -> None:
         self._pool = pool
 

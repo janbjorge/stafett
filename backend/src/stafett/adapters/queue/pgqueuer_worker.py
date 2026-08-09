@@ -1,5 +1,3 @@
-"""Pgqueuer input adapter for callback delivery and schedule ticks."""
-
 from __future__ import annotations
 
 from collections.abc import AsyncIterator

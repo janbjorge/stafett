@@ -1,5 +1,3 @@
-"""FastAPI dependencies for job input ports and tenant context."""
-
 from __future__ import annotations
 
 from typing import Annotated, cast

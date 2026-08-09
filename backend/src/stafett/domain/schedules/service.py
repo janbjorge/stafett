@@ -1,5 +1,3 @@
-"""Schedule application service."""
-
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -76,7 +74,6 @@ class ScheduleService:
             raise ScheduleNotFoundError(schedule_id)
 
     async def tick(self, *, now: datetime | None = None) -> Sequence[Job]:
-        """Enqueue a delivery job for every due schedule."""
         moment = now or utcnow()
         due = await self.schedules.claim_due(now=moment)
         enqueued: list[Job] = []
