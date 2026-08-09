@@ -54,6 +54,19 @@ class MemoryAccountRepository(AccountRepository):
                     self._accounts[email] = replace(account, last_login_at=at)
                     return
 
+    async def sessions_valid_from(self, tenant_id: TenantId) -> datetime | None:
+        for account in self._accounts.values():
+            if account.tenant_id == tenant_id:
+                return account.sessions_valid_from
+        return None
+
+    async def invalidate_sessions(self, tenant_id: TenantId, at: datetime) -> None:
+        async with self._lock:
+            for email, account in self._accounts.items():
+                if account.tenant_id == tenant_id:
+                    self._accounts[email] = replace(account, sessions_valid_from=at)
+                    return
+
 
 class MemoryLoginTokenRepository(LoginTokenRepository):
     """Ephemeral login-link store. Restarting invalidates every pending link."""
@@ -93,7 +106,7 @@ class MemoryLoginTokenRepository(LoginTokenRepository):
             for token_id in [
                 token.id
                 for token in self._tokens.values()
-                if token.expires_at <= cutoff
+                if token.expires_at <= cutoff or token.consumed_at is not None
             ]:
                 self._tokens.pop(token_id, None)
 
@@ -139,6 +152,26 @@ class AccountQueries:
         await self.connection.execute(
             "UPDATE stafett_accounts SET last_login_at = $2 WHERE id = $1",
             account_id,
+            at,
+        )
+
+    async def sessions_valid_from(self, tenant_id: TenantId) -> datetime | None:
+        """Read on every authenticated dashboard request.
+
+        One lookup on the unique ``(tenant_id)`` index of a table with one row
+        per account, which is what makes a signed cookie revocable at all.
+        """
+        value = await self.connection.fetchval(
+            "SELECT sessions_valid_from FROM stafett_accounts WHERE tenant_id = $1",
+            str(tenant_id),
+        )
+        assert value is None or isinstance(value, datetime)
+        return value
+
+    async def invalidate_sessions(self, tenant_id: TenantId, at: datetime) -> None:
+        await self.connection.execute(
+            "UPDATE stafett_accounts SET sessions_valid_from = $2 WHERE tenant_id = $1",
+            str(tenant_id),
             at,
         )
 
@@ -200,8 +233,18 @@ class LoginTokenQueries:
         return value
 
     async def delete_expired(self, cutoff: datetime) -> None:
+        """Drop links that can no longer be redeemed.
+
+        Consumed rows go too, not just expired ones: a redeemed link is dead
+        weight that still holds an email address, and the throttle already
+        ignores consumed rows (``last_issued_at``), so removing them changes no
+        behaviour.
+        """
         await self.connection.execute(
-            "DELETE FROM stafett_login_tokens WHERE expires_at <= $1",
+            """
+            DELETE FROM stafett_login_tokens
+            WHERE expires_at <= $1 OR consumed_at IS NOT NULL
+            """,
             cutoff,
         )
 
@@ -213,6 +256,7 @@ def _account_from_record(row: asyncpg.Record) -> Account:
         tenant_id=TenantId(row["tenant_id"]),
         created_at=row["created_at"],
         last_login_at=row["last_login_at"],
+        sessions_valid_from=row["sessions_valid_from"],
     )
 
 
@@ -242,6 +286,14 @@ class PgAccountRepository(AccountRepository):
     async def touch_login(self, account_id: AccountId, at: datetime) -> None:
         async with self._pool.acquire() as connection:
             await AccountQueries(connection).touch_login(account_id, at)
+
+    async def sessions_valid_from(self, tenant_id: TenantId) -> datetime | None:
+        async with self._pool.acquire() as connection:
+            return await AccountQueries(connection).sessions_valid_from(tenant_id)
+
+    async def invalidate_sessions(self, tenant_id: TenantId, at: datetime) -> None:
+        async with self._pool.acquire() as connection:
+            await AccountQueries(connection).invalidate_sessions(tenant_id, at)
 
 
 class PgLoginTokenRepository(LoginTokenRepository):

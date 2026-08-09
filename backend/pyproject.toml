@@ -48,6 +48,25 @@ asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 filterwarnings = ["error"]
 
+# No --cov in addopts on purpose. Coverage tracing segfaults under
+# testcontainers on 3.14, and the repo rule is that only scoped test files are
+# run locally, so a global flag would break both. The auth-coverage CI job
+# passes --cov explicitly for the files that are held at 100% (ADR 0042).
+
+[tool.coverage.run]
+branch = true
+source = ["src/stafett"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+    "^\\s*\\.\\.\\.$",
+    "@overload",
+]
+
 [tool.mypy]
 strict = true
 packages = ["stafett"]

@@ -311,10 +311,22 @@ CREATE INDEX stafett_api_tokens_tenant_created_idx
 -- unique index is on the column itself rather than an expression.
 CREATE TABLE stafett_accounts (
     id UUID PRIMARY KEY,
-    email TEXT NOT NULL CHECK (char_length(email) BETWEEN 3 AND 254),
+    -- Stored already lower-cased by the domain (domain/email.normalize_email).
+    -- The CHECK keeps that contract at the storage layer, so the unique index
+    -- below cannot be defeated by a future call site that skips normalisation.
+    email TEXT NOT NULL
+        CONSTRAINT stafett_accounts_email_length_check
+        CHECK (char_length(email) BETWEEN 3 AND 254)
+        CONSTRAINT stafett_accounts_email_lowercase_check
+        CHECK (email = lower(email)),
     tenant_id TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL,
-    last_login_at TIMESTAMPTZ
+    last_login_at TIMESTAMPTZ,
+    -- Sessions issued at or before this instant are refused (ADR 0042). This
+    -- one column is what makes a signed cookie revocable without a server-side
+    -- session store: logging out stamps it, and the freshness middleware reads
+    -- it on every authenticated request.
+    sessions_valid_from TIMESTAMPTZ
 );
 
 CREATE UNIQUE INDEX stafett_accounts_email_idx ON stafett_accounts (email);
@@ -404,6 +416,28 @@ CREATE TABLE stafett_tenant_usage (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     CONSTRAINT stafett_tenant_usage_period_key UNIQUE (tenant_id, period)
 );
+
+-- Failed authentication attempts (ADR 0042). Counted across gunicorn workers,
+-- which is why this is a table rather than a counter in a process.
+--
+-- The subject is a SHA-256 digest, never a client address or an email: this is
+-- a rate limiter, not a visitor log, and it must not become one.
+CREATE TABLE stafett_auth_attempts (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    scope TEXT NOT NULL
+        CONSTRAINT stafett_auth_attempts_scope_check
+        CHECK (scope IN ('password', 'link_request', 'link_verify')),
+    subject_digest BYTEA NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL
+);
+
+-- Serves the window count, which is the only read.
+CREATE INDEX stafett_auth_attempts_lookup_idx
+    ON stafett_auth_attempts (scope, subject_digest, created_at DESC);
+
+-- Serves the opportunistic sweep.
+CREATE INDEX stafett_auth_attempts_sweep_idx
+    ON stafett_auth_attempts (created_at);
 
 -- Recurring cron -> HTTP schedules (ADR 0027).
 --

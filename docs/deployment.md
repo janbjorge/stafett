@@ -133,6 +133,29 @@ Sign-up is open by default: any address that redeems a link gets an account and
 a freshly minted tenant. Set `STAFETT_SIGNUP_ENABLED=false` to keep login
 working for existing accounts only.
 
+### Session and rate-limit settings (ADR 0042)
+
+- `STAFETT_PUBLIC_BASE_URL` must be `https://` outside loopback. Config refuses
+  a plaintext origin: the login link it builds is a credential.
+- The session cookie is `Secure` and named `__Host-stafett_session` whenever that
+  origin is https. Override with `STAFETT_SESSION_COOKIE_SECURE` only for a
+  proxy that terminates TLS somewhere this process cannot observe.
+- `STAFETT_CLIENT_IP_HEADER` names the header carrying the real client address,
+  used for login rate limits. Set it to `Fly-Client-IP` on Fly. Leave it unset
+  anywhere the app is reachable directly — a header any client can send would
+  let an attacker reset their own counter.
+- Sessions expire after 30 minutes idle and 12 hours absolute, and logging out
+  invalidates every session that account has open. Both are enforced
+  server-side, so they hold across Machines.
+- Login rate limits live in Postgres and **fail closed**: while the database is
+  unreachable, nobody can log in, including staff. That is deliberate.
+
+Confirm all required names exist without printing their values:
+
+```bash
+fly secrets list --app stafett
+```
+
 ## 4. Validate and deploy
 
 ```bash

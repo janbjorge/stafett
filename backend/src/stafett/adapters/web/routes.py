@@ -31,6 +31,7 @@ from stafett.adapters.web.deps import (
     login_services,
 )
 from stafett.adapters.web.security import (
+    client_ip,
     csrf_token,
     csrf_valid,
     is_authenticated,
@@ -62,6 +63,7 @@ from stafett.domain.jobs.models import (
     utcnow,
 )
 from stafett.domain.jobs.views import JobState
+from stafett.domain.ratelimit import AttemptScope, TooManyAttemptsError
 from stafett.domain.schedules.errors import (
     InvalidCronExpressionError,
     ScheduleNotFoundError,
@@ -361,7 +363,7 @@ async def login(
         )
 
     if password:
-        return await _password_login(request, password, target)
+        return await _password_login(request, services, password, target)
     if email:
         return await _request_login_link(request, services, email, target)
     return no_store(
@@ -373,9 +375,30 @@ async def login(
     )
 
 
-async def _password_login(request: Request, password: str, target: str) -> Response:
-    """Internal staff login (ADR 0022). Unchanged by passwordless."""
+async def _password_login(
+    request: Request, services: LoginServices, password: str, target: str
+) -> Response:
+    """Internal staff login (ADR 0022), now rate limited (ADR 0042).
+
+    One password protects the whole control plane, so an unlimited guess rate
+    is the weakest thing on this surface. Failures are counted per client
+    address and a correct password clears the counter, so a locked-out attacker
+    cannot lock the operator out with them.
+    """
     settings = get_settings()
+    subject = _client_subject(request)
+
+    try:
+        await services.throttle.guard(AttemptScope.password, subject)
+    except TooManyAttemptsError as exc:
+        _log.warning("password login locked out for %s", _masked(subject))
+        return no_store(
+            await _login_page(
+                request,
+                next_url=target,
+                error=_too_many_attempts(exc),
+            )
+        )
 
     if settings.operator_password is None:
         return no_store(
@@ -392,7 +415,9 @@ async def _password_login(request: Request, password: str, target: str) -> Respo
     if not secrets.compare_digest(
         password, settings.operator_password.get_secret_value()
     ):
+        await services.throttle.record_failure(AttemptScope.password, subject)
         # Deliberately vague, and the attempt is never logged with the input.
+        _log.info("password login failed for %s", _masked(subject))
         return no_store(
             await _login_page(
                 request,
@@ -401,9 +426,11 @@ async def _password_login(request: Request, password: str, target: str) -> Respo
             )
         )
 
+    await services.throttle.clear(AttemptScope.password, subject)
     # No tenant on the session: staff access looks at the default tenant, the
     # same one the in-memory app runs as.
     log_in(request, "operator", staff=True)
+    _log.info("staff signed in from %s", _masked(subject))
     return RedirectResponse(target, status_code=status.HTTP_303_SEE_OTHER)
 
 
@@ -438,6 +465,23 @@ async def _request_login_link(
     except InvalidEmailAddressError as exc:
         # Safe to report: it says nothing about who has an account.
         return no_store(await _login_page(request, next_url=target, error=str(exc)))
+
+    # Per address, the domain already refuses one link a minute — that protects
+    # a third party from being mailed repeatedly. This is the other half: one
+    # client cycling through many addresses (ADR 0042).
+    subject = _client_subject(request)
+    try:
+        await services.throttle.guard(AttemptScope.link_request, subject)
+    except TooManyAttemptsError:
+        _log.warning("login-link requests locked out for %s", _masked(subject))
+        # The same page as success, so the limit is not an oracle either.
+        return no_store(await _login_sent_page(request, address))
+
+    # Counted before anything is looked up, and whatever the outcome: the cost
+    # being limited is the request itself. Counting only the requests that found
+    # an account would turn the budget into an enumeration oracle, and counting
+    # only the ones that sent mail would leave a broken provider unbounded.
+    await services.throttle.record_failure(AttemptScope.link_request, subject)
 
     try:
         issued = await services.accounts.request_login(address)
@@ -500,8 +544,26 @@ async def verify_login(
     login (ADR 0037).
     """
     target = _safe_next(next)
+    subject = _client_subject(request)
+
+    try:
+        await services.throttle.guard(AttemptScope.link_verify, subject)
+    except TooManyAttemptsError:
+        _log.warning("link redemption locked out for %s", _masked(subject))
+        return no_store(
+            await _login_page(
+                request,
+                next_url=target,
+                error=(
+                    "Too many attempts from this address. "
+                    "Wait a few minutes and request a new link."
+                ),
+            )
+        )
+
     account = await services.accounts.redeem(token)
     if account is None:
+        await services.throttle.record_failure(AttemptScope.link_verify, subject)
         return no_store(
             await _login_page(
                 request,
@@ -513,7 +575,9 @@ async def verify_login(
             )
         )
 
+    await services.throttle.clear(AttemptScope.link_verify, subject)
     log_in(request, str(account.email), tenant_id=str(account.tenant_id))
+    _log.info("account signed in: %s", _masked(str(account.email)))
     # Redirect rather than render, so the secret leaves the address bar and
     # never becomes a Referer on a page the account goes on to load.
     return RedirectResponse(target, status_code=status.HTTP_303_SEE_OTHER)
@@ -522,11 +586,51 @@ async def verify_login(
 @router.post("/logout")
 async def logout(
     request: Request,
+    services: LoginServicesDependency,
     csrf: Annotated[str, Form()] = "",
 ) -> Response:
+    """End this session, and every other session the account has open.
+
+    Clearing the cookie only asks *this* browser to forget. A signed cookie
+    already copied elsewhere would keep working until it aged out, so logging
+    out stamps the account and the freshness middleware refuses anything issued
+    before that instant (ADR 0042). A staff password session has no account
+    behind it, so there is nothing to stamp.
+    """
     _check_csrf(request, csrf)
+    tenant = session_tenant(request)
+    if tenant is not None:
+        await services.accounts.sign_out_everywhere(TenantId(tenant))
     log_out(request)
     return RedirectResponse("/login", status_code=status.HTTP_303_SEE_OTHER)
+
+
+def _client_subject(request: Request) -> str:
+    """What the login limiter counts against: this caller's address."""
+    return client_ip(request, trusted_header=get_settings().client_ip_header)
+
+
+def _masked(value: str) -> str:
+    """A log-safe fragment of an address.
+
+    Authentication events have to be reviewable (OWASP Authentication), and an
+    address — email or IP — is personal data that a log is a poor place to
+    keep. Enough to correlate two lines, never enough to reconstruct.
+    """
+    if "@" in value:
+        local, _, domain = value.partition("@")
+        head = local[0] if local else ""
+        return f"{head}***@{domain}"
+    head, _, _ = value.rpartition(".")
+    return f"{head}.x" if head else "unknown"
+
+
+def _too_many_attempts(error: TooManyAttemptsError) -> str:
+    minutes = max(1, round(error.retry_after_seconds / 60))
+    return (
+        f"Too many attempts from this address. Try again in about {minutes} "
+        f"minute{'s' if minutes != 1 else ''}."
+    )
 
 
 def _safe_next(target: str) -> str:

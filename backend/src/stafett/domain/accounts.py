@@ -62,6 +62,10 @@ class Account:
     tenant_id: TenantId
     created_at: datetime
     last_login_at: datetime | None = None
+    # Sessions issued at or before this instant are dead. ``None`` means the
+    # account has never signed out everywhere. This is what makes a signed
+    # cookie revocable without a server-side session store.
+    sessions_valid_from: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,6 +113,10 @@ class AccountRepository(Protocol):
     async def ensure(self, account: Account) -> Account: ...
 
     async def touch_login(self, account_id: AccountId, at: datetime) -> None: ...
+
+    async def sessions_valid_from(self, tenant_id: TenantId) -> datetime | None: ...
+
+    async def invalidate_sessions(self, tenant_id: TenantId, at: datetime) -> None: ...
 
 
 class LoginTokenRepository(Protocol):
@@ -164,6 +172,23 @@ class AccountService:
         )
         await self.logins.insert(token)
         return IssuedLogin(token=token, secret=secret, is_new_account=account is None)
+
+    async def session_is_current(
+        self, tenant_id: TenantId, issued_at: datetime
+    ) -> bool:
+        """Whether a session minted at ``issued_at`` is still honoured.
+
+        The comparison is ``<=`` rather than ``<`` on purpose: the claim has
+        one-second resolution, so a session issued in the same second as a
+        sign-out would otherwise survive it — which is exactly the second that
+        matters when somebody signs out because they think they were phished.
+        """
+        cutoff = await self.accounts.sessions_valid_from(tenant_id)
+        return cutoff is None or issued_at > cutoff
+
+    async def sign_out_everywhere(self, tenant_id: TenantId) -> None:
+        """End every session this account has open, on every device."""
+        await self.accounts.invalidate_sessions(tenant_id, utcnow())
 
     async def redeem(self, secret: str) -> Account | None:
         """Consume a link secret and return the account it logs in.

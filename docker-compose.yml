@@ -64,6 +64,8 @@ services:
       # STAFETT_EMAIL_FROM to send for real; the two settings are mutually
       # exclusive and config refuses both at once.
       STAFETT_EMAIL_LOG_LINKS: "true"
+      # Loopback, so plaintext is allowed and the session cookie stays
+      # non-Secure — a Secure cookie over http:// is never sent back (ADR 0042).
       STAFETT_PUBLIC_BASE_URL: http://localhost:8000
     ports:
       - "8000:8000"

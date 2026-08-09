@@ -158,6 +158,8 @@ def _required(monkeypatch: pytest.MonkeyPatch) -> None:
         "STAFETT_EMAIL_FROM",
         "STAFETT_EMAIL_LOG_LINKS",
         "STAFETT_PUBLIC_BASE_URL",
+        "STAFETT_SESSION_COOKIE_SECURE",
+        "STAFETT_CLIENT_IP_HEADER",
     ):
         monkeypatch.delenv(variable, raising=False)
 
@@ -211,3 +213,65 @@ def test_public_base_url_must_be_absolute_and_loses_its_trailing_slash(
 
     monkeypatch.setenv("STAFETT_PUBLIC_BASE_URL", "https://stafett.dev/")
     assert Settings().public_base_url == "https://stafett.dev"  # type: ignore[call-arg]
+
+
+# ------------------------------------------------- transport safety (0042)
+
+
+@pytest.mark.usefixtures("_required")
+def test_a_plaintext_public_base_url_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A login link is a credential; it does not travel in the clear."""
+    monkeypatch.setenv("STAFETT_PUBLIC_BASE_URL", "http://stafett.dev")
+    with pytest.raises(ValidationError, match="https"):
+        Settings()  # type: ignore[call-arg]
+
+
+@pytest.mark.usefixtures("_required")
+@pytest.mark.parametrize(
+    "url",
+    ["http://localhost:8000", "http://127.0.0.1:8000", "http://[::1]:8000"],
+)
+def test_a_loopback_origin_may_stay_plaintext(
+    monkeypatch: pytest.MonkeyPatch, url: str
+) -> None:
+    """A laptop has no certificate, and browsers treat loopback as secure."""
+    monkeypatch.setenv("STAFETT_PUBLIC_BASE_URL", url)
+
+    assert Settings().public_base_url == url  # type: ignore[call-arg]
+
+
+@pytest.mark.usefixtures("_required")
+def test_the_cookie_is_secure_when_the_origin_is_https(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("STAFETT_PUBLIC_BASE_URL", "https://stafett.dev")
+
+    assert Settings().secure_cookies is True  # type: ignore[call-arg]
+
+
+@pytest.mark.usefixtures("_required")
+def test_the_cookie_is_not_secure_on_a_loopback_origin(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("STAFETT_PUBLIC_BASE_URL", "http://localhost:8000")
+
+    assert Settings().secure_cookies is False  # type: ignore[call-arg]
+
+
+@pytest.mark.usefixtures("_required")
+def test_the_cookie_flag_can_be_set_explicitly(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """For a proxy that terminates TLS where this process cannot see it."""
+    monkeypatch.setenv("STAFETT_PUBLIC_BASE_URL", "http://localhost:8000")
+    monkeypatch.setenv("STAFETT_SESSION_COOKIE_SECURE", "true")
+
+    assert Settings().secure_cookies is True  # type: ignore[call-arg]
+
+
+@pytest.mark.usefixtures("_required")
+def test_the_client_ip_header_is_unset_by_default() -> None:
+    """Reading X-Forwarded-For unasked would let anyone reset their own counter."""
+    assert Settings().client_ip_header is None  # type: ignore[call-arg]

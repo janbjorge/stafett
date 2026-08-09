@@ -9,9 +9,18 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 from typing import Self
+from urllib.parse import urlsplit
 
 from pydantic import Field, PostgresDsn, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Origins a browser already treats as secure contexts, so a plaintext link to
+# one carries no credential over the wire.
+LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "[::1]"})
+
+
+def _is_loopback(url: str) -> bool:
+    return (urlsplit(url).hostname or "") in LOOPBACK_HOSTS
 
 
 class Settings(BaseSettings):
@@ -52,6 +61,17 @@ class Settings(BaseSettings):
     session_secret: SecretStr | None = Field(
         default=None,
         validation_alias="STAFETT_SESSION_SECRET",
+    )
+
+    # Whether the session cookie carries ``Secure`` (and therefore the
+    # ``__Host-`` name prefix). Unset derives it from the public base URL, which
+    # is right in every deployment we run: HTTPS in production, plain HTTP on a
+    # laptop where a Secure cookie would simply never come back. Set it
+    # explicitly for a deployment terminating TLS somewhere this process cannot
+    # see.
+    session_cookie_secure: bool | None = Field(
+        default=None,
+        validation_alias="STAFETT_SESSION_COOKIE_SECURE",
     )
 
     # --- Passwordless login (ADR 0037) -----------------------------------
@@ -100,6 +120,16 @@ class Settings(BaseSettings):
     signup_enabled: bool = Field(
         default=True,
         validation_alias="STAFETT_SIGNUP_ENABLED",
+    )
+
+    # Header naming the real client address, for login rate limiting (ADR 0042).
+    # Unset means the socket address is used. Set this ONLY when a proxy you
+    # control rewrites the header on every request: any client can send
+    # X-Forwarded-For, so trusting it unconditionally would let an attacker
+    # reset their own counter. On Fly the value is "Fly-Client-IP".
+    client_ip_header: str | None = Field(
+        default=None,
+        validation_alias="STAFETT_CLIENT_IP_HEADER",
     )
 
     # Where the Markdown documentation lives, for the in-app /docs shell. The
@@ -211,9 +241,32 @@ class Settings(BaseSettings):
         url = self.public_base_url.rstrip("/")
         if not url.startswith(("http://", "https://")):
             raise ValueError("STAFETT_PUBLIC_BASE_URL must be an absolute http(s) URL")
+        # The login link carries a credential, so plaintext is refused outright
+        # rather than warned about. Loopback is the exception: a laptop has no
+        # certificate, and a browser treats localhost as a secure context.
+        if url.startswith("http://") and not _is_loopback(url):
+            raise ValueError(
+                "STAFETT_PUBLIC_BASE_URL must be https: login links carry a "
+                "credential and must not travel in plaintext (http:// is "
+                "allowed only for localhost)"
+            )
         # Normalised once here so every link builder can concatenate a path.
         self.public_base_url = url
         return self
+
+    @property
+    def secure_cookies(self) -> bool:
+        """Whether the session cookie may only travel over HTTPS.
+
+        Derived rather than defaulted to ``True``: a cookie marked ``Secure`` on
+        a plain-HTTP dev origin is never returned by the browser, which looks
+        like a broken login rather than a misconfiguration.
+        """
+        if self.session_cookie_secure is not None:
+            return self.session_cookie_secure
+        return bool(
+            self.public_base_url and self.public_base_url.startswith("https://")
+        )
 
     @property
     def email_configured(self) -> bool:

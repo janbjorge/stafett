@@ -21,9 +21,26 @@ section at the end of a working session; keep it short and factual.
 (worker Machine config, smoke script), then attach Fly Postgres (gate 4,
 listener on a direct non-pooled DSN). Postgres is deliberately deferred:
 it starts costing money the moment it exists, so it goes in last, right
-before the production smoke.
+before the production smoke. Customer sign-up (below) only becomes real on
+that Postgres: accounts in the in-memory preview die with the process, so
+do not advertise sign-up until gate 4 lands. Verify the Resend sending
+domain at the same time.
 
-**Just landed:** ADR 0039 — usage meter and the enqueue billing gate.
+**Just landed:** ADRs 0041 + 0042 — the OWASP cheat sheets are normative
+for authentication, and the session/rate-limit hardening that closed the gaps
+they found. Session cookie is `Secure` + `__Host-` (derived from
+`STAFETT_PUBLIC_BASE_URL`, which must now be https outside loopback); idle 30
+min and absolute 12 h enforced by `SessionFreshnessMiddleware`; logout stamps
+`stafett_accounts.sessions_valid_from`, so a copied cookie dies everywhere.
+`stafett_auth_attempts` bounds guessing per client address (password 10/15min,
+link requests 10/h, redemptions 30/15min), fails closed, and stores a digest
+rather than an address. Consumed login tokens are swept. New executable guards
+in `tests/test_security_invariants.py`; cross-tenant matrices in
+`test_tenant_isolation.py` and `test_tenant_isolation_pg.py`; negative-auth
+matrix in `test_login_negative.py`. CI job `auth-coverage` holds the four
+auth-deciding files at 100%. Everyone is logged out once by the cookie rename.
+
+**Before that:** ADR 0039 — usage meter and the enqueue billing gate.
 `stafett_tenant_usage` counts attempts and delivered bytes per tenant per
 UTC month (surrogate id, unique on `(tenant_id, period)`, which is what the
 meter's `ON CONFLICT` targets); `stafett_tenant_billing` holds plan, status,
@@ -36,6 +53,18 @@ counters run first. `/app/billing` renders the same snapshot the gate reads.
 No payment provider: nothing writes plan or balance yet. Two known holes,
 both in the ADR — cron fires bypass the gate, and infra-caused attempts are
 still metered.
+
+**Before that:** ADR 0037 — passwordless customer login and an email
+provider port. `EmailSender` in `domain/email.py`, Resend adapter over
+`httpx2` in `adapters/email/`, swap point is `app.build_email_sender`.
+`stafett_accounts` + `stafett_login_tokens`; one email owns one tenant, and
+the tenant is minted on first redeem, so an unverified address never owns
+one. Links are `stl_` secrets stored as SHA-256 digests, 15-minute TTL,
+single use via `UPDATE … WHERE consumed_at IS NULL`, one per address per
+minute. Link origin comes from `STAFETT_PUBLIC_BASE_URL`, never the request
+Host. `current_tenant(request)` now reads the signed session, so the
+dashboard is genuinely per-tenant; the operator password stays as staff
+access on the default tenant.
 
 **Before that:** Road to MVP gate: 2 MiB whole-request cap (ADR 0011).
 `RequestSizeLimitMiddleware` in `adapters/web/security.py`, outermost on

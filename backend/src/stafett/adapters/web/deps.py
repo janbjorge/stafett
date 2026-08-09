@@ -18,6 +18,7 @@ from stafett.domain.email import EmailSender
 from stafett.domain.jobs.ports.input import JobServicePort
 from stafett.domain.jobs.ports.output import AttemptHistoryPort, JobReadPort
 from stafett.domain.jobs.service import ReplayService
+from stafett.domain.ratelimit import AuthThrottle
 from stafett.domain.schedules.ports import ScheduleServicePort
 
 
@@ -57,6 +58,10 @@ class LoginServices:
 
     accounts: AccountService
     email: EmailSender
+    # Brute-force limits on the login surface (ADR 0042). Lives here rather
+    # than in the domain service because it keys on the client address, which
+    # only the transport knows.
+    throttle: AuthThrottle
 
 
 def login_services(request: Request) -> LoginServices:

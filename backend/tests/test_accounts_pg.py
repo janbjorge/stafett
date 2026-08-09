@@ -27,7 +27,7 @@ from stafett.domain.accounts import (
     new_login_token_id,
 )
 from stafett.domain.auth import digest_secret
-from stafett.domain.email import EmailAddress
+from stafett.domain.email import EmailAddress, normalize_email
 from stafett.domain.jobs.models import new_tenant_id, utcnow
 
 ADDRESS = EmailAddress("person@example.com")
@@ -171,6 +171,116 @@ async def test_the_throttle_window_is_enforced_per_address(dsn: str) -> None:
             await service.request_login(ADDRESS)
 
         assert await service.request_login(EmailAddress("other@example.com"))
+
+
+# ---------------------------------------------- session revocation (ADR 0042)
+
+
+async def test_signing_out_everywhere_invalidates_earlier_sessions(
+    service: AccountService,
+) -> None:
+    account = await service.redeem((await service.request_login(ADDRESS)).secret)
+    assert account is not None
+    issued_at = utcnow()
+
+    assert await service.session_is_current(account.tenant_id, issued_at) is True
+
+    await service.sign_out_everywhere(account.tenant_id)
+
+    assert await service.session_is_current(account.tenant_id, issued_at) is False
+
+
+async def test_a_session_issued_after_the_sign_out_survives(
+    service: AccountService,
+) -> None:
+    """Signing out must not lock the account out of logging back in."""
+    account = await service.redeem((await service.request_login(ADDRESS)).secret)
+    assert account is not None
+    await service.sign_out_everywhere(account.tenant_id)
+
+    later = utcnow() + timedelta(seconds=1)
+
+    assert await service.session_is_current(account.tenant_id, later) is True
+
+
+async def test_signing_out_does_not_touch_another_account(
+    service: AccountService,
+) -> None:
+    mine = await service.redeem((await service.request_login(ADDRESS)).secret)
+    theirs = await service.redeem(
+        (await service.request_login(EmailAddress("other@example.com"))).secret
+    )
+    assert mine is not None and theirs is not None
+    issued_at = utcnow()
+
+    await service.sign_out_everywhere(mine.tenant_id)
+
+    assert await service.session_is_current(theirs.tenant_id, issued_at) is True
+
+
+async def test_an_account_that_never_signed_out_has_every_session_current(
+    service: AccountService,
+) -> None:
+    account = await service.redeem((await service.request_login(ADDRESS)).secret)
+    assert account is not None
+
+    assert await service.session_is_current(account.tenant_id, utcnow()) is True
+
+
+# ------------------------------------------- storage-layer guarantees (0042)
+
+
+async def test_a_denormalized_address_is_refused_by_the_database(dsn: str) -> None:
+    """Uniqueness cannot depend on one Python call site remembering to fold case."""
+    import asyncpg
+
+    async with open_pool(dsn) as pool:
+        with pytest.raises(asyncpg.PostgresError):
+            await pool.execute(
+                """
+                INSERT INTO stafett_accounts (id, email, tenant_id, created_at)
+                VALUES ($1, 'PERSON@example.com', $2, now())
+                """,
+                new_account_id(),
+                new_tenant_id(),
+            )
+
+
+async def test_a_mixed_case_address_reaches_the_same_account(
+    service: AccountService,
+) -> None:
+    """Case folding happens once, in normalize_email, and must hold end to end."""
+    first = await service.redeem((await service.request_login(ADDRESS)).secret)
+    assert first is not None
+
+    same_person = normalize_email("Person@Example.COM")
+    assert same_person == ADDRESS
+
+    second = await service.redeem((await service.request_login(same_person)).secret)
+
+    assert second is not None
+    assert second.id == first.id
+    assert second.tenant_id == first.tenant_id
+
+
+async def test_a_consumed_link_is_deleted_by_the_sweep(dsn: str) -> None:
+    """A redeemed link is dead weight that still holds an email address."""
+    async with open_pool(dsn) as pool:
+        logins = PgLoginTokenRepository(pool)
+        now = utcnow()
+        token = LoginToken(
+            id=new_login_token_id(),
+            email=ADDRESS,
+            digest=digest_secret("stl_consumed"),
+            created_at=now,
+            expires_at=now + timedelta(minutes=15),
+        )
+        await logins.insert(token)
+        await logins.consume(token.id, utcnow())
+
+        await logins.delete_expired(utcnow())
+
+        assert await logins.find_by_digest(token.digest) is None
 
 
 async def test_the_sweep_keeps_a_pending_link(dsn: str) -> None:

@@ -40,6 +40,10 @@ from stafett.adapters.persistence.accounts import (
     MemoryAccountRepository,
     MemoryLoginTokenRepository,
 )
+from stafett.adapters.persistence.auth_attempts import (
+    MemoryAuthAttempts,
+    PgAuthAttempts,
+)
 from stafett.adapters.persistence.tokens import MemoryApiTokenRepository
 from stafett.adapters.queue import InMemoryBackend, PgQueuerBackend
 from stafett.adapters.queue.memory import InMemoryAttemptHistory, InMemoryTenantUsage
@@ -52,6 +56,7 @@ from stafett.adapters.web.security import (
     SecurityHeadersMiddleware,
     SseSafeGZipMiddleware,
 )
+from stafett.adapters.web.session_guard import SessionFreshnessMiddleware
 from stafett.adapters.web.templating import STATIC
 from stafett.config import Settings, get_settings
 from stafett.domain.accounts import (
@@ -75,6 +80,7 @@ from stafett.domain.jobs.ports.output import (
     TenantUsagePort,
 )
 from stafett.domain.jobs.service import JobService, ReplayService
+from stafett.domain.ratelimit import AuthAttemptPort, AuthThrottle
 from stafett.domain.schedules.ports import ScheduleRepository
 from stafett.domain.schedules.service import ScheduleService
 
@@ -86,9 +92,18 @@ Lifespan = Callable[[FastAPI], AbstractAsyncContextManager[None]]
 # confused in a proxy log.
 SESSION_COOKIE = "stafett_session"
 
+# The same cookie where TLS is in play. The ``__Host-`` prefix is a browser-
+# enforced contract: the cookie must be Secure, must have Path=/, and must carry
+# no Domain, which together stop a sibling subdomain — or anything that ever
+# gets to speak plain HTTP for this host — from writing a session cookie we
+# would then trust. Starlette already sets Path=/ and no Domain, so the prefix
+# costs nothing but the name.
+SECURE_SESSION_COOKIE = f"__Host-{SESSION_COOKIE}"
+
 # Operator sessions are short-lived by design: the dashboard can revoke API
 # tokens and replay traffic, so an unattended browser should not stay logged in
-# indefinitely.
+# indefinitely. This is the absolute ceiling; idle expiry is shorter and lives
+# in ``adapters/web/session_guard.py``.
 SESSION_MAX_AGE_SECONDS = 12 * 60 * 60
 
 # Whole-request bound on a call to the email provider. Somebody is waiting on
@@ -146,6 +161,7 @@ def create_app(
     accounts: AccountRepository | None = None,
     login_tokens: LoginTokenRepository | None = None,
     email: EmailSender | None = None,
+    auth_attempts: AuthAttemptPort | None = None,
     billing: BillingPort | None = None,
     schedules: ScheduleRepository | None = None,
     broker: JobEventBroker | None = None,
@@ -200,6 +216,9 @@ def create_app(
     # No provider unless one is passed in: this app is assembled for tests and
     # demos, where sending real mail would be the surprising behaviour.
     email_sender = email if email is not None else UnconfiguredEmailSender()
+    attempt_ledger = (
+        auth_attempts if auth_attempts is not None else MemoryAuthAttempts()
+    )
     billing_repository = billing if billing is not None else MemoryBillingRepository()
 
     if isinstance(backend, InMemoryBackend):
@@ -240,6 +259,7 @@ def create_app(
     app.state.login_services = LoginServices(
         accounts=build_account_service(account_repository, login_token_repository),
         email=email_sender,
+        throttle=AuthThrottle(attempt_ledger),
     )
     app.state.require_api_token = require_api_token
     # Also reachable from the API adapter: GET /jobs/{id} streams from the same
@@ -267,13 +287,22 @@ def create_app(
     # is decoded before any route or the header pass runs.
     app.add_middleware(SseSafeGZipMiddleware)
     app.add_middleware(SecurityHeadersMiddleware)
+    # Added before SessionMiddleware, so it runs *inside* it and sees the
+    # decoded session. Empties anything idle, aged out, or revoked, which is
+    # what every existing guard already treats as logged out (ADR 0042).
+    app.add_middleware(SessionFreshnessMiddleware)
+    cookie_name, secure_cookie = session_cookie_policy()
     app.add_middleware(
         SessionMiddleware,
         secret_key=_session_secret(session_secret),
-        session_cookie=SESSION_COOKIE,
+        session_cookie=cookie_name,
         max_age=SESSION_MAX_AGE_SECONDS,
+        # Lax rather than Strict: a login link arrives from a mail client, which
+        # is a cross-site top-level navigation, and Strict would drop the cookie
+        # on exactly that hop. Lax still blocks cross-site POSTs, and the CSRF
+        # token covers the rest.
         same_site="lax",
-        https_only=False,
+        https_only=secure_cookie,
     )
     # Outermost on purpose (ADR 0011): an oversized body is refused before the
     # session is decoded or anything else runs.
@@ -297,16 +326,30 @@ def create_site_app() -> FastAPI:
 
     site.add_middleware(SseSafeGZipMiddleware)
     site.add_middleware(SecurityHeadersMiddleware)
+    site.add_middleware(SessionFreshnessMiddleware)
+    site_cookie_name, site_secure_cookie = session_cookie_policy()
     site.add_middleware(
         SessionMiddleware,
         secret_key=secrets.token_urlsafe(32),
-        session_cookie=SESSION_COOKIE,
+        session_cookie=site_cookie_name,
         max_age=SESSION_MAX_AGE_SECONDS,
         same_site="lax",
-        https_only=False,
+        https_only=site_secure_cookie,
     )
     site.add_middleware(RequestSizeLimitMiddleware)
     return site
+
+
+def session_cookie_policy(settings: Settings | None = None) -> tuple[str, bool]:
+    """The cookie name and ``Secure`` flag this deployment should use.
+
+    One function so the control plane and the public site cannot drift: two
+    apps issuing cookies under the same name with different attributes is a
+    session bug that only shows up in a browser.
+    """
+    resolved = settings if settings is not None else _settings_or_none()
+    secure = resolved.secure_cookies if resolved is not None else False
+    return (SECURE_SESSION_COOKIE if secure else SESSION_COOKIE), secure
 
 
 def _session_secret(explicit: str | None) -> str:
@@ -427,6 +470,9 @@ async def production_lifespan(app: FastAPI) -> AsyncIterator[None]:
                 PgLoginTokenRepository(pool),
             ),
             email=build_email_sender(settings, email_client),
+            # Postgres-backed, so the budget is shared by every gunicorn worker
+            # rather than multiplied by them (ADR 0042).
+            throttle=AuthThrottle(PgAuthAttempts(pool)),
         )
 
         app.state.login_services = login

@@ -132,6 +132,13 @@ Postgres either.
 signed session and nothing else. A tenant must never be resolvable from a query
 parameter, form field, or header on the dashboard.
 
+**Authentication follows the OWASP cheat sheets (ADR 0041).** They are normative
+for login, sessions, emailed tokens, and the tenant boundary; read that ADR before
+changing any of them, and record a deviation in it rather than in code. The
+mechanical half is enforced by `tests/test_security_invariants.py`: every mutating
+dashboard route validates CSRF, every control-plane route requires an operator, and
+every tenant-scoped query filters on the tenant or is listed there with a reason.
+
 **Email goes through the `EmailSender` port (ADR 0037).** Provider choice is a
 composition-root branch in `app.build_email_sender`; never import a provider adapter
 from a service or a domain module. A login link is a live credential: never log it

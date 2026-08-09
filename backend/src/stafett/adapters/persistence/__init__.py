@@ -6,6 +6,11 @@ from stafett.adapters.persistence.accounts import (
     PgAccountRepository,
     PgLoginTokenRepository,
 )
+from stafett.adapters.persistence.auth_attempts import (
+    AuthAttemptQueries,
+    MemoryAuthAttempts,
+    PgAuthAttempts,
+)
 from stafett.adapters.persistence.billing import (
     BillingQueries,
     MemoryBillingRepository,
@@ -32,12 +37,14 @@ __all__ = [
     "AccountQueries",
     "ApiTokenQueries",
     "AttemptQueries",
+    "AuthAttemptQueries",
     "BillingQueries",
     "InMemoryScheduleRepository",
     "JobQueries",
     "JobReadQueries",
     "LoginTokenQueries",
     "MemoryAccountRepository",
+    "MemoryAuthAttempts",
     "MemoryApiTokenRepository",
     "MemoryBillingRepository",
     "MemoryLoginTokenRepository",
@@ -46,6 +53,7 @@ __all__ = [
     "PgBillingRepository",
     "PgLoginTokenRepository",
     "PgAttemptHistory",
+    "PgAuthAttempts",
     "PgJobReadModel",
     "PgScheduleRepository",
     "PgTenantUsage",
