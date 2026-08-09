@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -85,7 +85,7 @@ async def _render(
     /,
     *,
     with_csrf: bool = True,
-    **context: Any,
+    **context: object,
 ) -> HTMLResponse:
     # Minting a CSRF token writes to the session, so the public landing page
     # opts out and stays cookie-free.
@@ -111,7 +111,7 @@ def _live_updates_available(request: Request) -> bool:
     return getattr(plane, "broker", None) is not None
 
 
-async def _fragment(template: str, /, **context: Any) -> HTMLResponse:
+async def _fragment(template: str, /, **context: object) -> HTMLResponse:
     body = await _environment.get_template(template).render_async(
         static=static, **context
     )
