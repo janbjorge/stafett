@@ -47,13 +47,16 @@ from stafett.app import (
 from stafett.config import get_settings
 from stafett.domain.jobs.models import utcnow
 from tests.dashboard import (
+    CLIENT_ORIGIN,
     FIRST_ADDRESS,
     SESSION_SECRET,
     client,
     csrf_from,
+    issue_api_token,
     log_in_as,
     log_in_with_password,
     login_settings,
+    request_link,
 )
 
 
@@ -366,6 +369,115 @@ def test_a_tampered_cookie_is_refused(
     session.cookies.set(name, value[:-4] + "AAAA")
 
     assert session.get("/app").status_code == 303
+
+
+# -------------------------------------------------------------- delete account
+
+
+def test_deleting_needs_the_account_email_typed_back(
+    email: MemoryEmailSender,
+    accounts: MemoryAccountRepository,
+    logins: MemoryLoginTokenRepository,
+) -> None:
+    session = _customer(email, accounts, logins)
+    csrf = csrf_from(session.get("/app/profile").text)
+
+    response = session.post(
+        "/app/profile/delete",
+        data={"confirm_email": "not-my-address@example.com", "csrf": csrf},
+    )
+
+    assert response.status_code == 200
+    assert "did not match" in response.text
+    # Nothing happened: the session is still good.
+    assert session.get("/app").status_code == 200
+
+
+def test_deleting_signs_out_revokes_tokens_and_blocks_relogin(
+    email: MemoryEmailSender,
+    accounts: MemoryAccountRepository,
+    logins: MemoryLoginTokenRepository,
+) -> None:
+    import asyncio
+
+    from stafett.app import create_app
+
+    app = create_app(
+        session_secret=SESSION_SECRET,
+        email=email,
+        accounts=accounts,
+        login_tokens=logins,
+    )
+    session = TestClient(app, base_url=CLIENT_ORIGIN, follow_redirects=False)
+    log_in_as(session, email, FIRST_ADDRESS)
+    token = issue_api_token(session)
+    csrf = csrf_from(session.get("/app/profile").text)
+
+    response = session.post(
+        "/app/profile/delete",
+        data={"confirm_email": FIRST_ADDRESS, "csrf": csrf},
+    )
+    assert response.status_code == 303
+    assert response.headers["location"] == "/login"
+
+    # Signed out, on the same request's own cookie.
+    assert session.get("/app").status_code == 303
+
+    # The API token stopped working: revoked, not just orphaned.
+    assert asyncio.run(app.state.api_tokens.authenticate(token)) is None
+
+    # Trying to come back in gets the same neutral page and no new mail: the
+    # email is locked out, and that fact is not observable from outside.
+    sent_before = len(email.sent)
+    other = client(email=email, accounts=accounts, login_tokens=logins)
+    request_link(other, FIRST_ADDRESS)
+    assert len(email.sent) == sent_before
+
+
+def test_a_deleted_tenants_billing_history_survives_the_delete(
+    email: MemoryEmailSender,
+    accounts: MemoryAccountRepository,
+    logins: MemoryLoginTokenRepository,
+) -> None:
+    """The abuse case: delete-then-recreate must not reset the free allowance.
+
+    It cannot, because sign-up for that address is blocked outright for 30
+    days rather than the tenant_id (and its billing counters) being freed up
+    for reuse.
+    """
+    import asyncio
+
+    from stafett.domain.email import EmailAddress
+
+    session = _customer(email, accounts, logins)
+    account_before = asyncio.run(accounts.find_by_email(EmailAddress(FIRST_ADDRESS)))
+    assert account_before is not None
+
+    csrf = csrf_from(session.get("/app/profile").text)
+    session.post(
+        "/app/profile/delete",
+        data={"confirm_email": FIRST_ADDRESS, "csrf": csrf},
+    )
+
+    account_after = asyncio.run(accounts.find_by_email(EmailAddress(FIRST_ADDRESS)))
+    assert account_after is not None
+    assert account_after.tenant_id == account_before.tenant_id
+    assert account_after.deleted_at is not None
+
+
+def test_a_staff_session_cannot_delete_an_account_it_does_not_have(
+    email: MemoryEmailSender,
+) -> None:
+    staff = log_in_with_password(client(email=email))
+    csrf = csrf_from(staff.get("/app/profile").text)
+
+    response = staff.post(
+        "/app/profile/delete",
+        data={"confirm_email": "operator", "csrf": csrf},
+    )
+
+    assert response.status_code == 400
+    assert staff.get("/app").status_code == 200
 
 
 # ------------------------------------------------------------------ wiring

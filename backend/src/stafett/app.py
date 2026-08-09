@@ -253,9 +253,10 @@ def create_app(
     schedule_service = ScheduleService(schedule_repository, job_service)
     app.state.job_service = api_job_service
     app.state.schedule_service = schedule_service
+    account_service = build_account_service(account_repository, login_token_repository)
     app.state.api_tokens = ApiTokenService(token_repository)
     app.state.login_services = LoginServices(
-        accounts=build_account_service(account_repository, login_token_repository),
+        accounts=account_service,
         email=email_sender,
         throttle=AuthThrottle(attempt_ledger),
     )
@@ -271,6 +272,7 @@ def create_app(
         replay=ReplayService(backend),
         tokens=app.state.api_tokens,
         billing=BillingService(billing_repository),
+        accounts=account_service,
         broker=broker,
     )
 
@@ -461,11 +463,12 @@ async def production_lifespan(app: FastAPI) -> AsyncIterator[None]:
         email_client = await stack.enter_async_context(
             httpx2.AsyncClient(timeout=EMAIL_TIMEOUT_SECONDS)
         )
+        account_service = build_account_service(
+            PgAccountRepository(pool),
+            PgLoginTokenRepository(pool),
+        )
         login = LoginServices(
-            accounts=build_account_service(
-                PgAccountRepository(pool),
-                PgLoginTokenRepository(pool),
-            ),
+            accounts=account_service,
             email=build_email_sender(settings, email_client),
             # Postgres-backed, so the budget is shared by every gunicorn worker
             # rather than multiplied by them (ADR 0042).
@@ -488,6 +491,7 @@ async def production_lifespan(app: FastAPI) -> AsyncIterator[None]:
             replay=ReplayService(backend),
             tokens=token_service,
             billing=BillingService(billing_repository),
+            accounts=account_service,
             broker=broker,
         )
         yield

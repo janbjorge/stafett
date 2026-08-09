@@ -78,6 +78,22 @@ async def test_revoke_of_unknown_token_is_false(service: ApiTokenService) -> Non
     assert await service.revoke(TENANT, new_api_token_id()) is False
 
 
+async def test_revoke_all_clears_every_active_token_for_the_tenant(
+    service: ApiTokenService,
+) -> None:
+    first = await service.create(TENANT, "first")
+    second = await service.create(TENANT, "second")
+    elsewhere = await service.create(OTHER_TENANT, "elsewhere")
+
+    await service.revoke_all(TENANT)
+
+    assert await service.list_active(TENANT) == []
+    assert await service.authenticate(first.secret) is None
+    assert await service.authenticate(second.secret) is None
+    # Scoped to the tenant, like every other token operation.
+    assert await service.authenticate(elsewhere.secret) == OTHER_TENANT
+
+
 async def test_listing_is_tenant_scoped_and_excludes_revoked(
     service: ApiTokenService,
 ) -> None:

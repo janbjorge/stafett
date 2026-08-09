@@ -73,7 +73,7 @@ and `balance_cents`, both read in one round trip by
 `UsageMeterPort` and upserts one row per attempt with the bytes the
 transport actually sent. `BillingGatedJobService` refuses enqueue at the
 free cap (429) or past due (402), inside `LimitedJobService` so the cheap
-counters run first. `/app/billing` renders the same snapshot the gate reads.
+counters run first. `/app/profile` renders the same snapshot the gate reads.
 No payment provider: nothing writes plan or balance yet. Two known holes,
 both in the ADR — cron fires bypass the gate, and infra-caused attempts are
 still metered.

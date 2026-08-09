@@ -65,6 +65,22 @@ class MemoryAccountRepository(AccountRepository):
                     self._accounts[email] = replace(account, sessions_valid_from=at)
                     return
 
+    async def mark_deleted(self, tenant_id: TenantId, at: datetime) -> None:
+        async with self._lock:
+            for email, account in self._accounts.items():
+                if account.tenant_id == tenant_id:
+                    self._accounts[email] = replace(account, deleted_at=at)
+                    return
+
+    async def purge_deleted_before(self, cutoff: datetime) -> None:
+        async with self._lock:
+            for email in [
+                email
+                for email, account in self._accounts.items()
+                if account.deleted_at is not None and account.deleted_at <= cutoff
+            ]:
+                del self._accounts[email]
+
 
 class MemoryLoginTokenRepository(LoginTokenRepository):
     def __init__(self) -> None:
@@ -179,6 +195,24 @@ class AccountQueries:
             at,
         )
 
+    async def mark_deleted(self, tenant_id: TenantId, at: datetime) -> None:
+        await self.connection.execute(
+            """
+            UPDATE stafett_accounts SET deleted_at = $2 WHERE tenant_id = $1
+            """,
+            str(tenant_id),
+            at,
+        )
+
+    async def purge_deleted_before(self, cutoff: datetime) -> None:
+        await self.connection.execute(
+            """
+            DELETE FROM stafett_accounts
+            WHERE deleted_at IS NOT NULL AND deleted_at <= $1
+            """,
+            cutoff,
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class LoginTokenQueries:
@@ -263,6 +297,7 @@ def _account_from_record(row: asyncpg.Record) -> Account:
         created_at=row["created_at"],
         last_login_at=row["last_login_at"],
         sessions_valid_from=row["sessions_valid_from"],
+        deleted_at=row["deleted_at"],
     )
 
 
@@ -300,6 +335,14 @@ class PgAccountRepository(AccountRepository):
     async def invalidate_sessions(self, tenant_id: TenantId, at: datetime) -> None:
         async with self._pool.acquire() as connection:
             await AccountQueries(connection).invalidate_sessions(tenant_id, at)
+
+    async def mark_deleted(self, tenant_id: TenantId, at: datetime) -> None:
+        async with self._pool.acquire() as connection:
+            await AccountQueries(connection).mark_deleted(tenant_id, at)
+
+    async def purge_deleted_before(self, cutoff: datetime) -> None:
+        async with self._pool.acquire() as connection:
+            await AccountQueries(connection).purge_deleted_before(cutoff)
 
 
 class PgLoginTokenRepository(LoginTokenRepository):
