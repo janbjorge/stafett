@@ -656,6 +656,14 @@ input:focus-visible {
   color: var(--muted);
 }
 
+/* A notice stacked directly above another notice or a form (e.g. the delete
+ * account confirmation) has no flex gap between them — both are plain block
+ * children of the same wrapping div, not siblings inside .main or .stack. */
+.notice + .notice,
+.notice + .create-row {
+  margin-top: 14px;
+}
+
 /* ------------------------------------------------------------------ tables */
 
 table {
