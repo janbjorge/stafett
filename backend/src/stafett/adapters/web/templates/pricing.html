@@ -63,6 +63,10 @@
         <tr><td>10,000,000</td><td>$98.37</td></tr>
       </tbody>
     </table>
+    <p class="muted">
+      Only the first row is free. Every row below it is owed for the month it
+      is used, even when the $2 billing threshold holds the charge back.
+    </p>
   </section>
 
   <section class="landing-section">
@@ -80,8 +84,15 @@
         most senders the data fee simply never appears;
       </li>
       <li>
-        balances accrue until they reach $5 before your card is charged, so
-        there are no sub-dollar invoices;
+        the data fee counts bytes actually sent, so a retried message sends its
+        payload again and that resend counts. A 100 KiB message delivered on
+        the second try moves 200 KiB, not 100 KiB;
+      </li>
+      <li>
+        balances accrue until they reach $2 before your card is charged, so the
+        smallest invoice we can send you is $2. Accruing is not a discount: the
+        balance is owed either way, it only waits. Run up $0.52 a month and you
+        pay it as one $2.08 charge every fourth month;
       </li>
       <li>the free tier is a hard cap, not an on-ramp to surprise overage.</li>
     </ul>

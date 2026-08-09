@@ -531,8 +531,9 @@ FREE = PriceModel(
 # The 1 GB data allowance makes the data fee invisible to ~71% of paying
 # tenants on the simulated population, at a cost of ~$132/mo out of ~$7,200
 # MRR. Billing policy that lives outside the math: balances accrue until they
-# reach $5 before a card is charged (cuts payment-processor drag ~35%), and
-# attempts that fail because of our own infrastructure are not billed.
+# reach $2 before a card is charged, and attempts that fail because of our own
+# infrastructure are not billed. README section 7a has the numbers behind $2;
+# unlike the rest of the model they are not yet checked by simulate.py.
 METERED = PriceModel(
     name="Metered",
     usd_per_million_attempts=METERED_USD_PER_MILLION_ATTEMPTS,

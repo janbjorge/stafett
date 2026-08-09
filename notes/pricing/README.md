@@ -18,7 +18,7 @@ fees, no tiers, and nothing to pick or negotiate.
 
 Three deliberate generosity choices, each checked or quantified below: the
 first GB of delivered payload each month carries no data fee (71% of paying
-tenants never see the fee at all); balances accrue until they reach $5 before
+tenants never see the fee at all); balances accrue until they reach $2 before
 a card is charged, so nobody gets a $0.60 invoice; and attempts that fail
 because of our own infrastructure are not billed.
 
@@ -200,6 +200,70 @@ utilisation 50%, dead-job rate 0.5%, one worker sustaining 50 concurrent
 deliveries. Competitor prices were retrieved 2026-08-08 and move often;
 re-verify before publishing any comparison.
 
+## 7a. The $2 billing threshold, and why not $5 or $1
+
+Unlike the rest of this file, this section is **not yet backed by a check in
+`simulate.py`** — the model has no payment-processor fee and no churn, so it
+cannot see this tradeoff at all. The numbers below come from a scratch probe
+over the same population; treat them as indicative, not proved.
+
+A threshold does not lose revenue, it defers it. Real loss has two sources
+that pull in opposite directions: a lower threshold means more charge events
+and so more fixed per-transaction fee, while a higher threshold means more
+tenants churn holding an uncollected balance. Assuming Stripe standard US card
+pricing (2.9% + $0.30), share of gross actually kept:
+
+```
+                 median ~30k msgs/mo         hobby-skewed, median ~3k
+  threshold    6 mo    12 mo    24 mo      6 mo    12 mo    24 mo
+     $1       94.2%    94.3%    94.4%     86.2%    87.1%    87.4%
+     $2       94.4%    94.7%    94.8%     85.9%    88.5%    89.5%
+     $5       93.5%    94.6%    95.1%     79.0%    85.7%    89.3%
+```
+
+$2 is best or within 0.3pp of best in all six cells, which is why it is the
+number. $5 is materially bad only where tenants are both small and short-lived
+(16% of gross written off at 6-month lifetimes on the hobby population). $1
+overshoots: fee drag rises faster than write-off falls.
+
+Two caveats. Tenant lifetime is the variable that actually decides this and we
+have no data on it, so the choice rests on an unmeasured parameter. And the
+whole effect is second-order: on a hobby-skewed population, moving the free
+tier from 50k to 10k attempts is worth about +31% of net revenue, against
+about +1.6% for moving the threshold from $5 to $1. If small tenants turn out
+to be the main population, the free tier is the lever, not the threshold —
+but the 50k figure is a deliberate positioning choice against QStash's ~30k
+(see `model.py`), so that is a go-to-market decision rather than a maths one.
+
+To make this section checkable, `units.py` needs a payment-processor fee and
+the model needs a churn or lifetime parameter. Neither exists today.
+
+### The threshold reads as a discount, and it is not one
+
+A deferred balance is not a free month. The threshold decides when a card is
+charged, never what a tenant owes. That holds up fine in the model, where
+`PriceModel.revenue` returns the full amount either way, and falls over on the
+pricing page.
+
+`pricing.html` has a "What a month costs" table whose first row is $0.00
+(30,000 messages: Free plan, hard cap, never billed at all) and whose second is
+$0.52 (100,000 messages: Metered, billed in full, collected as one $2.08 charge
+every fourth month). Two different kinds of number in one column. A reader who
+takes the first zero as the pattern reads the second as "too small to bother
+billing" and concludes small senders are effectively free. They are not. That
+tenant pays about $6.24 a year.
+
+This is written down because it caught a reader who already knew the model,
+which is a decent signal it will catch customers. The page now says so outright:
+a line under the table marks which rows are actually free, and the
+billing-policy bullet spells out that accruing defers a charge rather than
+waiving it, and that $2 is therefore the smallest invoice we can send.
+
+One related snag on that page is still open. The table's 30,000 and 100,000 rows
+straddle the Free cap without marking it, and the cap is not where a reader of
+that column would put it: 50,000 attempts is 43,478 messages at 1.15 attempts
+each, not 50,000 messages.
+
 ## 8. Where this leaves the ADRs
 
 Nothing is decided here, but the numbers point at:
@@ -214,6 +278,10 @@ Nothing is decided here, but the numbers point at:
 - A retention policy needs writing down (section 2). It is worth about 2.3x
   on storage versus naive uniform retention, and the schema has none today.
 - The write path is now a pricing concern (section 6).
+- The model prices delivery but not collection: no payment-processor fee in
+  `units.py`, no churn or tenant-lifetime parameter anywhere. Section 7a is
+  prose for that reason. Both are small additions and would make the billing
+  threshold a checked number rather than an asserted one.
 
 Next step, if this direction is accepted: benchmark pgqueuer write throughput
 on a Basic cell, then draft the ADR. The benchmark is the one number that can
