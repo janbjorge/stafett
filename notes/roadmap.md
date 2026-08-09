@@ -332,6 +332,14 @@ and tutorials (Phase 5), billing, name spelling test.
 - **0033** — One shared Postgres for every tier; the dedicated-Postgres-per-
   paying-customer tier (ADR 0004) is scrapped. Paid differentiates on quotas
   and features, not infrastructure. RLS planned before paid tenants onboard.
+- **0038** — The Postgres wiki's "Don't Do This" list is normative for
+  Stafett-owned SQL (`text` not `varchar(n)`, `timestamptz` not `timestamp`,
+  identity not `serial`, `NOT EXISTS` not `NOT IN`, half-open ranges not
+  `BETWEEN`). The vendored pgqueuer half is exempt. Review checklist, not CI.
+- **0040** — A primary key is one column, never a tuple: client-generated
+  `UUID` (ADR 0008) or `BIGINT GENERATED ALWAYS AS IDENTITY`. Natural
+  uniqueness is a named `UNIQUE` constraint instead. Single-column natural
+  keys (`stafett_tenant_billing.tenant_id`) stay legal.
 
 ## Phase 0 defaults (locked)
 
