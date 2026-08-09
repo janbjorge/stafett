@@ -103,6 +103,10 @@ documentation shell, so the OpenAPI explorer lives at `/api-docs`.
 
 ## House Rules (non-negotiable)
 
+**Commit straight to `main`.** No pull requests, no long-lived feature
+branches. Commit and push directly to `origin main`; pre-commit (ruff, mypy,
+pytest) still gates every commit.
+
 **Never invent crypto.** HMAC signing follows the Standard Webhooks spec (ADR 0016).
 
 **Delivery copy leads with "typically once" (ADR 0031).** Semantics stay
