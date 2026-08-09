@@ -39,7 +39,14 @@ from stafett.domain.jobs.errors import (
     JobNotReplayableError,
     UnsafeUrlError,
 )
-from stafett.domain.jobs.models import Job, JobId, JobStatus, TenantId, utcnow
+from stafett.domain.jobs.models import (
+    DEFAULT_TENANT_ID,
+    JobId,
+    JobStatus,
+    TenantId,
+    utcnow,
+)
+from stafett.domain.jobs.views import JobState
 from stafett.domain.schedules.errors import (
     InvalidCronExpressionError,
     ScheduleNotFoundError,
@@ -85,7 +92,7 @@ def static(path: str) -> str:
 # The dashboard is single-tenant for now; ADR 0004 keeps tenant_id on every job
 # so the free shared tier can slot in without reshaping these queries.
 def current_tenant() -> TenantId:
-    return TenantId("default")
+    return DEFAULT_TENANT_ID
 
 
 # --------------------------------------------------------------------- helpers
@@ -519,7 +526,7 @@ async def job_attempts_fragment(
     )
 
 
-async def _load_job(plane: ControlPlane, job_id: JobId) -> Job:
+async def _load_job(plane: ControlPlane, job_id: JobId) -> JobState:
     try:
         return await plane.jobs.get(current_tenant(), job_id)
     except JobNotFoundError as exc:

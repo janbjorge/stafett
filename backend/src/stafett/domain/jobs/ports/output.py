@@ -6,7 +6,11 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Protocol
 
-from stafett.domain.jobs.delivery import CallbackResult, DeliveryAttempt
+from stafett.domain.jobs.delivery import (
+    CallbackResult,
+    DeliveryAttempt,
+    DeliveryOutcome,
+)
 from stafett.domain.jobs.models import (
     Job,
     JobId,
@@ -18,6 +22,7 @@ from stafett.domain.jobs.views import (
     DeadLetterPage,
     EndpointHealth,
     JobPage,
+    JobState,
     JobSummary,
     QueueMetrics,
     StatusCounts,
@@ -28,20 +33,35 @@ from stafett.domain.jobs.views import (
 class QueueBackend(Protocol):
     async def enqueue(self, job: Job) -> None: ...
 
-    async def get(self, tenant_id: TenantId, job_id: JobId) -> Job | None: ...
+    async def get(self, tenant_id: TenantId, job_id: JobId) -> JobState | None:
+        """Current state of one job.
+
+        Deliberately not a ``Job``: the request body and its headers live in the
+        queue entry, which the engine deletes once delivery succeeds, so a
+        read-side type cannot promise them. Everything that has to survive a
+        delivered job is on the ledger.
+        """
+        ...
 
     async def acquire_due(self, *, limit: int) -> list[Job]: ...
 
-    async def complete(
-        self, job_id: JobId, *, status: JobStatus, attempts: int
-    ) -> None: ...
+    async def record_attempt(
+        self, job: Job, *, status: JobStatus, outcome: DeliveryOutcome
+    ) -> None:
+        """Store what one delivery attempt did.
 
-    async def requeue(self, job: Job) -> None:
+        ``status`` is what the job becomes, which only the in-memory adapter
+        has to act on: against Postgres the engine owns the transition, and
+        this write is the attempt's HTTP facts plus the change-feed touch.
+        """
+        ...
+
+    async def requeue(self, job_id: JobId) -> None:
         """Queue an already-stored job for another delivery cycle.
 
-        Used by DLQ replay. Implementations must preserve the job's existing
-        attempt history: the delivery log is unique on ``(job_id, attempt)``, so
-        a replay has to continue numbering rather than restart at 1.
+        Used by DLQ replay. The engine's per-row attempt counter restarts, which
+        is what gives the job a fresh retry budget; the displayed attempt count
+        keeps climbing because it is counted from the append-only log.
         """
         ...
 
@@ -81,16 +101,20 @@ class CallbackClientPort(Protocol):
         """Return the callback response metadata.
 
         ``msg_id`` is the stable webhook identifier (job id) used for
-        Standard Webhooks signing. ``tenant_id`` is attribution only: the
-        implementation derives an opaque fingerprint from it for the
-        ``stafett-tenant`` header (ADR 0034) and never sends it verbatim.
-        Raise ``CallbackDeliveryError`` when transport fails.
+        Standard Webhooks signing. ``tenant_id`` is attribution: it ships as the
+        ``stafett-tenant`` header (ADR 0035), which is safe only because tenant
+        ids are minted opaque. Raise ``CallbackDeliveryError`` when transport
+        fails.
         """
         ...
 
 
-class DeliveryAttemptLogPort(Protocol):
-    async def record(self, attempt: DeliveryAttempt) -> None: ...
+class AttemptHistoryPort(Protocol):
+    """Per-attempt history for one job.
+
+    Read-only: attempts are written by the queue engine as it runs them, not by
+    Stafett. Against Postgres this reads ``pgqueuer_log``.
+    """
 
     async def list_for_job(self, job_id: JobId) -> Sequence[DeliveryAttempt]: ...
 

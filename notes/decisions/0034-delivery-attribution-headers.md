@@ -1,6 +1,10 @@
 # 0034: Deliveries name Stafett, and never carry client-IP headers
 
-**Status:** accepted (2026-08-08)
+**Status:** accepted (2026-08-08); §2 superseded by ADR 0035 (2026-08-09)
+
+> **Amendment.** `stafett-tenant` no longer carries a derived fingerprint. It
+> carries the tenant id itself, which is safe because ADR 0035 makes tenant ids
+> minted and opaque rather than free-form. The rest of this ADR stands.
 
 ## Problem
 

@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from stafett.app import create_app
 from stafett.domain.jobs.limits import EnqueueLimits
-from stafett.domain.jobs.models import TenantId
+from stafett.domain.jobs.models import DEFAULT_TENANT_ID
 from stafett.domain.schedules.models import CreateSchedule
 
 
@@ -68,7 +68,7 @@ def test_schedule_tick_bypasses_enqueue_limits() -> None:
     async def fire_due_schedule() -> int:
         service = app.state.schedule_service
         schedule = await service.create(
-            TenantId("default"),
+            DEFAULT_TENANT_ID,
             CreateSchedule(
                 name="nightly",
                 cron_expression="* * * * *",

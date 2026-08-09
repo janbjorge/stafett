@@ -16,6 +16,7 @@ from stafett.domain.jobs import (
     JobStatus,
     TenantId,
 )
+from stafett.domain.jobs.delivery import DeliveryDisposition, DeliveryOutcome
 
 TENANT = TenantId("t1")
 
@@ -63,6 +64,17 @@ async def test_memory_rejects_active_dedupe_key() -> None:
         raise AssertionError("expected DuplicateDedupeKeyError")
 
 
+def _delivered() -> DeliveryOutcome:
+    return DeliveryOutcome(
+        disposition=DeliveryDisposition.delivered,
+        attempt=1,
+        status_code=200,
+        error=None,
+        latency_ms=5,
+        response_snippet=None,
+    )
+
+
 async def test_memory_allows_dedupe_key_after_terminal_status() -> None:
     backend = InMemoryBackend()
     first = Job(
@@ -71,7 +83,10 @@ async def test_memory_allows_dedupe_key_after_terminal_status() -> None:
         dedupe_key="order-42",
     )
     await backend.enqueue(first)
-    await backend.complete(first.id, status=JobStatus.delivered, attempts=1)
+    (claimed,) = await backend.acquire_due(limit=1)
+    await backend.record_attempt(
+        claimed, status=JobStatus.delivered, outcome=_delivered()
+    )
 
     second = Job(
         tenant_id=TENANT,

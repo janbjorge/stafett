@@ -6,6 +6,7 @@ drift in body encoding or header merge breaks every callback.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
 
 import httpx2
@@ -17,12 +18,11 @@ from standardwebhooks.webhooks import (
     WebhookVerificationError,
 )
 
-from stafett.adapters.http import (
-    HttpxCallbackClient,
-    StandardWebhooksSigner,
-    TenantFingerprint,
+from stafett.adapters.http import HttpxCallbackClient, StandardWebhooksSigner
+from stafett.adapters.queue import (
+    InMemoryBackend,
+    PollingWorker,
 )
-from stafett.adapters.queue import InMemoryBackend, InMemoryDeliveryLog, PollingWorker
 from stafett.domain.jobs import DeliveryService, Job, JobStatus, RetryPolicy, TenantId
 
 # Official Standard Webhooks Python golden vector
@@ -35,7 +35,6 @@ GOLDEN_SIGNATURE = "v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE="
 
 TENANT = TenantId("t1")
 SIGNER = StandardWebhooksSigner.from_secret(GOLDEN_SECRET)
-FINGERPRINTER = TenantFingerprint.from_secret(GOLDEN_SECRET)
 
 
 def _capture_transport(captured: list[httpx2.Request]) -> httpx2.MockTransport:
@@ -225,9 +224,8 @@ async def test_delivery_signs_body_and_overrides_spoofed_headers() -> None:
     async with httpx2.AsyncClient(transport=_capture_transport(captured)) as client:
         delivery = DeliveryService(
             backend,
-            HttpxCallbackClient(client, SIGNER, FINGERPRINTER),
+            HttpxCallbackClient(client, SIGNER),
             RetryPolicy(),
-            InMemoryDeliveryLog(),
         )
         await PollingWorker(backend, delivery).poll_once()
 
@@ -260,7 +258,7 @@ async def test_delivery_signs_edge_case_payloads(
     captured: list[httpx2.Request] = []
 
     async with httpx2.AsyncClient(transport=_capture_transport(captured)) as client:
-        await HttpxCallbackClient(client, SIGNER, FINGERPRINTER).post(
+        await HttpxCallbackClient(client, SIGNER).post(
             "https://example.com/hook",
             payload=payload,
             headers={},
@@ -291,24 +289,17 @@ async def test_webhook_id_stable_across_retry_attempts() -> None:
     async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as client:
         delivery = DeliveryService(
             backend,
-            HttpxCallbackClient(client, SIGNER, FINGERPRINTER),
+            HttpxCallbackClient(client, SIGNER),
             RetryPolicy(max_attempts=3),
-            InMemoryDeliveryLog(),
         )
         await PollingWorker(backend, delivery).poll_once()
         got = await backend.get(TENANT, job.id)
         assert got is not None
         assert got.status is JobStatus.retrying
+        # The second attempt re-delivers the same request. A read gives state,
+        # not the request, so the retry is built from the job itself.
         await delivery.deliver(
-            Job(
-                tenant_id=got.tenant_id,
-                url=got.url,
-                payload=got.payload,
-                headers=got.headers,
-                id=got.id,
-                status=JobStatus.delivering,
-                attempts=2,
-            )
+            replace(job, status=JobStatus.delivering, attempts=2, cycle_attempts=2)
         )
 
     assert len(captured) == 2
@@ -327,7 +318,7 @@ async def test_signed_body_is_exactly_orjson_bytes() -> None:
     payload = {"z": 1, "a": True, "n": None}
 
     async with httpx2.AsyncClient(transport=_capture_transport(captured)) as client:
-        await HttpxCallbackClient(client, SIGNER, FINGERPRINTER).post(
+        await HttpxCallbackClient(client, SIGNER).post(
             "https://example.com/hook",
             payload=payload,
             headers={},

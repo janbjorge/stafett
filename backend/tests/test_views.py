@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import pytest
 
-from stafett.domain.jobs.models import JobStatus, TenantId, new_job_id, utcnow
+from stafett.domain.jobs.models import (
+    DEFAULT_TENANT_ID,
+    JobStatus,
+    new_job_id,
+    utcnow,
+)
 from stafett.domain.jobs.views import (
     EndpointHealth,
     Health,
@@ -15,7 +20,7 @@ from stafett.domain.jobs.views import (
     ThroughputBucket,
 )
 
-TENANT = TenantId("default")
+TENANT = DEFAULT_TENANT_ID
 
 
 def _summary() -> JobSummary:

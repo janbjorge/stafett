@@ -8,7 +8,6 @@ from datetime import timedelta
 from time import perf_counter_ns
 
 from stafett.domain.jobs.delivery import (
-    DeliveryAttempt,
     DeliveryDisposition,
     DeliveryOutcome,
     RetryPolicy,
@@ -31,10 +30,10 @@ from stafett.domain.jobs.models import (
 )
 from stafett.domain.jobs.ports.output import (
     CallbackClientPort,
-    DeliveryAttemptLogPort,
     QueueBackend,
 )
 from stafett.domain.jobs.url_safety import assert_safe_url
+from stafett.domain.jobs.views import JobState
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,11 +55,11 @@ class JobService:
         await self.queue.enqueue(job)
         return job
 
-    async def get(self, tenant_id: TenantId, job_id: JobId) -> Job:
-        job = await self.queue.get(tenant_id, job_id)
-        if job is None:
+    async def get(self, tenant_id: TenantId, job_id: JobId) -> JobState:
+        state = await self.queue.get(tenant_id, job_id)
+        if state is None:
             raise JobNotFoundError(job_id)
-        return job
+        return state
 
     async def delete(self, tenant_id: TenantId, job_id: JobId) -> bool:
         """Best-effort cancel. ``True`` if canceled; ``False`` if already started."""
@@ -80,14 +79,14 @@ class ReplayService:
 
     queue: QueueBackend
 
-    async def replay(self, tenant_id: TenantId, job_id: JobId) -> Job:
-        job = await self.queue.get(tenant_id, job_id)
-        if job is None:
+    async def replay(self, tenant_id: TenantId, job_id: JobId) -> JobState:
+        state = await self.queue.get(tenant_id, job_id)
+        if state is None:
             raise JobNotFoundError(job_id)
-        if not job.is_replayable:
+        if not state.is_replayable:
             raise JobNotReplayableError(job_id)
-        await self.queue.requeue(job)
-        return job
+        await self.queue.requeue(job_id)
+        return state
 
     async def replay_many(
         self, tenant_id: TenantId, job_ids: Sequence[JobId]
@@ -120,7 +119,6 @@ class DeliveryService:
     queue: QueueBackend
     callbacks: CallbackClientPort
     policy: RetryPolicy
-    attempt_log: DeliveryAttemptLogPort
 
     async def deliver(self, job: Job) -> DeliveryOutcome:
         started_at = perf_counter_ns()
@@ -183,16 +181,5 @@ class DeliveryService:
             response_snippet=response_snippet,
             retry_delay=retry_delay,
         )
-        await self.attempt_log.record(
-            DeliveryAttempt(
-                job_id=job.id,
-                attempt=outcome.attempt,
-                disposition=outcome.disposition,
-                status_code=outcome.status_code,
-                error=outcome.error,
-                latency_ms=outcome.latency_ms,
-                response_snippet=outcome.response_snippet,
-            )
-        )
-        await self.queue.complete(job.id, status=status, attempts=job.attempts)
+        await self.queue.record_attempt(job, status=status, outcome=outcome)
         return outcome

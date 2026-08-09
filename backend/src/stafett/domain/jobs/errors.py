@@ -31,6 +31,20 @@ class CallbackDeliveryError(Exception):
         super().__init__(reason)
 
 
+class DeliveryExhaustedError(Exception):
+    """A job has no delivery attempts left and belongs in the dead-letter queue.
+
+    Raised out of the worker's entrypoint so the queue engine sees a terminal
+    failure: with ``on_failure="hold"`` that parks the job as ``failed`` with
+    its request intact, which is what a replay needs and what the DLQ lists.
+    Returning normally would tell the engine the delivery succeeded.
+    """
+
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
+        super().__init__(reason)
+
+
 class DuplicateDedupeKeyError(Exception):
     """Another job with this dedupe key is already queued or in flight."""
 

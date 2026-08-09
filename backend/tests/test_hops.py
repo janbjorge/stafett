@@ -7,18 +7,13 @@ import asyncio
 import httpx2
 from fastapi.testclient import TestClient
 
-from stafett.adapters.http import (
-    HttpxCallbackClient,
-    StandardWebhooksSigner,
-    TenantFingerprint,
-)
-from stafett.adapters.queue.memory import InMemoryBackend, InMemoryDeliveryLog
+from stafett.adapters.http import HttpxCallbackClient, StandardWebhooksSigner
+from stafett.adapters.queue.memory import InMemoryBackend
 from stafett.app import create_app
-from stafett.domain.jobs import DeliveryService, Job, RetryPolicy, TenantId
-from stafett.domain.jobs.models import HOP_HEADER, MAX_DELIVERY_HOPS
+from stafett.domain.jobs import DeliveryService, Job, RetryPolicy
+from stafett.domain.jobs.models import DEFAULT_TENANT_ID, HOP_HEADER, MAX_DELIVERY_HOPS
 
 SIGNER = StandardWebhooksSigner.from_secret("whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw")
-FINGERPRINTER = TenantFingerprint.from_secret("whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw")
 
 
 def _enqueue(
@@ -33,7 +28,7 @@ def test_enqueue_without_hop_header_starts_a_fresh_chain() -> None:
     backend = InMemoryBackend()
     client = TestClient(create_app(backend))
     job_id = _enqueue(client).json()["id"]
-    (job,) = backend.snapshot(TenantId("default"))
+    (job,) = backend.snapshot(DEFAULT_TENANT_ID)
     assert str(job.id) == job_id
     assert job.hop == 0
 
@@ -43,7 +38,7 @@ def test_forwarded_hop_header_deepens_the_chain() -> None:
     client = TestClient(create_app(backend))
     response = _enqueue(client, headers={HOP_HEADER: "1"})
     assert response.status_code == 202
-    (job,) = backend.snapshot(TenantId("default"))
+    (job,) = backend.snapshot(DEFAULT_TENANT_ID)
     assert job.hop == 2
 
 
@@ -62,7 +57,7 @@ def test_garbage_hop_header_counts_as_a_fresh_chain() -> None:
     client = TestClient(create_app(backend))
     for value in ("abc", "-3", ""):
         assert _enqueue(client, headers={HOP_HEADER: value}).status_code == 202
-    assert all(job.hop == 0 for job in backend.snapshot(TenantId("default")))
+    assert all(job.hop == 0 for job in backend.snapshot(DEFAULT_TENANT_ID))
 
 
 def test_reserved_forward_header_prefixes_are_rejected() -> None:
@@ -85,16 +80,15 @@ def test_delivery_posts_carry_the_hop_header() -> None:
 
     async def deliver() -> None:
         backend = InMemoryBackend()
-        job = Job(tenant_id=TenantId("default"), url="https://example.com/hook", hop=2)
+        job = Job(tenant_id=DEFAULT_TENANT_ID, url="https://example.com/hook", hop=2)
         await backend.enqueue(job)
         async with httpx2.AsyncClient(
             transport=httpx2.MockTransport(destination)
         ) as http:
             service = DeliveryService(
                 backend,
-                HttpxCallbackClient(http, SIGNER, FINGERPRINTER),
+                HttpxCallbackClient(http, SIGNER),
                 RetryPolicy(),
-                InMemoryDeliveryLog(),
             )
             (claimed,) = await backend.acquire_due(limit=1)
             await service.deliver(claimed)

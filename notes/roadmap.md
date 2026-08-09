@@ -173,14 +173,14 @@ per-test template DB), Ruff, and strict mypy green; test warnings are fatal.
 JSON encode/decode via orjson codecs. Delayed delivery, priority/dedupe, and
 cron → HTTP (Phase 3 minus OTel) are green.
 
-**DLQ replay (Phase 2 exit, done):** replay resets a dead job to `queued` and
-advances `stafett_jobs.attempt_offset` to the attempts already spent. The worker
-computes `attempt_offset + engine attempts + 1`, so numbering stays monotonic
-and never collides with the `UNIQUE (job_id, attempt)` upsert on the attempt log
-— a replay extends history instead of overwriting it. The retry *budget* is
-per-cycle (`Job.cycle_attempts`), so a replayed job gets a fresh set of retries
-rather than dying on its first attempt. Re-enqueue uses a replay-qualified
-dedupe key, since the original `str(job.id)` would be swallowed as a duplicate.
+**DLQ replay (Phase 2 exit, done):** the DLQ is pgqueuer's own `failed` hold
+(`on_failure="hold"`), which keeps the request with the job, and replay is
+`requeue_jobs()`. Numbering stays monotonic because the count an operator sees is
+taken from the append-only `pgqueuer_log` (`Job.attempts`) — a replay extends
+history rather than overwriting it. The retry *budget* is per-cycle
+(`Job.cycle_attempts`) and comes from the engine's own row counter, which requeue
+resets, so a replayed job gets a fresh set of retries rather than dying on its
+first attempt (ADR 0036, superseding the `attempt_offset` scheme of ADR 0021).
 
 **Control plane (Phase 4, done):** server-rendered dashboard at `/app` —
 overview (metrics, sparkline, endpoint health, recent jobs), jobs ledger with
@@ -292,8 +292,8 @@ and tutorials (Phase 5), billing, name spelling test.
 - **0020** — Live updates originate in Postgres: `pg_notify` trigger → one
   direct non-pooled `LISTEN` → broker fan-out → SSE. Filter-independent regions
   are pushed as HTML; filter-dependent tables refetch their own fragment.
-- **0021** — Replay uses `attempt_offset`: log attempt numbers are absolute and
-  append-only, while the retry budget is per-cycle (`cycle_attempts`).
+- **0021** — Superseded by 0036. Replay used `attempt_offset` to keep log
+  attempt numbers absolute while the retry budget stayed per-cycle.
 - **0022** — Operator session via Starlette `SessionMiddleware` + CSRF; `stf_`
   API tokens stored as SHA-256 digests. Bearer enforcement is decided by the
   composition root — on for Postgres, off for the in-memory app.
@@ -400,9 +400,11 @@ The product. Every path needs a test.
 - [x] Max attempts → DLQ
 - [x] HMAC via **Standard Webhooks** (no custom scheme)
 - [x] Signature verification golden tests
-- [x] DLQ replay (dashboard + single/bulk endpoints; `attempt_offset` keeps
-      attempt history intact and gives the replay a fresh retry budget)
-- [x] Delivery attempt log (status, latency, truncated response)
+- [x] DLQ replay (dashboard + single/bulk endpoints; the append-only
+      `pgqueuer_log` keeps attempt history intact while `requeue_jobs()` gives
+      the replay a fresh retry budget)
+- [x] Delivery attempt log (from `pgqueuer_log`; status and latency for the
+      final attempt only, and the response snippet is no longer stored — ADR 0036)
 
 **Exit:** met — fail → retry → DLQ → replay is proven end to end against
 Postgres in `tests/test_replay_history.py`; signing verifies.

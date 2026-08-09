@@ -9,17 +9,15 @@ import httpx2
 from pgqueuer import PgQueuer
 from pgqueuer.types import QueueExecutionMode
 
-from stafett.adapters.http import (
-    HttpxCallbackClient,
-    StandardWebhooksSigner,
-    TenantFingerprint,
-)
+from stafett.adapters.http import HttpxCallbackClient, StandardWebhooksSigner
 from stafett.adapters.persistence import (
-    PgDeliveryAttemptLog,
     open_connection,
     open_pool,
 )
-from stafett.adapters.queue import InMemoryBackend, InMemoryDeliveryLog, PollingWorker
+from stafett.adapters.queue import (
+    InMemoryBackend,
+    PollingWorker,
+)
 from stafett.adapters.queue.pgqueuer_backend import PgQueuerBackend
 from stafett.adapters.queue.pgqueuer_worker import register_delivery_entrypoint
 from stafett.domain.jobs import (
@@ -34,7 +32,6 @@ from stafett.domain.jobs import (
 
 TENANT = TenantId("t1")
 SIGNER = StandardWebhooksSigner.from_secret("whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw")
-FINGERPRINTER = TenantFingerprint.from_secret("whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw")
 
 
 async def test_memory_acquire_due_respects_execute_after() -> None:
@@ -52,8 +49,10 @@ async def test_memory_acquire_due_respects_execute_after() -> None:
 
     stored = await backend.get(TENANT, job.id)
     assert stored is not None
+    # Bring it due. A read gives state, not the stored request, so the job the
+    # service returned is what gets rewritten.
     backend._jobs[job.id] = replace(  # noqa: SLF001
-        stored,
+        job,
         execute_after=datetime.now(UTC) - timedelta(seconds=1),
     )
     claimed = await backend.acquire_due(limit=10)
@@ -88,11 +87,12 @@ async def test_pgqueuer_stores_future_execute_after_then_delivers(dsn: str) -> N
         async with pool.acquire() as connection:
             engine_eta = await connection.fetchval(
                 """
-                SELECT execute_after
-                FROM pgqueuer
-                WHERE payload = $1
+                SELECT q.execute_after
+                FROM pgqueuer q
+                JOIN stafett_jobs j ON j.engine_job_id = q.id
+                WHERE j.id = $1
                 """,
-                str(job.id).encode(),
+                job.id,
             )
         assert engine_eta is not None
         assert engine_eta > now + timedelta(minutes=50)
@@ -104,11 +104,12 @@ async def test_pgqueuer_stores_future_execute_after_then_delivers(dsn: str) -> N
         async with pool.acquire() as connection:
             await connection.execute(
                 """
-                UPDATE pgqueuer
+                UPDATE pgqueuer q
                 SET execute_after = NOW() - interval '1 second'
-                WHERE payload = $1
+                FROM stafett_jobs j
+                WHERE j.engine_job_id = q.id AND j.id = $1
                 """,
-                str(job.id).encode(),
+                job.id,
             )
 
         async with httpx2.AsyncClient(
@@ -116,9 +117,8 @@ async def test_pgqueuer_stores_future_execute_after_then_delivers(dsn: str) -> N
         ) as client:
             delivery = DeliveryService(
                 backend,
-                HttpxCallbackClient(client, SIGNER, FINGERPRINTER),
+                HttpxCallbackClient(client, SIGNER),
                 RetryPolicy(),
-                PgDeliveryAttemptLog(pool),
             )
             pgqueuer = PgQueuer.from_asyncpg_connection(listener)
             register_delivery_entrypoint(pgqueuer, backend, delivery)
@@ -136,7 +136,6 @@ async def test_pgqueuer_stores_future_execute_after_then_delivers(dsn: str) -> N
 
 async def test_memory_worker_skips_future_jobs() -> None:
     backend = InMemoryBackend()
-    attempt_log = InMemoryDeliveryLog()
     future = Job(
         tenant_id=TENANT,
         url="https://example.com/later",
@@ -149,9 +148,8 @@ async def test_memory_worker_skips_future_jobs() -> None:
     ) as client:
         delivery = DeliveryService(
             backend,
-            HttpxCallbackClient(client, SIGNER, FINGERPRINTER),
+            HttpxCallbackClient(client, SIGNER),
             RetryPolicy(),
-            attempt_log,
         )
         assert await PollingWorker(backend, delivery).poll_once() == 0
 

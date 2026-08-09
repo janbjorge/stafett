@@ -19,24 +19,18 @@ from stafett.adapters.events import (
 from stafett.adapters.web.deps import ControlPlane
 from stafett.adapters.web.routes import job_event_stream
 from stafett.app import create_app
-from stafett.domain.jobs.models import JobId, TenantId
+from stafett.domain.jobs.models import DEFAULT_TENANT_ID, JobId, TenantId
 
-TENANT = TenantId("default")
+TENANT = DEFAULT_TENANT_ID
 JOB = JobId(uuid.UUID("8f14e45f-ceea-467a-9f0a-1c3b5d7e9f11"))
 
 
-def _changed(status: str = "delivered", tenant: TenantId = TENANT) -> JobChanged:
-    return JobChanged(tenant_id=tenant, status=status, job_id=JOB)
+def _changed(tenant: TenantId = TENANT) -> JobChanged:
+    return JobChanged(tenant_id=tenant, job_id=JOB)
 
 
-def _payload(tenant: str = "default", status: str = "delivered") -> str:
-    return orjson.dumps(
-        {
-            "job_id": str(JOB),
-            "tenant_id": tenant,
-            "status": status,
-        }
-    ).decode()
+def _payload(tenant: str = str(TENANT)) -> str:
+    return orjson.dumps({"job_id": str(JOB), "tenant_id": tenant}).decode()
 
 
 async def test_notification_reaches_every_subscriber() -> None:
@@ -47,8 +41,8 @@ async def test_notification_reaches_every_subscriber() -> None:
         assert broker.subscriber_count == 2
         broker.handle_notification(None, 0, "stafett_jobs", _payload())
 
-        assert (await first.get()).status == "delivered"
-        assert (await second.get()).status == "delivered"
+        assert (await first.get()).job_id == JOB
+        assert (await second.get()).job_id == JOB
 
 
 async def test_subscribers_are_released_on_exit() -> None:
@@ -86,7 +80,7 @@ async def test_a_stalled_subscriber_cannot_grow_without_bound() -> None:
 
 
 async def test_publishing_with_no_subscribers_is_a_no_op() -> None:
-    JobEventBroker().publish(_changed("dead"))
+    JobEventBroker().publish(_changed())
 
 
 async def test_malformed_payloads_are_ignored() -> None:
@@ -159,7 +153,7 @@ async def test_stream_signals_filter_dependent_tables_after_a_change() -> None:
     for _ in range(3):
         await anext(stream)
 
-    broker.publish(_changed("dead"))
+    broker.publish(_changed())
     following = [await anext(stream) for _ in range(4)]
 
     assert [message["event"] for message in following] == [
@@ -176,7 +170,7 @@ async def test_stream_ignores_changes_belonging_to_another_tenant() -> None:
     for _ in range(3):
         await anext(stream)
 
-    broker.publish(_changed("dead", TenantId("elsewhere")))
+    broker.publish(_changed(TenantId("elsewhere")))
     with pytest.raises(TimeoutError):
         await asyncio.wait_for(anext(stream), timeout=0.5)
 

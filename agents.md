@@ -30,10 +30,13 @@ Python 3.14 · uv (deps/venv) · FastAPI · pgqueuer (queue engine) · PostgreSQ
 - `backend/src/stafett/adapters/queue/` — queue-engine output adapters and worker inputs.
 - `backend/src/stafett/adapters/http/` — callback transport output adapters.
 - `backend/src/stafett/adapters/persistence/` — Stafett-owned queries, once tables exist.
-- `backend/migrations/` — pre-alpha: **one** SQL file (`0001_schema.sql`). Edit it
-  in place; do not append a migration log. Wipe the local DB when a shape change
-  is awkward to express with `IF NOT EXISTS`. Numbered forward migrations come
-  after we leave pre-alpha.
+- `backend/migrations/` — pre-alpha: **one** SQL file (`0001_schema.sql`), in two
+  halves. The first is pgqueuer's own schema, vendored verbatim from
+  `uv run --frozen pgq sql install` between the generated markers; regenerate it
+  rather than hand-editing. The second is Stafett's tables. Edit in place and wipe
+  the local DB rather than appending a migration log. The runner applies a file
+  once and records it in `stafett_schema_migrations`, because the generated half
+  is not idempotent. Numbered forward migrations come after we leave pre-alpha.
 - `backend/src/stafett/adapters/web/` — server-rendered control plane: Jinja2 +
  htmx input adapter, `templates/`, `static/`, and the SSE change feed. Templates
  and assets live here (not `frontend/`) so they package with the app that serves
@@ -93,9 +96,17 @@ documentation shell, so the OpenAPI explorer lives at `/api-docs`.
  off-origin fetch is the Inter webfont from Google Fonts (ADR 0023), which the
  design depends on; `style-src`/`font-src` name those two origins and nothing
  else. Don't widen the policy further without an ADR.
-- **A replay must not rewrite history.** `stafett_delivery_attempts` is
- `UNIQUE (job_id, attempt)` and upserts, so attempt numbers are absolute
- (`attempt_offset + engine attempts + 1`) while the retry budget is per-cycle.
+- **pgqueuer owns queue state.** Status, attempts, priority, `execute_after`,
+ dedupe key, and the delivery request itself live in the engine's tables. Never
+ add a Stafett column that restates one: `stafett_jobs` is an ownership ledger,
+ and `stafett_job_state` is the view that joins it back to the engine.
+- **A replay must not rewrite history.** `requeue_jobs()` resets the engine's
+ per-row counter, which is what gives a replayed job a fresh retry budget
+ (`Job.cycle_attempts`), while the count an operator sees comes from the
+ append-only `pgqueuer_log` and only ever climbs (`Job.attempts`).
+- **A dead delivery must raise.** An entrypoint that returns normally tells the
+ engine the job succeeded. `DeliveryExhaustedError` plus `on_failure="hold"` is
+ what parks a job in the DLQ with its request intact for replay.
 
 ## Style
 - Type hints everywhere, mypy strict. Pydantic models for all request/response bodies.

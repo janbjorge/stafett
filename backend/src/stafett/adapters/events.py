@@ -41,8 +41,15 @@ SUBSCRIBER_BACKLOG = 16
 
 @dataclass(frozen=True, slots=True)
 class JobChanged:
+    """A job moved. Identifiers only, deliberately.
+
+    Both subscribers re-read committed state when woken, so a status on the
+    wire would only be a second version of the truth that could race the write
+    it describes. Status also no longer lives on the row the trigger sees: the
+    queue engine owns it.
+    """
+
     tenant_id: TenantId
-    status: str
     # Which job moved. The dashboard only needs the tenant, but a per-job API
     # stream has to ignore every other job in the same tenant.
     job_id: JobId
@@ -94,20 +101,15 @@ class JobEventBroker:
             return
 
         tenant = decoded.get("tenant_id")
-        status = decoded.get("status")
         job = decoded.get("job_id")
-        if not isinstance(tenant, str) or not isinstance(status, str):
-            return
-        if not isinstance(job, str):
+        if not isinstance(tenant, str) or not isinstance(job, str):
             return
         try:
             job_id = JobId(uuid.UUID(job))
         except ValueError:
             return
 
-        self.publish(
-            JobChanged(tenant_id=TenantId(tenant), status=status, job_id=job_id)
-        )
+        self.publish(JobChanged(tenant_id=TenantId(tenant), job_id=job_id))
 
 
 @asynccontextmanager

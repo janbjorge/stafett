@@ -28,11 +28,17 @@ delay, and multiplier are global `STAFETT_*` settings. `POST /enqueue` does not
 accept per-job retry overrides; that surface is deferred until demand proves it
 useful.
 
-The `dead` status is the Stafett DLQ. A separate
-`stafett_delivery_attempts` table records one idempotent row per job attempt:
-disposition, HTTP status, sanitized transport-error type, latency, and a
-byte-capped response snippet. Payloads, callback URLs, headers, and signing
-secrets are never copied into the attempt log.
+The `dead` status is the Stafett DLQ.
+
+> **Amended by ADR 0036 (2026-08-09).** The attempt log was a separate
+> `stafett_delivery_attempts` table holding one idempotent row per attempt:
+> disposition, HTTP status, sanitized transport-error type, latency, and a
+> byte-capped response snippet. That table is gone. Attempt history is read from
+> `pgqueuer_log`, which the engine writes as it runs each attempt, and the DLQ
+> is the engine's own `failed` hold. The response snippet is no longer persisted
+> at all, and status code and latency survive only for a job's final attempt
+> (`stafett_jobs.last_*`). Payloads, callback URLs, headers, and signing secrets
+> are still never copied into the attempt log.
 
 ## Consequences
 

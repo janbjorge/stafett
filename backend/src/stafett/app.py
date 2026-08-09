@@ -19,7 +19,7 @@ from stafett.adapters.events import JobEventBroker, open_broker
 from stafett.adapters.persistence import (
     InMemoryScheduleRepository,
     PgApiTokenRepository,
-    PgDeliveryAttemptLog,
+    PgAttemptHistory,
     PgJobReadModel,
     PgScheduleRepository,
     PgTenantUsage,
@@ -27,7 +27,7 @@ from stafett.adapters.persistence import (
 )
 from stafett.adapters.persistence.tokens import MemoryApiTokenRepository
 from stafett.adapters.queue import InMemoryBackend, PgQueuerBackend
-from stafett.adapters.queue.memory import InMemoryDeliveryLog, InMemoryTenantUsage
+from stafett.adapters.queue.memory import InMemoryAttemptHistory, InMemoryTenantUsage
 from stafett.adapters.queue.memory_reads import InMemoryJobReadModel
 from stafett.adapters.web import routes as web_routes
 from stafett.adapters.web.deps import ControlPlane
@@ -43,7 +43,7 @@ from stafett.domain.auth import ApiTokenRepository, ApiTokenService
 from stafett.domain.jobs.limits import EnqueueLimits, LimitedJobService
 from stafett.domain.jobs.ports.input import JobServicePort
 from stafett.domain.jobs.ports.output import (
-    DeliveryAttemptLogPort,
+    AttemptHistoryPort,
     JobReadPort,
     QueueBackend,
     TenantUsagePort,
@@ -110,7 +110,7 @@ def create_app(
     queue: QueueBackend | None = None,
     *,
     reads: JobReadPort | None = None,
-    attempts: DeliveryAttemptLogPort | None = None,
+    attempts: AttemptHistoryPort | None = None,
     tokens: ApiTokenRepository | None = None,
     schedules: ScheduleRepository | None = None,
     broker: JobEventBroker | None = None,
@@ -153,20 +153,24 @@ def create_app(
     )
 
     backend = queue if queue is not None else InMemoryBackend()
-    attempt_log = attempts if attempts is not None else InMemoryDeliveryLog()
+
     token_repository = tokens if tokens is not None else MemoryApiTokenRepository()
     schedule_repository = (
         schedules if schedules is not None else InMemoryScheduleRepository()
     )
 
-    if reads is not None:
-        read_model = reads
-    elif isinstance(backend, InMemoryBackend) and isinstance(
-        attempt_log, InMemoryDeliveryLog
-    ):
-        read_model = InMemoryJobReadModel(backend, attempt_log)
+    if isinstance(backend, InMemoryBackend):
+        # The in-memory backend records its own attempts, so history and reads
+        # both come from it unless a Postgres adapter was passed in.
+        attempt_log = attempts or InMemoryAttemptHistory(backend)
+        read_model = reads or InMemoryJobReadModel(backend)
+    elif reads is None or attempts is None:
+        raise ValueError(
+            "a read model and an attempt history are required for non "
+            "in-memory backends"
+        )
     else:
-        raise ValueError("a read model is required for non in-memory backends")
+        attempt_log, read_model = attempts, reads
 
     job_service = JobService(backend)
     api_job_service: JobServicePort = job_service
@@ -323,7 +327,7 @@ async def production_lifespan(app: FastAPI) -> AsyncIterator[None]:
             jobs=job_service,
             schedules=schedule_service,
             reads=PgJobReadModel(pool),
-            attempts=PgDeliveryAttemptLog(pool),
+            attempts=PgAttemptHistory(pool),
             replay=ReplayService(backend),
             tokens=token_service,
             broker=broker,

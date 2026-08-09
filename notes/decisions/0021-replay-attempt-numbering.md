@@ -1,6 +1,17 @@
 # 0021: Replay Attempt Numbering (`attempt_offset`)
 
-**Status:** accepted (2026-08-03)
+**Status:** superseded by ADR 0036 (2026-08-09)
+
+> The problem below is still real, and both halves of it still are: the history
+> wants absolute numbering, the retry budget wants a counter that resets. The
+> mechanism is gone. `stafett_delivery_attempts` no longer exists, so there is no
+> `UNIQUE (job_id, attempt)` to collide with, and replay no longer creates a
+> second queue entry. Both halves now fall out of the engine:
+> `requeue_jobs()` updates the queue row in place so its counter resets on its
+> own (the budget), while `pgqueuer_log` is append-only and keyed by a job id
+> that survives the replay (the history). What survives from this ADR is the
+> distinction between the two numbers — `Job.attempts` versus
+> `Job.cycle_attempts` — and the bulk-replay reporting rule.
 
 ## Context
 

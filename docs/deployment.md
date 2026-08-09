@@ -44,8 +44,10 @@ One Fly app uses one image and two process groups:
 - `app`: Gunicorn/FastAPI on port 8000, including the dashboard SSE listener
 - `worker`: pgqueuer delivery worker
 
-A release command installs or verifies pgqueuer's schema and then applies the
-Stafett migrations before either process group rolls out.
+A release command applies `backend/migrations/` before either process group
+rolls out (`python -m stafett.adapters.persistence.schema`). That covers
+pgqueuer's schema too — it is vendored into the migration — so there is no
+separate `pgq install` step, and re-running it is a no-op once recorded.
 
 Both process groups stay running. The API owns a Postgres `LISTEN` connection,
 and the worker must be available even when no HTTP traffic reaches the app.

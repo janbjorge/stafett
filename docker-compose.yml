@@ -21,12 +21,9 @@ services:
     build:
       context: .
       dockerfile: deploy/Dockerfile
-    command:
-      [
-        "sh",
-        "-c",
-        "(pgq --pg-dsn \"$$STAFETT_DATABASE_URL\" verify --expect present >/dev/null 2>&1 || pgq --pg-dsn \"$$STAFETT_DATABASE_URL\" install) && python -m stafett.adapters.persistence.schema",
-      ]
+    # One step: the migration file carries pgqueuer's schema too, and the
+    # runner applies it once and records it.
+    command: ["python", "-m", "stafett.adapters.persistence.schema"]
     environment:
       STAFETT_DATABASE_URL: postgresql://stafett:stafett@db:5432/stafett
     depends_on:

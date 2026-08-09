@@ -6,6 +6,8 @@ No Pydantic, FastAPI, httpx2, Postgres, or queue-engine types belong here.
 from __future__ import annotations
 
 import enum
+import re
+import secrets
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -15,9 +17,32 @@ from typing import NewType
 JobId = NewType("JobId", uuid.UUID)
 TenantId = NewType("TenantId", str)
 
+# A tenant id leaves the building: it is sent verbatim to every destination as
+# TENANT_HEADER (ADR 0035). So it is minted, never chosen -- an account's email
+# or company name must not be able to become one. The human-facing name for an
+# account is separate and stays inside.
+TENANT_ID_PREFIX = "ten_"
+TENANT_ID_DIGITS = 12
+TENANT_ID_PATTERN = re.compile(rf"^{TENANT_ID_PREFIX}[0-9a-f]{{{TENANT_ID_DIGITS}}}$")
+
+# The single tenant every pre-alpha deployment runs as, until sign-up exists to
+# mint real ones. Shaped like a minted id so nothing downstream has to special
+# case it.
+DEFAULT_TENANT_ID = TenantId(f"{TENANT_ID_PREFIX}{'0' * TENANT_ID_DIGITS}")
+
 
 def new_job_id() -> JobId:
     return JobId(uuid.uuid4())
+
+
+def new_tenant_id() -> TenantId:
+    """Mint an opaque public tenant id."""
+    return TenantId(f"{TENANT_ID_PREFIX}{secrets.token_hex(TENANT_ID_DIGITS // 2)}")
+
+
+def is_public_tenant_id(value: str) -> bool:
+    """Whether a value is safe to publish to a delivery destination."""
+    return TENANT_ID_PATTERN.match(value) is not None
 
 
 def utcnow() -> datetime:
@@ -47,10 +72,10 @@ MAX_DEDUPE_KEY_LENGTH = 256
 HOP_HEADER = "stafett-hops"
 MAX_DELIVERY_HOPS = 3
 
-# Opaque, stable per-tenant attribution carried on every delivery (ADR 0034)
-# so a destination operator can name the sender in an abuse report and block
-# one tenant rather than all of Stafett. The value is derived in the HTTP
-# adapter; the domain only owns the name.
+# Stable per-tenant attribution carried on every delivery (ADR 0035) so a
+# destination operator can name the sender in an abuse report and block one
+# tenant rather than all of Stafett. The value is the tenant id itself, which
+# is safe to publish only because TenantId is minted opaque -- see above.
 TENANT_HEADER = "stafett-tenant"
 
 
@@ -81,15 +106,19 @@ class Job:
     payload: object = None
     headers: Mapping[str, str] = field(default_factory=dict)
     id: JobId = field(default_factory=new_job_id)
+    # Status and attempts are derived, not stored: pgqueuer owns both, and the
+    # Postgres adapter reads them back through the stafett_job_state view.
     status: JobStatus = JobStatus.queued
+    # Attempts across the job's whole life, replays included. Counted from
+    # pgqueuer_log, which is append-only, so this only ever climbs.
     attempts: int = 0
+    # Attempts spent in the current delivery cycle, which is what the retry
+    # budget is measured against: a replayed job is an operator deliberately
+    # granting another full set of retries, not one that has burned them. Set
+    # from the engine's own per-row counter, which requeue resets.
+    cycle_attempts: int = 0
     created_at: datetime = field(default_factory=utcnow)
     execute_after: datetime = field(default_factory=utcnow)
-    # Attempts already spent before the current queue entry. A DLQ replay
-    # creates a fresh queue entry whose counter restarts at 1, so the offset is
-    # what keeps attempt numbers monotonic and stops a replay from overwriting
-    # earlier rows in the delivery log.
-    attempt_offset: int = 0
     priority: int = 0
     # Client-supplied uniqueness key while the job is queued/delivering.
     # When unset the engine dedupes on ``str(id)`` so a replay can still
@@ -103,17 +132,6 @@ class Job:
     @property
     def is_replayable(self) -> bool:
         return self.status is JobStatus.dead
-
-    @property
-    def cycle_attempts(self) -> int:
-        """Attempts spent within the current delivery cycle.
-
-        ``attempts`` is absolute so the delivery log stays append-only across
-        replays, but the retry budget has to be per-cycle: a replayed job is an
-        operator deliberately granting another full set of retries, not a job
-        that has already burned them.
-        """
-        return self.attempts - self.attempt_offset
 
     @property
     def engine_dedupe_key(self) -> str:

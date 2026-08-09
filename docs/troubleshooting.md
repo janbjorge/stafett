@@ -18,9 +18,14 @@ direct DSN.
 
 ## Table bloat and autovacuum
 
-High-churn queue and attempt tables (`pgqueuer`, `stafett_jobs`,
-`stafett_delivery_attempts`) turn over quickly. Default autovacuum is often too
-timid once the tables hold millions of dead tuples.
+High-churn queue and log tables (`pgqueuer`, `pgqueuer_log`, `stafett_jobs`)
+turn over quickly. `pgqueuer` is the worst of them: a row is deleted on every
+successful delivery. `pgqueuer_log` is append-only rather than churning, but it
+grows without bound and is what the dashboard's attempt history reads.
+
+pgqueuer ships its own recommended settings — `pgq autovac` prints them, and
+`--rollback` resets them — which is the better starting point for its tables
+than the values below.
 
 Recommended starting points on the Stafett database (tune from `pg_stat_user_tables`
 after a few days of production traffic):
@@ -38,7 +43,7 @@ ALTER TABLE stafett_jobs SET (
     autovacuum_analyze_scale_factor = 0.02
 );
 
-ALTER TABLE stafett_delivery_attempts SET (
+ALTER TABLE pgqueuer_log SET (
     autovacuum_vacuum_scale_factor = 0.05,
     autovacuum_analyze_scale_factor = 0.02
 );
@@ -49,7 +54,7 @@ Also keep an eye on:
 - `n_dead_tup` vs `n_live_tup` in `pg_stat_user_tables`
 - wraparound risk (`age(datfrozenxid)` on the database)
 - index bloat on the hot claim indexes (`pgqueuer` entrypoint/`execute_after`,
-  `stafett_jobs` tenant/status)
+  `pgqueuer_log (job_id, created DESC)`, `stafett_jobs` tenant/`updated_at`)
 
 If vacuum cannot keep up, lower the scale factors further or raise
 `autovacuum_max_workers` at the instance level — do not disable autovacuum.

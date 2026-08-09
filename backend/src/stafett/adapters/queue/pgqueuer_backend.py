@@ -1,4 +1,9 @@
-"""Postgres/pgqueuer output adapter."""
+"""Postgres/pgqueuer output adapter.
+
+The engine owns the queue: status, attempts, priority, execute_after, dedupe
+key, and the request itself. This adapter owns the ledger row that says which
+tenant a job belongs to and where it was going, and it maps between the two.
+"""
 
 from __future__ import annotations
 
@@ -7,11 +12,12 @@ from typing import cast
 
 import asyncpg
 from pgqueuer import AsyncpgDriver, Queries
-from pgqueuer.domain.settings import DBSettings
 from pgqueuer.domain.types import JobId as EngineJobId
 from pgqueuer.errors import DuplicateJobError
 
 from stafett.adapters.persistence import JobQueries
+from stafett.adapters.queue.envelope import DeliveryEnvelope
+from stafett.domain.jobs.delivery import DeliveryOutcome
 from stafett.domain.jobs.errors import (
     DuplicateDedupeKeyError,
     JobNotFoundError,
@@ -19,6 +25,7 @@ from stafett.domain.jobs.errors import (
 )
 from stafett.domain.jobs.models import Job, JobId, JobStatus, TenantId, utcnow
 from stafett.domain.jobs.ports.output import QueueBackend
+from stafett.domain.jobs.views import JobState
 
 DELIVERY_ENTRYPOINT = "stafett.deliver"
 
@@ -31,14 +38,10 @@ class PgQueuerBackend(QueueBackend):
         delay = max(job.execute_after - utcnow(), timedelta())
         async with self._pool.acquire() as connection:
             async with connection.transaction():
-                await JobQueries(connection).insert(job)
-                # PoolConnectionProxy is fine at runtime; AsyncpgDriver's type
-                # only accepts Connection.
-                queries = Queries(AsyncpgDriver(cast(asyncpg.Connection, connection)))
                 try:
-                    await queries.enqueue(
+                    engine_ids = await _engine(connection).enqueue(
                         DELIVERY_ENTRYPOINT,
-                        str(job.id).encode(),
+                        DeliveryEnvelope.from_job(job).encode(),
                         priority=job.priority,
                         execute_after=delay,
                         dedupe_key=job.engine_dedupe_key,
@@ -46,80 +49,85 @@ class PgQueuerBackend(QueueBackend):
                 except DuplicateJobError as exc:
                     raise DuplicateDedupeKeyError(job.engine_dedupe_key) from exc
 
-    async def get(self, tenant_id: TenantId, job_id: JobId) -> Job | None:
+                engine_id = engine_ids[0]
+                if engine_id is None:  # pragma: no cover - on_conflict is "raise"
+                    raise DuplicateDedupeKeyError(job.engine_dedupe_key)
+                await JobQueries(connection).insert(job, engine_job_id=int(engine_id))
+
+    async def get(self, tenant_id: TenantId, job_id: JobId) -> JobState | None:
         async with self._pool.acquire() as connection:
             return await JobQueries(connection).get(tenant_id, job_id)
 
-    async def get_by_id(self, job_id: JobId) -> Job | None:
+    async def get_by_id(self, job_id: JobId) -> JobState | None:
         async with self._pool.acquire() as connection:
             return await JobQueries(connection).get_by_id(job_id)
+
+    async def get_by_engine_id(self, engine_job_id: int) -> JobState | None:
+        async with self._pool.acquire() as connection:
+            return await JobQueries(connection).get_by_engine_id(engine_job_id)
 
     async def acquire_due(self, *, limit: int) -> list[Job]:
         raise NotImplementedError("pgqueuer owns the production dequeue loop")
 
-    async def complete(
-        self,
-        job_id: JobId,
-        *,
-        status: JobStatus,
-        attempts: int,
+    async def record_attempt(
+        self, job: Job, *, status: JobStatus, outcome: DeliveryOutcome
     ) -> None:
+        # ``status`` is the engine's to apply: the handler's return or its raise
+        # is what moves the job. Only the attempt's HTTP facts are ours.
         async with self._pool.acquire() as connection:
-            await JobQueries(connection).complete(
-                job_id,
-                status=status,
-                attempts=attempts,
-            )
+            await JobQueries(connection).record_attempt(job.id, outcome)
 
-    async def requeue(self, job: Job) -> None:
-        now = utcnow()
+    async def requeue(self, job_id: JobId) -> None:
         async with self._pool.acquire() as connection:
             async with connection.transaction():
                 queries = JobQueries(connection)
-                if not await queries.requeue(job.id, execute_after=now):
-                    raise JobNotReplayableError(job.id)
+                engine_id = await queries.engine_id(job_id)
+                if engine_id is None:
+                    raise JobNotFoundError(job_id)
 
-                # The original enqueue deduped on the bare job id (or a client
-                # key). A replay is a deliberate second delivery of the same
-                # job, so the key is qualified by the replay generation:
-                # reusing the plain key would be swallowed as a duplicate.
-                queries_engine = Queries(
-                    AsyncpgDriver(cast(asyncpg.Connection, connection))
+                # Locked and re-checked here rather than trusting the caller's
+                # read: two operators replaying the same DLQ page must not both
+                # get a delivery. Held jobs are the only replayable ones, and
+                # requeue_jobs would happily reset a job already flying again.
+                held = await connection.fetchval(
+                    """
+                    SELECT true
+                    FROM pgqueuer
+                    WHERE id = $1 AND status = 'failed'
+                    FOR UPDATE
+                    """,
+                    engine_id,
                 )
-                await queries_engine.enqueue(
-                    DELIVERY_ENTRYPOINT,
-                    str(job.id).encode(),
-                    priority=job.priority,
-                    execute_after=timedelta(),
-                    dedupe_key=f"{job.id}:replay:{job.attempts}",
-                )
+                if not held:
+                    raise JobNotReplayableError(job_id)
+
+                await _engine(connection).requeue_jobs([EngineJobId(engine_id)])
+                await queries.touch(job_id)
 
     async def cancel(self, tenant_id: TenantId, job_id: JobId) -> bool:
         async with self._pool.acquire() as connection:
             async with connection.transaction():
                 queries = JobQueries(connection)
-                job = await queries.get(tenant_id, job_id)
-                if job is None:
+                state = await queries.get(tenant_id, job_id)
+                if state is None:
                     raise JobNotFoundError(job_id)
-                if job.status is not JobStatus.queued:
+                if state.status is not JobStatus.queued:
                     return False
 
-                engine = Queries(AsyncpgDriver(cast(asyncpg.Connection, connection)))
-                queue_table = DBSettings().queue_table
-                rows = await connection.fetch(
-                    f"""
-                    SELECT id
-                    FROM {queue_table}
-                    WHERE entrypoint = $1
-                      AND status = 'queued'
-                      AND payload = $2
-                    """,
-                    DELIVERY_ENTRYPOINT,
-                    str(job.id).encode(),
-                )
-                if rows:
-                    await engine.mark_job_as_cancelled(
-                        [EngineJobId(row["id"]) for row in rows]
-                    )
+                engine_id = await queries.engine_id(job_id)
+                if engine_id is None:  # pragma: no cover - the ledger row exists
+                    raise JobNotFoundError(job_id)
 
-                return await queries.cancel_if_queued(tenant_id, job_id)
+                await _engine(connection).mark_job_as_cancelled(
+                    [EngineJobId(engine_id)]
+                )
+                # The engine's write is invisible to the ledger's trigger, so
+                # the change feed has to be woken by hand.
+                await queries.touch(job_id)
+                return True
+
+
+def _engine(connection: asyncpg.pool.PoolConnectionProxy) -> Queries:
+    # PoolConnectionProxy is fine at runtime; AsyncpgDriver's type only accepts
+    # Connection.
+    return Queries(AsyncpgDriver(cast("asyncpg.Connection", connection)))

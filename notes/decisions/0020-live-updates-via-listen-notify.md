@@ -17,12 +17,19 @@ dashboard multiplies the cost.
 
 ## Decision
 
-- The change feed **originates in Postgres**: an `AFTER INSERT OR UPDATE OF
-  status` trigger on `stafett_jobs` calls `pg_notify` on channel
-  `stafett_jobs`. Every writer is covered regardless of process.
-- The notification payload carries **identifiers and status only**. No payload
-  body, callback URL, or header. This respects the logging rule and stays far
-  under the 8000-byte NOTIFY limit.
+- The change feed **originates in Postgres**: an `AFTER INSERT OR UPDATE` trigger
+  on `stafett_jobs` calls `pg_notify` on channel `stafett_jobs`. Every writer is
+  covered regardless of process.
+- It sits on the ledger rather than on `pgqueuer`, which is the dequeue hot path
+  and where upstream deliberately keeps its own trigger statement-level. The
+  consequence is that every transition has to touch a ledger row: delivery
+  outcomes write the attempt's HTTP facts, and cancel and replay touch
+  `updated_at`.
+- The notification payload carries **identifiers only**. No status: both
+  subscribers re-read committed state when woken, and status is the queue
+  engine's, not a column on the row the trigger sees. No payload body, callback
+  URL, or header either. This respects the logging rule and stays far under the
+  8000-byte NOTIFY limit.
 - **One** `LISTEN` connection per API process, on `settings.listener_dsn`,
   feeding a `JobEventBroker` that fans out to one bounded `asyncio.Queue` per
   connected browser. Opening ten dashboards does not open ten listeners.

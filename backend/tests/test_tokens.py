@@ -13,9 +13,9 @@ from stafett.domain.auth import (
     ApiTokenService,
     new_api_token_id,
 )
-from stafett.domain.jobs.models import TenantId
+from stafett.domain.jobs.models import DEFAULT_TENANT_ID, TenantId
 
-TENANT = TenantId("default")
+TENANT = DEFAULT_TENANT_ID
 OTHER_TENANT = TenantId("other")
 
 

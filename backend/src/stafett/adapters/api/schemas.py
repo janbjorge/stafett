@@ -29,6 +29,7 @@ from stafett.domain.jobs.models import (
     JobId,
     JobStatus,
 )
+from stafett.domain.jobs.views import JobState
 from stafett.domain.schedules.models import (
     MAX_CRON_EXPRESSION_LENGTH,
     MAX_SCHEDULE_NAME_LENGTH,
@@ -189,7 +190,7 @@ class JobStatusResponse(BaseModel):
     created_at: datetime = Field(description="When the job was enqueued (UTC).")
 
     @classmethod
-    def from_job(cls, job: Job) -> JobStatusResponse:
+    def from_state(cls, job: JobState) -> JobStatusResponse:
         return cls(
             id=job.id,
             status=job.status,

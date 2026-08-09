@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import uuid
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
-from dataclasses import replace
 from datetime import timedelta
 
 import httpx2
@@ -16,21 +14,21 @@ from pgqueuer.models import Schedule as PgQueuerSchedule
 from stafett.adapters.http import (
     HttpxCallbackClient,
     StandardWebhooksSigner,
-    TenantFingerprint,
 )
 from stafett.adapters.persistence import (
-    PgDeliveryAttemptLog,
     PgScheduleRepository,
     open_connection,
     open_pool,
 )
+from stafett.adapters.queue.envelope import DeliveryEnvelope
 from stafett.adapters.queue.pgqueuer_backend import (
     DELIVERY_ENTRYPOINT,
     PgQueuerBackend,
 )
 from stafett.config import get_settings
 from stafett.domain.jobs.delivery import DeliveryDisposition, RetryPolicy
-from stafett.domain.jobs.models import JobId, JobStatus
+from stafett.domain.jobs.errors import DeliveryExhaustedError
+from stafett.domain.jobs.models import Job, JobStatus
 from stafett.domain.jobs.ports.input import DeliveryServicePort
 from stafett.domain.jobs.service import DeliveryService, JobService
 from stafett.domain.schedules.ports import ScheduleServicePort
@@ -47,33 +45,42 @@ def register_delivery_entrypoint(
     @pgqueuer.entrypoint(DELIVERY_ENTRYPOINT, on_failure="hold")
     async def deliver_job(engine_job: PgQueuerJob) -> None:
         if engine_job.payload is None:
-            raise ValueError("delivery job has no Stafett job id")
+            raise ValueError("delivery job has no request envelope")
 
-        try:
-            job_id = JobId(uuid.UUID(engine_job.payload.decode()))
-        except (UnicodeDecodeError, ValueError) as exc:
-            raise ValueError("delivery job has an invalid Stafett job id") from exc
-
-        job = await backend.get_by_id(job_id)
-        if job is None:
+        envelope = DeliveryEnvelope.decode(engine_job.payload)
+        state = await backend.get_by_engine_id(engine_job.id)
+        if state is None:
             raise ValueError("delivery job references missing Stafett state")
 
-        # pgqueuer counts attempts per queue entry, so a replayed job restarts
-        # at 1. Adding the stored offset keeps attempt numbers monotonic across
-        # replays; without it the upsert on (job_id, attempt) would overwrite
-        # the original delivery history.
         outcome = await delivery.deliver(
-            replace(
-                job,
+            Job(
+                id=state.id,
+                tenant_id=state.tenant_id,
+                url=envelope.url,
+                payload=envelope.payload,
+                headers=envelope.headers,
+                hop=envelope.hop,
                 status=JobStatus.delivering,
-                attempts=job.attempt_offset + engine_job.attempts + 1,
+                created_at=state.created_at,
+                # Cumulative across replays, counted from the append-only log,
+                # plus the attempt about to happen.
+                attempts=state.attempts + 1,
+                # The engine's own counter, which requeue resets: a replayed job
+                # gets a fresh retry budget. 1-based, so this is the attempt's
+                # number within the current delivery cycle.
+                cycle_attempts=engine_job.attempts + 1,
             )
         )
+        reason = outcome.error or f"HTTP {outcome.status_code}"
         if outcome.disposition is DeliveryDisposition.retry:
             if outcome.retry_delay is None:
                 raise RuntimeError("retry outcome has no delay")
-            reason = outcome.error or f"HTTP {outcome.status_code}"
             raise RetryRequested(delay=outcome.retry_delay, reason=reason)
+        if outcome.disposition is DeliveryDisposition.dead:
+            # The engine decides what a job is now, so a dead delivery has to
+            # leave as an exception. Returning would be logged as a success and
+            # the job would vanish from the DLQ.
+            raise DeliveryExhaustedError(reason)
 
 
 def register_schedule_ticker(
@@ -113,13 +120,10 @@ async def worker_factory() -> AsyncIterator[PgQueuer]:
         )
         signing_secret = settings.signing_secret.get_secret_value()
         signer = StandardWebhooksSigner.from_secret(signing_secret)
-        # Same secret, separate HMAC domain (ADR 0034).
-        fingerprinter = TenantFingerprint.from_secret(signing_secret)
         delivery = DeliveryService(
             backend,
-            HttpxCallbackClient(client, signer, fingerprinter),
+            HttpxCallbackClient(client, signer),
             policy,
-            PgDeliveryAttemptLog(pool),
         )
         schedules = ScheduleService(
             PgScheduleRepository(pool),

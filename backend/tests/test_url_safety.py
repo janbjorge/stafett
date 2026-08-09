@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from stafett.adapters.queue.memory import InMemoryBackend, InMemoryDeliveryLog
+from stafett.adapters.queue.memory import InMemoryBackend
 from stafett.app import create_app
 from stafett.domain.jobs.delivery import DeliveryDisposition, RetryPolicy
 from stafett.domain.jobs.errors import UnsafeUrlError
@@ -153,7 +153,6 @@ async def test_delivery_marks_unsafe_url_dead_without_posting(
         queue,
         _Client(),  # type: ignore[arg-type]
         RetryPolicy(max_attempts=5),
-        InMemoryDeliveryLog(),
     ).deliver(job)
 
     assert outcome.disposition is DeliveryDisposition.dead

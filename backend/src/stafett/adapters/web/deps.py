@@ -13,7 +13,7 @@ from fastapi import HTTPException, Request, status
 from stafett.adapters.events import JobEventBroker
 from stafett.domain.auth import ApiTokenService
 from stafett.domain.jobs.ports.input import JobServicePort
-from stafett.domain.jobs.ports.output import DeliveryAttemptLogPort, JobReadPort
+from stafett.domain.jobs.ports.output import AttemptHistoryPort, JobReadPort
 from stafett.domain.jobs.service import ReplayService
 from stafett.domain.schedules.ports import ScheduleServicePort
 
@@ -35,7 +35,7 @@ class ControlPlane:
     jobs: JobServicePort
     schedules: ScheduleServicePort
     reads: JobReadPort
-    attempts: DeliveryAttemptLogPort
+    attempts: AttemptHistoryPort
     replay: ReplayService
     tokens: ApiTokenService
     # None when no Postgres listener is available, e.g. the in-memory dev app.

@@ -1,15 +1,10 @@
 import httpx2
 
 from stafett import __version__
-from stafett.adapters.http import (
-    HttpxCallbackClient,
-    StandardWebhooksSigner,
-    TenantFingerprint,
-)
+from stafett.adapters.http import HttpxCallbackClient, StandardWebhooksSigner
 from stafett.adapters.http.callbacks import USER_AGENT
 from stafett.adapters.queue import (
     InMemoryBackend,
-    InMemoryDeliveryLog,
     PollingWorker,
 )
 from stafett.domain.jobs import (
@@ -25,11 +20,10 @@ from stafett.domain.jobs.models import HOP_HEADER, TENANT_HEADER
 TENANT = TenantId("t1")
 OTHER_TENANT = TenantId("t2")
 SIGNER = StandardWebhooksSigner.from_secret("whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw")
-FINGERPRINTER = TenantFingerprint.from_secret("whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw")
 
 
 def _client(http: httpx2.AsyncClient) -> HttpxCallbackClient:
-    return HttpxCallbackClient(http, SIGNER, FINGERPRINTER)
+    return HttpxCallbackClient(http, SIGNER)
 
 
 async def test_successful_delivery_marks_delivered() -> None:
@@ -46,14 +40,11 @@ async def test_successful_delivery_marks_delivered() -> None:
         payload={"a": 1},
     )
     await backend.enqueue(job)
-
-    attempt_log = InMemoryDeliveryLog()
     async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as client:
         delivery = DeliveryService(
             backend,
             _client(client),
             RetryPolicy(),
-            attempt_log,
         )
         worker = PollingWorker(backend, delivery)
         assert await worker.poll_once() == 1
@@ -64,14 +55,13 @@ async def test_successful_delivery_marks_delivered() -> None:
     assert got.status is JobStatus.delivered
     assert got.attempts == 1
     assert hits == ["https://example.com/hook"]
-    assert attempt_log.attempts[0].disposition is DeliveryDisposition.delivered
-    assert attempt_log.attempts[0].status_code == 200
-    assert attempt_log.attempts[0].response_snippet == '{"ok":true}'
+    assert backend.attempts[0].disposition is DeliveryDisposition.delivered
+    assert backend.attempts[0].status_code == 200
+    assert backend.attempts[0].response_snippet == '{"ok":true}'
 
 
 async def test_server_error_marks_retrying() -> None:
     backend = InMemoryBackend()
-    attempt_log = InMemoryDeliveryLog()
 
     def handler(request: httpx2.Request) -> httpx2.Response:
         return httpx2.Response(500)
@@ -84,20 +74,18 @@ async def test_server_error_marks_retrying() -> None:
             backend,
             _client(client),
             RetryPolicy(),
-            attempt_log,
         )
         await PollingWorker(backend, delivery).poll_once()
 
     got = await backend.get(TENANT, job.id)
     assert got is not None
     assert got.status is JobStatus.retrying
-    assert attempt_log.attempts[0].disposition is DeliveryDisposition.retry
-    assert attempt_log.attempts[0].status_code == 500
+    assert backend.attempts[0].disposition is DeliveryDisposition.retry
+    assert backend.attempts[0].status_code == 500
 
 
 async def test_transport_error_marks_retrying() -> None:
     backend = InMemoryBackend()
-    attempt_log = InMemoryDeliveryLog()
 
     def handler(request: httpx2.Request) -> httpx2.Response:
         raise httpx2.ConnectError("unreachable", request=request)
@@ -110,19 +98,17 @@ async def test_transport_error_marks_retrying() -> None:
             backend,
             _client(client),
             RetryPolicy(),
-            attempt_log,
         )
         await PollingWorker(backend, delivery).poll_once()
 
     got = await backend.get(TENANT, job.id)
     assert got is not None
     assert got.status is JobStatus.retrying
-    assert attempt_log.attempts[0].error == "ConnectError"
+    assert backend.attempts[0].error == "ConnectError"
 
 
 async def test_callback_timeout_marks_retrying() -> None:
     backend = InMemoryBackend()
-    attempt_log = InMemoryDeliveryLog()
 
     def handler(request: httpx2.Request) -> httpx2.Response:
         raise httpx2.ReadTimeout("callback too slow", request=request)
@@ -135,19 +121,17 @@ async def test_callback_timeout_marks_retrying() -> None:
             backend,
             _client(client),
             RetryPolicy(),
-            attempt_log,
         )
         await PollingWorker(backend, delivery).poll_once()
 
     got = await backend.get(TENANT, job.id)
     assert got is not None
     assert got.status is JobStatus.retrying
-    assert attempt_log.attempts[0].error == "ReadTimeout"
+    assert backend.attempts[0].error == "ReadTimeout"
 
 
 async def test_client_error_goes_directly_to_dead() -> None:
     backend = InMemoryBackend()
-    attempt_log = InMemoryDeliveryLog()
 
     def handler(request: httpx2.Request) -> httpx2.Response:
         return httpx2.Response(400, text="x" * 600)
@@ -160,20 +144,18 @@ async def test_client_error_goes_directly_to_dead() -> None:
             backend,
             _client(client),
             RetryPolicy(),
-            attempt_log,
         )
         await PollingWorker(backend, delivery).poll_once()
 
     got = await backend.get(TENANT, job.id)
     assert got is not None
     assert got.status is JobStatus.dead
-    assert attempt_log.attempts[0].disposition is DeliveryDisposition.dead
-    assert attempt_log.attempts[0].response_snippet == "x" * 512
+    assert backend.attempts[0].disposition is DeliveryDisposition.dead
+    assert backend.attempts[0].response_snippet == "x" * 512
 
 
 async def test_retryable_error_goes_dead_at_max_attempts() -> None:
     backend = InMemoryBackend()
-    attempt_log = InMemoryDeliveryLog()
 
     def handler(request: httpx2.Request) -> httpx2.Response:
         return httpx2.Response(503)
@@ -186,7 +168,6 @@ async def test_retryable_error_goes_dead_at_max_attempts() -> None:
             backend,
             _client(client),
             RetryPolicy(max_attempts=1),
-            attempt_log,
         )
         await PollingWorker(backend, delivery).poll_once()
 
@@ -194,7 +175,7 @@ async def test_retryable_error_goes_dead_at_max_attempts() -> None:
     assert got is not None
     assert got.status is JobStatus.dead
     assert got.attempts == 1
-    assert attempt_log.attempts[0].disposition is DeliveryDisposition.dead
+    assert backend.attempts[0].disposition is DeliveryDisposition.dead
 
 
 async def test_acquire_due_respects_batch_limit() -> None:
@@ -225,7 +206,6 @@ async def _delivered_headers(job: Job, *, times: int = 1) -> list[httpx2.Headers
             backend,
             _client(client),
             RetryPolicy(),
-            InMemoryDeliveryLog(),
         )
         (claimed,) = await backend.acquire_due(limit=1)
         for _ in range(times):
@@ -243,16 +223,14 @@ async def test_delivery_names_stafett_and_where_to_complain() -> None:
     assert "https://stafett.dev/abuse" in headers["user-agent"]
 
 
-async def test_delivery_carries_the_tenant_fingerprint() -> None:
+async def test_delivery_carries_the_tenant_id() -> None:
     (headers,) = await _delivered_headers(
         Job(tenant_id=TENANT, url="https://example.com/hook")
     )
-    assert headers[TENANT_HEADER] == FINGERPRINTER.for_tenant(TENANT)
-    # Opaque: the tenant id itself never reaches the destination.
-    assert TENANT not in headers[TENANT_HEADER]
+    assert headers[TENANT_HEADER] == TENANT
 
 
-async def test_fingerprint_is_stable_across_attempts() -> None:
+async def test_tenant_header_is_stable_across_attempts() -> None:
     """An abuse report quoting one attempt has to match every other attempt."""
     first, second = await _delivered_headers(
         Job(tenant_id=TENANT, url="https://example.com/hook"), times=2
@@ -260,7 +238,7 @@ async def test_fingerprint_is_stable_across_attempts() -> None:
     assert first[TENANT_HEADER] == second[TENANT_HEADER]
 
 
-async def test_fingerprint_separates_tenants() -> None:
+async def test_tenant_header_separates_tenants() -> None:
     """Blocking one tenant must not mean blocking all of Stafett."""
     (ours,) = await _delivered_headers(
         Job(tenant_id=TENANT, url="https://example.com/hook")

@@ -14,7 +14,7 @@ from datetime import timedelta
 from urllib.parse import urlsplit
 
 from stafett.adapters.persistence.read_models import ROLLING_WINDOW
-from stafett.adapters.queue.memory import InMemoryBackend, InMemoryDeliveryLog
+from stafett.adapters.queue.memory import InMemoryBackend
 from stafett.domain.jobs.delivery import DeliveryAttempt, DeliveryDisposition
 from stafett.domain.jobs.models import Job, JobStatus, TenantId, utcnow
 from stafett.domain.jobs.ports.output import JobReadPort
@@ -32,21 +32,17 @@ from stafett.domain.jobs.views import (
 
 
 class InMemoryJobReadModel(JobReadPort):
-    def __init__(self, backend: InMemoryBackend, attempts: InMemoryDeliveryLog) -> None:
+    def __init__(self, backend: InMemoryBackend) -> None:
         self._backend = backend
-        self._attempts = attempts
 
-    # The in-memory Job carries no updated_at; created_at is the best available
-    # stand-in for freshness ordering.
-    @staticmethod
-    def _summary(job: Job) -> JobSummary:
+    def _summary(self, job: Job) -> JobSummary:
         return JobSummary(
             id=job.id,
             url=job.url,
             status=job.status,
             attempts=job.attempts,
             created_at=job.created_at,
-            updated_at=job.created_at,
+            updated_at=self._backend.updated_at(job.id) or job.created_at,
         )
 
     def _ordered(self, tenant_id: TenantId) -> list[Job]:
@@ -115,7 +111,7 @@ class InMemoryJobReadModel(JobReadPort):
         owned = {job.id for job in self._backend.snapshot(tenant_id)}
 
         counted = [0] * buckets
-        for attempt in self._attempts.attempts:
+        for attempt in self._backend.attempts:
             if attempt.job_id not in owned:
                 continue
             if not start_at <= attempt.created_at < end_at:
@@ -138,7 +134,7 @@ class InMemoryJobReadModel(JobReadPort):
         hosts: dict[str, list[DeliveryAttempt]] = {}
         by_id = {job.id: job for job in self._backend.snapshot(tenant_id)}
 
-        for attempt in self._attempts.attempts:
+        for attempt in self._backend.attempts:
             job = by_id.get(attempt.job_id)
             if job is None or attempt.created_at < cutoff:
                 continue
@@ -177,7 +173,7 @@ class InMemoryJobReadModel(JobReadPort):
         )
 
     def _last_error(self, job: Job) -> str | None:
-        attempts = [a for a in self._attempts.attempts if a.job_id == job.id]
+        attempts = [a for a in self._backend.attempts if a.job_id == job.id]
         if not attempts:
             return None
         last = max(attempts, key=lambda a: a.attempt)

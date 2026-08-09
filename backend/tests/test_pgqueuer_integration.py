@@ -6,22 +6,19 @@ import httpx2
 from pgqueuer import PgQueuer
 from pgqueuer.types import QueueExecutionMode
 
-from stafett.adapters.http import (
-    HttpxCallbackClient,
-    StandardWebhooksSigner,
-    TenantFingerprint,
-)
+from stafett.adapters.http import HttpxCallbackClient, StandardWebhooksSigner
 from stafett.adapters.persistence import (
-    PgDeliveryAttemptLog,
+    PgAttemptHistory,
     open_connection,
     open_pool,
 )
+from stafett.adapters.queue.envelope import DeliveryEnvelope
 from stafett.adapters.queue.pgqueuer_backend import PgQueuerBackend
 from stafett.adapters.queue.pgqueuer_worker import register_delivery_entrypoint
 from stafett.domain.jobs import DeliveryService, Job, JobStatus, RetryPolicy, TenantId
+from stafett.domain.jobs.delivery import DeliveryDisposition
 
 SIGNER = StandardWebhooksSigner.from_secret("whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw")
-FINGERPRINTER = TenantFingerprint.from_secret("whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw")
 
 
 async def test_pgqueuer_delivers_enqueued_job_and_updates_status(dsn: str) -> None:
@@ -53,9 +50,8 @@ async def test_pgqueuer_delivers_enqueued_job_and_updates_status(dsn: str) -> No
         ) as client:
             delivery = DeliveryService(
                 backend,
-                HttpxCallbackClient(client, SIGNER, FINGERPRINTER),
+                HttpxCallbackClient(client, SIGNER),
                 RetryPolicy(),
-                PgDeliveryAttemptLog(pool),
             )
             pgqueuer = PgQueuer.from_asyncpg_connection(listener)
             register_delivery_entrypoint(pgqueuer, backend, delivery)
@@ -70,16 +66,7 @@ async def test_pgqueuer_delivers_enqueued_job_and_updates_status(dsn: str) -> No
         assert delivered.status is JobStatus.delivered
         assert delivered.attempts == 1
         assert hits == ["https://customer.example/jobs"]
-        async with pool.acquire() as connection:
-            attempt_count = await connection.fetchval(
-                """
-                SELECT count(*)
-                FROM stafett_delivery_attempts
-                WHERE job_id = $1
-                """,
-                job.id,
-            )
-        assert attempt_count == 1
+        assert len(await PgAttemptHistory(pool).list_for_job(job.id)) == 1
 
 
 async def test_pgqueuer_cancel_removes_queued_job_before_delivery(dsn: str) -> None:
@@ -111,9 +98,8 @@ async def test_pgqueuer_cancel_removes_queued_job_before_delivery(dsn: str) -> N
         ) as client:
             delivery = DeliveryService(
                 backend,
-                HttpxCallbackClient(client, SIGNER, FINGERPRINTER),
+                HttpxCallbackClient(client, SIGNER),
                 RetryPolicy(),
-                PgDeliveryAttemptLog(pool),
             )
             pgqueuer = PgQueuer.from_asyncpg_connection(listener)
             register_delivery_entrypoint(pgqueuer, backend, delivery)
@@ -154,13 +140,12 @@ async def test_pgqueuer_retries_then_moves_job_to_dlq(dsn: str) -> None:
         ) as client:
             delivery = DeliveryService(
                 backend,
-                HttpxCallbackClient(client, SIGNER, FINGERPRINTER),
+                HttpxCallbackClient(client, SIGNER),
                 RetryPolicy(
                     max_attempts=2,
                     initial_delay=timedelta(),
                     max_delay=timedelta(),
                 ),
-                PgDeliveryAttemptLog(pool),
             )
             pgqueuer = PgQueuer.from_asyncpg_connection(listener)
             register_delivery_entrypoint(pgqueuer, backend, delivery)
@@ -175,31 +160,40 @@ async def test_pgqueuer_retries_then_moves_job_to_dlq(dsn: str) -> None:
         assert dead.status is JobStatus.dead
         assert dead.attempts == 2
         assert hits == 2
-        async with pool.acquire() as connection:
-            attempts = await connection.fetch(
-                """
-                SELECT attempt, disposition, status_code
-                FROM stafett_delivery_attempts
-                WHERE job_id = $1
-                ORDER BY attempt
-                """,
-                job.id,
-            )
-        assert [tuple(row) for row in attempts] == [
-            (1, "retry", 503),
-            (2, "dead", 503),
+        attempts = await PgAttemptHistory(pool).list_for_job(job.id)
+        # Only the final attempt carries a status code: pgqueuer_log has no
+        # column for one, so it comes from the ledger's last_* columns.
+        assert [(a.attempt, a.disposition, a.status_code) for a in attempts] == [
+            (1, DeliveryDisposition.retry, None),
+            (2, DeliveryDisposition.dead, 503),
         ]
 
 
-async def test_job_hop_roundtrips_through_postgres(dsn: str) -> None:
+async def test_delivery_request_roundtrips_through_the_queue_entry(dsn: str) -> None:
+    """Destination, body, headers, and hop live in the queue payload, not the ledger."""
     job = Job(
         tenant_id=TenantId("integration"),
         url="https://customer.example/jobs",
+        payload={"order_id": "o-123"},
+        headers={"x-custom": "1"},
         hop=2,
     )
     async with open_pool(dsn, max_size=2) as pool:
         backend = PgQueuerBackend(pool)
         await backend.enqueue(job)
-        stored = await backend.get(job.tenant_id, job.id)
-    assert stored is not None
-    assert stored.hop == 2
+        async with pool.acquire() as connection:
+            raw = await connection.fetchval(
+                """
+                SELECT q.payload
+                FROM pgqueuer q
+                JOIN stafett_jobs j ON j.engine_job_id = q.id
+                WHERE j.id = $1
+                """,
+                job.id,
+            )
+
+    envelope = DeliveryEnvelope.decode(raw)
+    assert envelope.url == "https://customer.example/jobs"
+    assert envelope.payload == {"order_id": "o-123"}
+    assert envelope.headers == {"x-custom": "1"}
+    assert envelope.hop == 2

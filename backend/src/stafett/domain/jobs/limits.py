@@ -19,6 +19,7 @@ from stafett.domain.jobs.errors import (
 from stafett.domain.jobs.models import EnqueueJob, Job, JobId, TenantId, utcnow
 from stafett.domain.jobs.ports.input import JobServicePort
 from stafett.domain.jobs.ports.output import TenantUsagePort
+from stafett.domain.jobs.views import JobState
 
 RATE_WINDOW = timedelta(minutes=1)
 
@@ -54,7 +55,7 @@ class LimitedJobService:
             raise EnqueueBacklogFullError(limit=self.limits.max_active)
         return await self.inner.enqueue(tenant_id, command)
 
-    async def get(self, tenant_id: TenantId, job_id: JobId) -> Job:
+    async def get(self, tenant_id: TenantId, job_id: JobId) -> JobState:
         return await self.inner.get(tenant_id, job_id)
 
     async def delete(self, tenant_id: TenantId, job_id: JobId) -> bool:

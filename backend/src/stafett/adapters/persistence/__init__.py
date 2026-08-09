@@ -1,7 +1,7 @@
 from stafett.adapters.persistence.connections import open_connection, open_pool
 from stafett.adapters.persistence.delivery_log import (
-    DeliveryAttemptLogQueries,
-    PgDeliveryAttemptLog,
+    AttemptQueries,
+    PgAttemptHistory,
 )
 from stafett.adapters.persistence.jobs import JobQueries
 from stafett.adapters.persistence.memory_schedules import InMemoryScheduleRepository
@@ -17,13 +17,13 @@ from stafett.adapters.persistence.usage import PgTenantUsage
 
 __all__ = [
     "ApiTokenQueries",
-    "DeliveryAttemptLogQueries",
+    "AttemptQueries",
     "InMemoryScheduleRepository",
     "JobQueries",
     "JobReadQueries",
     "MemoryApiTokenRepository",
     "PgApiTokenRepository",
-    "PgDeliveryAttemptLog",
+    "PgAttemptHistory",
     "PgJobReadModel",
     "PgScheduleRepository",
     "PgTenantUsage",

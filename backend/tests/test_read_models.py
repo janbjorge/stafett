@@ -12,15 +12,10 @@ import pytest
 from asyncpg.pool import PoolConnectionProxy
 
 from stafett.adapters.events import open_broker
-from stafett.adapters.persistence import (
-    DeliveryAttemptLogQueries,
-    JobQueries,
-    JobReadQueries,
-    open_pool,
-)
-from stafett.domain.jobs.delivery import DeliveryAttempt, DeliveryDisposition
-from stafett.domain.jobs.models import Job, JobStatus, TenantId, utcnow
+from stafett.adapters.persistence import JobQueries, JobReadQueries, open_pool
+from stafett.domain.jobs.models import Job, JobId, JobStatus, TenantId, utcnow
 from stafett.domain.jobs.views import Health
+from tests.engine_state import log_attempt, seed_job
 
 # A pool hands out a proxy rather than a bare Connection; the query classes
 # accept either because they are typed against a structural protocol. Only the
@@ -44,9 +39,19 @@ def _job(
     return Job(tenant_id=tenant, url=url, status=status, attempts=attempts)
 
 
-async def _seed(connection: DbConnection, *jobs: Job) -> None:
-    for job in jobs:
-        await JobQueries(connection).insert(job)
+async def _seed(connection: DbConnection, *jobs: Job) -> dict[JobId, int]:
+    """Insert each job plus the engine state that puts it in its status.
+
+    Status and attempts are derived from pgqueuer's tables now, so seeding is
+    writing what the engine would have written. Returns the engine job ids, for
+    tests that go on to add attempts.
+    """
+    return {
+        job.id: await seed_job(
+            connection, job, status=job.status, attempts=job.attempts
+        )
+        for job in jobs
+    }
 
 
 @pytest.fixture
@@ -207,20 +212,9 @@ async def test_throughput_fills_empty_buckets_and_counts_attempts(
     connection: DbConnection,
 ) -> None:
     job = _job()
-    await _seed(connection, job)
-    log = DeliveryAttemptLogQueries(connection)
-    for attempt in (1, 2):
-        await log.record(
-            DeliveryAttempt(
-                job_id=job.id,
-                attempt=attempt,
-                disposition=DeliveryDisposition.retry,
-                status_code=503,
-                error=None,
-                latency_ms=100,
-                response_snippet=None,
-            )
-        )
+    engine_ids = await _seed(connection, job)
+    for _ in range(2):
+        await log_attempt(connection, engine_ids[job.id])
 
     throughput = await JobReadQueries(connection).throughput(
         TENANT, minutes=60, buckets=20
@@ -235,32 +229,22 @@ async def test_throughput_fills_empty_buckets_and_counts_attempts(
 async def test_endpoint_health_groups_by_host_and_bands_the_result(
     connection: DbConnection,
 ) -> None:
-    healthy = _job("https://api.acme.dev/webhooks/ship")
+    healthy = _job("https://api.acme.dev/webhooks/ship", status=JobStatus.delivered)
     failing = _job("https://cb.northwind.app/sync", status=JobStatus.dead)
-    await _seed(connection, healthy, failing)
-    log = DeliveryAttemptLogQueries(connection)
-
-    await log.record(
-        DeliveryAttempt(
-            job_id=healthy.id,
-            attempt=1,
-            disposition=DeliveryDisposition.delivered,
-            status_code=200,
-            error=None,
-            latency_ms=210,
-            response_snippet=None,
-        )
+    await seed_job(
+        connection,
+        healthy,
+        status=JobStatus.delivered,
+        attempts=1,
+        last_status_code=200,
+        last_latency_ms=210,
     )
-    await log.record(
-        DeliveryAttempt(
-            job_id=failing.id,
-            attempt=1,
-            disposition=DeliveryDisposition.dead,
-            status_code=None,
-            error="connect timeout",
-            latency_ms=5000,
-            response_snippet=None,
-        )
+    await seed_job(
+        connection,
+        failing,
+        status=JobStatus.dead,
+        attempts=1,
+        last_latency_ms=5000,
     )
 
     health = await JobReadQueries(connection).endpoint_health(TENANT, limit=3)
@@ -279,22 +263,10 @@ async def test_endpoint_health_groups_by_host_and_bands_the_result(
 async def test_dead_letter_lists_only_dead_jobs_with_their_last_error(
     connection: DbConnection,
 ) -> None:
-    dead = _job("https://cb.northwind.app/sync", status=JobStatus.dead, attempts=2)
-    await _seed(connection, dead, _job(status=JobStatus.queued))
-    log = DeliveryAttemptLogQueries(connection)
-
-    for attempt, error in ((1, "first failure"), (2, "connect timeout")):
-        await log.record(
-            DeliveryAttempt(
-                job_id=dead.id,
-                attempt=attempt,
-                disposition=DeliveryDisposition.dead,
-                status_code=None,
-                error=error,
-                latency_ms=5000,
-                response_snippet=None,
-            )
-        )
+    dead = _job("https://cb.northwind.app/sync", status=JobStatus.dead)
+    engine_id = await seed_job(connection, dead, status=JobStatus.dead, attempts=1)
+    await _seed(connection, _job(status=JobStatus.queued))
+    await log_attempt(connection, engine_id, status="failed", error="connect timeout")
 
     page = await JobReadQueries(connection).dead_letter(TENANT)
 
@@ -307,29 +279,31 @@ async def test_dead_letter_lists_only_dead_jobs_with_their_last_error(
 async def test_dead_letter_falls_back_to_the_status_code_when_there_is_no_error(
     connection: DbConnection,
 ) -> None:
-    dead = _job(status=JobStatus.dead, attempts=1)
-    await _seed(connection, dead)
-    await DeliveryAttemptLogQueries(connection).record(
-        DeliveryAttempt(
-            job_id=dead.id,
-            attempt=1,
-            disposition=DeliveryDisposition.dead,
-            status_code=422,
-            error=None,
-            latency_ms=90,
-            response_snippet="invalid signature",
-        )
+    dead = _job(status=JobStatus.dead)
+    engine_id = await seed_job(
+        connection, dead, status=JobStatus.dead, last_status_code=422
+    )
+    # A held job whose log row carries no message: the DLQ falls back to the
+    # status code the ledger kept from the final attempt.
+    await connection.execute(
+        "UPDATE pgqueuer_log SET traceback = NULL WHERE job_id = $1", engine_id
     )
 
     page = await JobReadQueries(connection).dead_letter(TENANT)
     assert page.items[0].last_error == "HTTP 422"
 
 
-async def test_dead_job_without_any_attempt_row_still_lists(
+async def test_dead_job_without_any_failure_message_still_lists(
     connection: DbConnection,
 ) -> None:
     """The LATERAL join must be an outer join, not an inner one."""
-    await _seed(connection, _job(status=JobStatus.dead))
+    dead = _job(status=JobStatus.dead)
+    engine_id = await seed_job(connection, dead, status=JobStatus.dead)
+    # Held with nothing quotable: no traceback anywhere, and no final status
+    # code on the ledger either.
+    await connection.execute(
+        "UPDATE pgqueuer_log SET traceback = NULL WHERE job_id = $1", engine_id
+    )
 
     page = await JobReadQueries(connection).dead_letter(TENANT)
 
@@ -349,9 +323,7 @@ async def test_updated_at_is_maintained_by_the_trigger(
         "SELECT updated_at FROM stafett_jobs WHERE id = $1", job.id
     )
 
-    await JobQueries(connection).complete(
-        job.id, status=JobStatus.delivered, attempts=1
-    )
+    await JobQueries(connection).touch(job.id)
 
     after = await connection.fetchval(
         "SELECT updated_at FROM stafett_jobs WHERE id = $1", job.id
@@ -365,18 +337,17 @@ async def test_job_status_change_notifies_listeners(dsn: str) -> None:
         async with broker.subscribe() as queue:
             job = _job()
             async with pool.acquire() as conn:
-                await JobQueries(conn).insert(job)
+                await seed_job(conn, job)
 
             inserted = await asyncio.wait_for(queue.get(), timeout=5)
             assert inserted.tenant_id == TENANT
-            assert inserted.status == JobStatus.queued.value
             # Carried so a per-job API stream can filter the shared feed.
             assert inserted.job_id == job.id
 
+            # A transition the engine owns still has to reach the feed, which is
+            # why the writes that cause one touch the ledger.
             async with pool.acquire() as conn:
-                await JobQueries(conn).complete(
-                    job.id, status=JobStatus.dead, attempts=3
-                )
+                await JobQueries(conn).touch(job.id)
 
-            died = await asyncio.wait_for(queue.get(), timeout=5)
-            assert died.status == JobStatus.dead.value
+            moved = await asyncio.wait_for(queue.get(), timeout=5)
+            assert moved.job_id == job.id

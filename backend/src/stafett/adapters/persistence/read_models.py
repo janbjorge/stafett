@@ -1,8 +1,12 @@
 """Aggregate read queries backing the control plane.
 
 Query classes take a connection (ADR 0006); the ``Pg*`` wrapper owns the pool
-and implements the domain's ``JobReadPort``. Nothing here selects ``payload`` or
-``headers``: the dashboard must not be able to render them.
+and implements the domain's ``JobReadPort``.
+
+Status and attempt counts come from ``stafett_job_state``, which resolves a
+ledger row against the engine's queue and log tables. Anything counted per
+attempt reads ``pgqueuer_log`` directly. Nothing here can select a payload or
+callback headers: they live in the queue entry, which no query here touches.
 """
 
 from __future__ import annotations
@@ -33,7 +37,15 @@ ROLLING_WINDOW = timedelta(hours=24)
 
 # Postgres has no portable URL parser, so the host is sliced out of the stored
 # URL: everything between "//" and the next "/".
-_HOST_EXPRESSION = "split_part(split_part(j.url, '//', 2), '/', 1)"
+_HOST_EXPRESSION = "split_part(split_part(url, '//', 2), '/', 1)"
+
+# What counts as an attempt in pgqueuer_log: a terminal row, or a retry, which
+# the engine writes as 'queued' with a traceback. The 'queued' rows from enqueue
+# and requeue have none, which is what excludes them.
+_ATTEMPT_ROWS = """
+                l.status IN ('successful', 'exception', 'failed')
+                OR (l.status = 'queued' AND l.traceback IS NOT NULL)
+"""
 
 
 class SupportsReadSql(Protocol):
@@ -58,7 +70,7 @@ class JobReadQueries:
                 count(*) FILTER (
                     WHERE status = 'delivered' AND updated_at >= $2
                 ) AS delivered_recent
-            FROM stafett_jobs
+            FROM stafett_job_state
             WHERE tenant_id = $1
             """,
             str(tenant_id),
@@ -77,7 +89,7 @@ class JobReadQueries:
         rows = await self.connection.fetch(
             """
             SELECT status, count(*) AS total
-            FROM stafett_jobs
+            FROM stafett_job_state
             WHERE tenant_id = $1
             GROUP BY status
             """,
@@ -100,7 +112,7 @@ class JobReadQueries:
         total = await self.connection.fetchval(
             f"""
             SELECT count(*)
-            FROM stafett_jobs j
+            FROM stafett_job_state j
             WHERE {_LEDGER_PREDICATE}
             """,
             str(tenant_id),
@@ -111,7 +123,7 @@ class JobReadQueries:
             f"""
             SELECT j.id, j.url, j.status, j.attempts,
                    j.created_at, j.updated_at
-            FROM stafett_jobs j
+            FROM stafett_job_state j
             WHERE {_LEDGER_PREDICATE}
             ORDER BY j.updated_at DESC, j.id
             LIMIT $4 OFFSET $5
@@ -135,7 +147,7 @@ class JobReadQueries:
         rows = await self.connection.fetch(
             """
             SELECT id, url, status, attempts, created_at, updated_at
-            FROM stafett_jobs
+            FROM stafett_job_state
             WHERE tenant_id = $1
             ORDER BY updated_at DESC, id
             LIMIT $2
@@ -162,16 +174,18 @@ class JobReadQueries:
         start_at = end_at - timedelta(minutes=minutes)
 
         rows = await self.connection.fetch(
-            """
+            f"""
             SELECT
                 floor(
-                    extract(epoch FROM (a.created_at - $2::timestamptz))
+                    extract(epoch FROM (l.created - $2::timestamptz))
                     / $3::float8
                 )::int AS bucket,
                 count(*) AS total
-            FROM stafett_delivery_attempts a
-            JOIN stafett_jobs j ON j.id = a.job_id AND j.tenant_id = $1
-            WHERE a.created_at >= $2 AND a.created_at < $4
+            FROM stafett_jobs j
+            JOIN pgqueuer_log l ON l.job_id = j.engine_job_id
+            WHERE j.tenant_id = $1
+              AND l.created >= $2 AND l.created < $4
+              AND ({_ATTEMPT_ROWS})
             GROUP BY 1
             """,
             str(tenant_id),
@@ -193,21 +207,44 @@ class JobReadQueries:
     async def endpoint_health(
         self, tenant_id: TenantId, *, limit: int = 3
     ) -> Sequence[EndpointHealth]:
+        # Counts are per attempt, from the log. The median is per job, from the
+        # ledger: only a job's final attempt has a latency (see the ledger's
+        # last_* columns), and averaging it once per attempt would weight slow
+        # jobs by how often they were retried.
         rows = await self.connection.fetch(
             f"""
-            SELECT
-                {_HOST_EXPRESSION} AS host,
-                count(*) FILTER (WHERE a.disposition = 'delivered') AS delivered,
-                count(*) AS total,
-                count(*) FILTER (WHERE a.disposition = 'dead') AS dead,
-                percentile_disc(0.5) WITHIN GROUP (
-                    ORDER BY a.latency_ms
-                ) AS p50_latency_ms
-            FROM stafett_delivery_attempts a
-            JOIN stafett_jobs j ON j.id = a.job_id
-            WHERE j.tenant_id = $1 AND a.created_at >= $2
-            GROUP BY 1
-            ORDER BY dead DESC, total DESC, host
+            WITH windowed AS (
+                SELECT j.id, j.url, j.last_latency_ms, l.status
+                FROM stafett_jobs j
+                JOIN pgqueuer_log l ON l.job_id = j.engine_job_id
+                WHERE j.tenant_id = $1
+                  AND l.created >= $2
+                  AND ({_ATTEMPT_ROWS})
+            ),
+            counted AS (
+                SELECT
+                    {_HOST_EXPRESSION} AS host,
+                    count(*) FILTER (WHERE status = 'successful') AS delivered,
+                    count(*) AS total,
+                    count(*) FILTER (
+                        WHERE status IN ('exception', 'failed')
+                    ) AS dead
+                FROM windowed
+                GROUP BY 1
+            ),
+            latency AS (
+                SELECT
+                    {_HOST_EXPRESSION} AS host,
+                    percentile_disc(0.5) WITHIN GROUP (
+                        ORDER BY last_latency_ms
+                    ) AS p50_latency_ms
+                FROM (SELECT DISTINCT id, url, last_latency_ms FROM windowed) AS jobs
+                GROUP BY 1
+            )
+            SELECT c.host, c.delivered, c.total, c.dead, l.p50_latency_ms
+            FROM counted c
+            JOIN latency l USING (host)
+            ORDER BY c.dead DESC, c.total DESC, c.host
             LIMIT $3
             """,
             str(tenant_id),
@@ -231,7 +268,7 @@ class JobReadQueries:
         total = await self.connection.fetchval(
             """
             SELECT count(*)
-            FROM stafett_jobs
+            FROM stafett_job_state
             WHERE tenant_id = $1 AND status = 'dead'
             """,
             str(tenant_id),
@@ -243,16 +280,16 @@ class JobReadQueries:
                 j.url,
                 j.attempts,
                 j.updated_at AS died_at,
-                last_attempt.error,
-                last_attempt.status_code
-            FROM stafett_jobs j
+                last_failure.error,
+                j.last_status_code AS status_code
+            FROM stafett_job_state j
             LEFT JOIN LATERAL (
-                SELECT a.error, a.status_code
-                FROM stafett_delivery_attempts a
-                WHERE a.job_id = j.id
-                ORDER BY a.attempt DESC
+                SELECT l.traceback->>'exception_message' AS error
+                FROM pgqueuer_log l
+                WHERE l.job_id = j.engine_job_id AND l.traceback IS NOT NULL
+                ORDER BY l.created DESC, l.id DESC
                 LIMIT 1
-            ) AS last_attempt ON TRUE
+            ) AS last_failure ON TRUE
             WHERE j.tenant_id = $1 AND j.status = 'dead'
             ORDER BY j.updated_at DESC, j.id
             LIMIT $2 OFFSET $3

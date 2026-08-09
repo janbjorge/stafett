@@ -9,7 +9,6 @@ import httpx2
 import orjson
 
 from stafett import __version__
-from stafett.adapters.http.fingerprint import TenantFingerprint
 from stafett.adapters.http.signing import StandardWebhooksSigner
 from stafett.domain.jobs.delivery import CallbackResult
 from stafett.domain.jobs.errors import CallbackDeliveryError
@@ -29,7 +28,6 @@ USER_AGENT = f"Stafett/{__version__} (+https://stafett.dev/abuse)"
 class HttpxCallbackClient(CallbackClientPort):
     client: httpx2.AsyncClient
     signer: StandardWebhooksSigner
-    fingerprinter: TenantFingerprint
 
     async def post(
         self,
@@ -47,7 +45,9 @@ class HttpxCallbackClient(CallbackClientPort):
             **strip_denied(dict(headers)),
             "content-type": "application/json",
             "user-agent": USER_AGENT,
-            TENANT_HEADER: self.fingerprinter.for_tenant(tenant_id),
+            # The tenant id itself, which is publishable because it is minted
+            # opaque and carries nothing about the account (ADR 0035).
+            TENANT_HEADER: str(tenant_id),
             **self.signer.sign_headers(msg_id, body),
         }
         try:

@@ -17,10 +17,11 @@ from stafett.adapters.api.jobs import job_status_stream
 from stafett.adapters.events import SSE_MEDIA_TYPE, JobChanged, JobEventBroker
 from stafett.adapters.queue.memory import InMemoryBackend
 from stafett.app import create_app
-from stafett.domain.jobs import JobService, JobStatus, TenantId
-from stafett.domain.jobs.models import EnqueueJob, Job, JobId
+from stafett.domain.jobs import JobService, JobStatus
+from stafett.domain.jobs.models import DEFAULT_TENANT_ID, EnqueueJob, JobId
+from stafett.domain.jobs.views import JobState
 
-TENANT = TenantId("default")
+TENANT = DEFAULT_TENANT_ID
 SSE_HEADERS = {"accept": SSE_MEDIA_TYPE}
 
 
@@ -34,19 +35,21 @@ class _StubRequest:
         return self.disconnected
 
 
-async def _enqueue(backend: InMemoryBackend) -> tuple[JobService, Job]:
+async def _enqueue(backend: InMemoryBackend) -> tuple[JobService, JobState]:
+    """Enqueue and read it back, because the stream works from state."""
     service = JobService(backend)
     job = await service.enqueue(
         TENANT,
         EnqueueJob(url="https://example.com/hook"),
     )
-    return service, job
+    state = await service.get(TENANT, job.id)
+    return service, state
 
 
 def _stream(
     backend: InMemoryBackend,
     service: JobService,
-    job: Job,
+    job: JobState,
     broker: JobEventBroker | None,
     request: _StubRequest | None = None,
 ) -> AsyncIterator[dict[str, str]]:
@@ -63,8 +66,8 @@ def _move(backend: InMemoryBackend, job_id: JobId, **changes: object) -> None:
     backend._jobs[job_id] = replace(backend._jobs[job_id], **changes)  # type: ignore[arg-type]
 
 
-def _changed(job_id: JobId, status: str = "delivered") -> JobChanged:
-    return JobChanged(tenant_id=TENANT, status=status, job_id=job_id)
+def _changed(job_id: JobId) -> JobChanged:
+    return JobChanged(tenant_id=TENANT, job_id=job_id)
 
 
 # ------------------------------------------------------- content negotiation
@@ -166,7 +169,7 @@ async def test_a_change_notification_pushes_the_new_status() -> None:
     await anext(stream)
 
     _move(backend, job.id, status=JobStatus.retrying, attempts=1)
-    broker.publish(_changed(job.id, "retrying"))
+    broker.publish(_changed(job.id))
 
     pushed = await asyncio.wait_for(anext(stream), timeout=1)
     assert orjson.loads(pushed["data"])["status"] == "retrying"
@@ -228,7 +231,7 @@ async def test_a_notification_that_changes_nothing_pushes_nothing() -> None:
     await anext(stream)
 
     for _ in range(5):
-        broker.publish(_changed(job.id, "queued"))
+        broker.publish(_changed(job.id))
 
     with pytest.raises(TimeoutError):
         await asyncio.wait_for(anext(stream), timeout=0.5)

@@ -14,7 +14,8 @@ from stafett.adapters.web.routes import static
 from stafett.adapters.web.templating import STATIC
 from stafett.app import create_app, create_site_app
 from stafett.config import get_settings
-from stafett.domain.jobs import Job, JobStatus, TenantId
+from stafett.domain.jobs import Job, JobStatus
+from stafett.domain.jobs.models import DEFAULT_TENANT_ID
 
 OPERATOR_PASSWORD = "operator-test-password"
 SESSION_SECRET = "session-test-secret-with-enough-entropy"
@@ -784,7 +785,7 @@ def _dead_job(backend: InMemoryBackend) -> Job:
     import asyncio
 
     job = Job(
-        tenant_id=TenantId("default"),
+        tenant_id=DEFAULT_TENANT_ID,
         url="https://cb.northwind.app/sync",
         status=JobStatus.dead,
         attempts=3,

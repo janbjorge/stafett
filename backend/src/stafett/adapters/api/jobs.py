@@ -32,12 +32,12 @@ from stafett.domain.jobs.models import (
     HOP_HEADER,
     MAX_DELIVERY_HOPS,
     EnqueueJob,
-    Job,
     JobId,
     JobStatus,
     TenantId,
 )
 from stafett.domain.jobs.ports.input import JobServicePort
+from stafett.domain.jobs.views import JobState
 
 router = APIRouter(tags=["jobs"], dependencies=[Depends(bearer_scheme)])
 
@@ -257,7 +257,7 @@ async def get_job(
         raise HTTPException(status_code=404, detail="job not found") from exc
 
     if not _wants_event_stream(request):
-        return JobStatusResponse.from_job(job)
+        return JobStatusResponse.from_state(job)
     return EventSourceResponse(job_status_stream(request, service, tenant, job, events))
 
 
@@ -278,7 +278,7 @@ async def job_status_stream(
     request: Request,
     service: JobServicePort,
     tenant: TenantId,
-    job: Job,
+    job: JobState,
     events: JobEventBroker | None,
 ) -> AsyncIterator[dict[str, str]]:
     """Push this job's status until it reaches a terminal state.
@@ -288,7 +288,7 @@ async def job_status_stream(
     notification that raced the write it describes.
     """
     async with _subscription(events) as queue:
-        last = JobStatusResponse.from_job(job)
+        last = JobStatusResponse.from_state(job)
         yield _status_event(last)
         if job.status in TERMINAL_STATUSES:
             yield _end_event(job.status)
@@ -302,7 +302,7 @@ async def job_status_stream(
             except JobNotFoundError:
                 return
 
-            current = JobStatusResponse.from_job(job)
+            current = JobStatusResponse.from_state(job)
             if current == last:
                 continue
             last = current

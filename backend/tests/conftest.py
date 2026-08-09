@@ -11,7 +11,6 @@ from urllib.parse import quote, urlparse, urlunparse
 import asyncpg
 import pytest
 import pytest_asyncio
-from pgqueuer import AsyncpgPoolDriver, Queries
 from testcontainers.core.container import DockerContainer
 from testcontainers.core.wait_strategies import HealthcheckWaitStrategy
 
@@ -117,7 +116,11 @@ async def postgres_container() -> AsyncIterator[str]:
 
 @pytest_asyncio.fixture(scope="session", loop_scope="session")
 async def migrated_db(postgres_container: str) -> AsyncIterator[str]:
-    """Template DB with pgqueuer + Stafett schemas installed once per session."""
+    """Template DB with the whole schema installed once per session.
+
+    One migration file covers both halves: pgqueuer's own tables are vendored
+    into it, so there is no separate engine install step.
+    """
     parent = f"parent_{uuid.uuid4().hex}"
     admin_dsn = build_dsn_for(postgres_container, "/postgres")
     parent_dsn = build_dsn_for(postgres_container, f"/{parent}")
@@ -125,8 +128,6 @@ async def migrated_db(postgres_container: str) -> AsyncIterator[str]:
     async with asyncpg.create_pool(dsn=admin_dsn) as pool:
         await pool.execute(f"CREATE DATABASE {parent}")
 
-    async with asyncpg.create_pool(dsn=parent_dsn) as pool:
-        await Queries(AsyncpgPoolDriver(pool)).install()
     await install_jobs_schema(parent_dsn)
 
     yield parent_dsn

@@ -40,7 +40,7 @@ class PgTenantUsage:
         count: int = await self.pool.fetchval(
             """
             SELECT count(*)
-            FROM stafett_jobs
+            FROM stafett_job_state
             WHERE tenant_id = $1 AND status = ANY($2::text[])
             """,
             str(tenant_id),

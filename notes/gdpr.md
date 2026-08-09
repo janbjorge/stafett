@@ -42,16 +42,27 @@ Verified against the schema and delivery path, not assumed.
 
 | Data | Location | Note |
 |---|---|---|
-| Job payload | `stafett_jobs.payload JSONB` | arbitrary customer JSON, capped at 2 MiB |
-| Callback headers | `stafett_jobs.headers JSONB` | routinely holds the customer's own bearer tokens — this makes us a secret store |
-| Destination URL | `stafett_jobs.url` | identifiers and PII often sit in path or query |
-| Customer's response body | `stafett_delivery_attempts.response_snippet` | 512 B, captured on every attempt (`backend/src/stafett/adapters/http/callbacks.py:16,46`) |
-| Error strings | `stafett_delivery_attempts.error` | can embed the destination URL |
+| Job payload | `pgqueuer.payload` (delivery envelope) | arbitrary customer JSON, capped at 2 MiB; deleted with the queue row when delivery succeeds, retained while a job is held in the DLQ |
+| Callback headers | `pgqueuer.payload` (delivery envelope) | routinely holds the customer's own bearer tokens — this makes us a secret store; same lifetime as the payload |
+| Destination URL | `stafett_jobs.url` | identifiers and PII often sit in path or query; **retained for the life of the job row**, including after delivery |
+| Error strings | `pgqueuer_log.traceback` | can embed the destination URL; append-only and retained indefinitely |
 | Recurring payload/headers | `stafett_schedules` | lives indefinitely by design |
 
 All of it sits in one shared Postgres across every tenant (ADR 0033), with soft
-tenancy only and RLS still unimplemented. pgqueuer keeps its own copy of the
-payload in its tables, so any purge has to reach those too.
+tenancy only and RLS still unimplemented.
+
+Two things changed for the better under ADR 0036, and one hazard remains:
+
+- The payload and callback headers are no longer duplicated into a Stafett
+  table. There is **one** copy, in the queue entry, and the engine deletes it on
+  successful delivery — so the highest-risk data now has a bounded lifetime by
+  construction rather than by a purge job we have not written.
+- The customer's response body is **no longer stored at all**. The 512-byte
+  snippet is still captured in memory to classify a delivery, but the table that
+  persisted it is gone.
+- `pgqueuer_log` retains an error string and traceback per failed attempt
+  indefinitely, and nothing prunes it. That is the remaining unbounded store of
+  potentially identifying text, and an erasure request has to reach it.
 
 ## 3. Load-bearing provisions
 

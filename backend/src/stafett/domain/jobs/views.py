@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
 
-from stafett.domain.jobs.models import JobId, JobStatus
+from stafett.domain.jobs.models import JobId, JobStatus, TenantId
 
 # Delivery success below this is degraded; below the second, failing. Chosen to
 # match the reference design's green / amber / red endpoint rows.
@@ -32,6 +32,30 @@ class Health(StrEnum):
     green = "green"
     amber = "amber"
     red = "red"
+
+
+@dataclass(frozen=True, slots=True)
+class JobState:
+    """What one job currently is, for status reads and replay decisions.
+
+    The read-side counterpart to the write-side ``Job``. It carries no body and
+    no callback headers -- those live in the queue entry, which is deleted once
+    delivery succeeds, so nothing that outlives a job can promise them.
+    """
+
+    id: JobId
+    tenant_id: TenantId
+    url: str
+    status: JobStatus
+    attempts: int
+    created_at: datetime
+    updated_at: datetime
+    last_status_code: int | None = None
+    last_latency_ms: int | None = None
+
+    @property
+    def is_replayable(self) -> bool:
+        return self.status is JobStatus.dead
 
 
 @dataclass(frozen=True, slots=True)

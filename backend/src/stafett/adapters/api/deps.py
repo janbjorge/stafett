@@ -9,11 +9,11 @@ from fastapi.security import HTTPBearer
 
 from stafett.adapters.events import JobEventBroker
 from stafett.domain.auth import ApiTokenService
-from stafett.domain.jobs.models import TenantId
+from stafett.domain.jobs.models import DEFAULT_TENANT_ID, TenantId
 from stafett.domain.jobs.ports.input import JobServicePort
 from stafett.domain.schedules.ports import ScheduleServicePort
 
-DEFAULT_TENANT: TenantId = TenantId("default")
+DEFAULT_TENANT: TenantId = DEFAULT_TENANT_ID
 
 # Documents the bearer scheme in OpenAPI (the "Authorize" button in the
 # explorer). ``auto_error=False`` keeps this purely descriptive: the actual
