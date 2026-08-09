@@ -35,6 +35,7 @@ from stafett.adapters.web.security import (
     csrf_token,
     csrf_valid,
     is_authenticated,
+    is_staff,
     log_in,
     log_out,
     no_store,
@@ -43,7 +44,11 @@ from stafett.adapters.web.security import (
 )
 from stafett.adapters.web.templating import asset_url, build_environment
 from stafett.config import Settings, get_settings
-from stafett.domain.accounts import LoginThrottledError, SignupClosedError
+from stafett.domain.accounts import (
+    AccountDeletedError,
+    LoginThrottledError,
+    SignupClosedError,
+)
 from stafett.domain.auth import MAX_TOKEN_NAME_LENGTH, ApiTokenId
 from stafett.domain.email import (
     EmailDeliveryError,
@@ -487,7 +492,7 @@ async def _request_login_link(
 
     try:
         issued = await services.accounts.request_login(address)
-    except LoginThrottledError, SignupClosedError:
+    except LoginThrottledError, SignupClosedError, AccountDeletedError:
         return no_store(await _login_sent_page(request, address))
 
     message = login_link_email(
@@ -991,35 +996,89 @@ async def _tokens_view(
     )
 
 
-# ------------------------------------------------------------------- billing
+# ------------------------------------------------------------------- profile
 
 
-@router.get("/app/billing")
-async def billing_page(
+@router.get("/app/profile")
+async def profile_page(
     request: Request,
     plane: ControlPlaneDependency,
 ) -> Response:
-    """This month's metered usage and what it has accrued (ADR 0039).
+    """Account, payment (to be announced), and this month's metered usage.
 
-    Read-only. There is no provider integration yet, so nothing here starts a
-    checkout or changes a plan; it reports the meter the enqueue gate acts on.
+    The usage half is read-only. There is no provider integration yet, so
+    nothing here starts a checkout or changes a plan; it reports the meter the
+    enqueue gate acts on (ADR 0039).
     """
     _require_operator(request)
+    return no_store(await _profile_view(request, plane))
+
+
+@router.post("/app/profile/delete")
+async def delete_account(
+    request: Request,
+    plane: ControlPlaneDependency,
+    confirm_email: Annotated[str, Form()] = "",
+    csrf: Annotated[str, Form()] = "",
+) -> Response:
+    """Light delete (see ``AccountService.delete_account``): no purge.
+
+    Revokes every API token and signs the account out everywhere, then blocks
+    its email from logging in or signing up again for 30 days before the row
+    is dropped for good. The tenant's jobs, schedules, and billing history are
+    untouched — deleting them outright is not built yet (notes/gdpr.md), and
+    keeping the tenant alive is also what stops a delete-then-recreate loop
+    from resetting the free plan's monthly allowance.
+    """
+    _require_operator(request)
+    _check_csrf(request, csrf)
+
+    if is_staff(request):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="the operator-password session has no account to delete",
+        )
+
+    tenant = current_tenant(request)
+    expected = operator_name(request)
+    if confirm_email.strip().lower() != expected.lower():
+        return no_store(
+            await _profile_view(
+                request,
+                plane,
+                delete_error=(
+                    "That did not match your account email. Nothing was deleted."
+                ),
+            )
+        )
+
+    await plane.tokens.revoke_all(tenant)
+    await plane.accounts.delete_account(tenant)
+    log_out(request)
+    return RedirectResponse("/login", status_code=status.HTTP_303_SEE_OTHER)
+
+
+async def _profile_view(
+    request: Request,
+    plane: ControlPlane,
+    *,
+    delete_error: str | None = None,
+) -> HTMLResponse:
     tenant = current_tenant(request)
     snapshot, metrics = await asyncio.gather(
         plane.billing.snapshot(tenant),
         plane.reads.metrics(tenant),
     )
-    return no_store(
-        await _render(
-            request,
-            "billing.html",
-            active="billing",
-            page_title="Billing",
-            billing=snapshot,
-            tenant=tenant,
-            dead_count=metrics.dead,
-        )
+    return await _render(
+        request,
+        "profile.html",
+        active="profile",
+        page_title="Profile",
+        billing=snapshot,
+        tenant=tenant,
+        dead_count=metrics.dead,
+        is_staff=is_staff(request),
+        delete_error=delete_error,
     )
 
 

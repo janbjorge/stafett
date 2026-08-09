@@ -100,6 +100,10 @@ UNSCOPED_BY_DESIGN: Mapping[str, str] = {
     "accounts.AccountQueries.touch_login": (
         "keyed by an account id that was just authenticated by redeeming a link"
     ),
+    "accounts.AccountQueries.purge_deleted_before": (
+        "retention sweep: deliberately cross-tenant, like the login-link expiry "
+        "sweep it runs alongside"
+    ),
 }
 
 _TENANT_PREDICATE = re.compile(r"\b(\w+\.)?tenant_id\s*=", re.IGNORECASE)

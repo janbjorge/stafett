@@ -326,12 +326,26 @@ CREATE TABLE stafett_accounts (
     -- one column is what makes a signed cookie revocable without a server-side
     -- session store: logging out stamps it, and the freshness middleware reads
     -- it on every authenticated request.
-    sessions_valid_from TIMESTAMPTZ
+    sessions_valid_from TIMESTAMPTZ,
+    -- Set by a self-service delete. The row (and its tenant_id, and every
+    -- billing counter keyed on that tenant_id) is kept for 30 days rather than
+    -- removed immediately: deleting it outright would let the same email sign
+    -- up again straight away and land a fresh tenant with a fresh free-plan
+    -- allowance, which is exactly the loop a delete button must not offer. A
+    -- non-null value blocks every login and sign-up for this email. The row
+    -- is hard-deleted once 30 days pass (domain/accounts.py ACCOUNT_DELETE_RETENTION).
+    deleted_at TIMESTAMPTZ
 );
 
 CREATE UNIQUE INDEX stafett_accounts_email_idx ON stafett_accounts (email);
 
 CREATE UNIQUE INDEX stafett_accounts_tenant_idx ON stafett_accounts (tenant_id);
+
+-- Serves the retention sweep (purge_deleted_before): partial, since almost
+-- every row has a null deleted_at and a full index would just carry dead
+-- weight for a column nothing else ever reads.
+CREATE INDEX stafett_accounts_deleted_idx ON stafett_accounts (deleted_at)
+    WHERE deleted_at IS NOT NULL;
 
 -- Pending magic links. Like an API token, only the SHA-256 digest is stored:
 -- the secret exists in the email and nowhere else. Rows are short-lived and

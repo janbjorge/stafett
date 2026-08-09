@@ -73,7 +73,7 @@ promises that code.
 flooding tenant is turned away by the cheap counters before the billing lookup
 runs.
 
-**8. The dashboard reads the same state the gate does.** `/app/billing` renders
+**8. The dashboard reads the same state the gate does.** `/app/profile` renders
 `BillingSnapshot`: month-to-date attempts and bytes, the free-allowance meter,
 the accrued amount, the balance brought forward, and the total owed. There is no
 provider integration, so the page starts no checkout and changes no plan, and it

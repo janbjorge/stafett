@@ -20,6 +20,7 @@ from stafett.adapters.persistence.accounts import (
 )
 from stafett.domain.accounts import (
     Account,
+    AccountDeletedError,
     AccountService,
     LoginThrottledError,
     LoginToken,
@@ -299,3 +300,84 @@ async def test_the_sweep_keeps_a_pending_link(dsn: str) -> None:
         await logins.delete_expired(utcnow())
 
         assert await logins.find_by_digest(token.digest) is not None
+
+
+# --------------------------------------------------------- self-service delete
+
+
+async def test_deleting_blocks_login_but_keeps_the_row_and_tenant(
+    service: AccountService,
+) -> None:
+    account = await service.redeem((await service.request_login(ADDRESS)).secret)
+    assert account is not None
+
+    await service.delete_account(account.tenant_id)
+
+    stored = await service.accounts.find_by_email(ADDRESS)
+    assert stored is not None
+    assert stored.tenant_id == account.tenant_id
+    assert stored.deleted_at is not None
+
+    with pytest.raises(AccountDeletedError):
+        await service.request_login(ADDRESS)
+
+
+async def test_deleting_invalidates_every_session(service: AccountService) -> None:
+    account = await service.redeem((await service.request_login(ADDRESS)).secret)
+    assert account is not None
+    issued_at = utcnow()
+
+    await service.delete_account(account.tenant_id)
+
+    assert await service.session_is_current(account.tenant_id, issued_at) is False
+
+
+async def test_purge_removes_only_rows_past_the_cutoff(dsn: str) -> None:
+    async with open_pool(dsn) as pool:
+        accounts = PgAccountRepository(pool)
+        old = await accounts.ensure(
+            Account(
+                id=new_account_id(),
+                email=EmailAddress("old@example.com"),
+                tenant_id=new_tenant_id(),
+                created_at=utcnow(),
+            )
+        )
+        recent = await accounts.ensure(
+            Account(
+                id=new_account_id(),
+                email=EmailAddress("recent@example.com"),
+                tenant_id=new_tenant_id(),
+                created_at=utcnow(),
+            )
+        )
+        now = utcnow()
+        await accounts.mark_deleted(old.tenant_id, now - timedelta(days=31))
+        await accounts.mark_deleted(recent.tenant_id, now - timedelta(days=1))
+
+        await accounts.purge_deleted_before(now - timedelta(days=30))
+
+        assert await accounts.find_by_email(old.email) is None
+        still_there = await accounts.find_by_email(recent.email)
+        assert still_there is not None
+        assert still_there.deleted_at is not None
+
+
+async def test_the_purge_sweep_frees_the_address_for_a_fresh_signup(
+    service: AccountService,
+) -> None:
+    """Past the retention window a delete-then-recreate mints a new tenant."""
+    original = await service.redeem((await service.request_login(ADDRESS)).secret)
+    assert original is not None
+
+    await service.delete_account(original.tenant_id)
+    await service.accounts.mark_deleted(
+        original.tenant_id, utcnow() - timedelta(days=31)
+    )
+
+    reissued = await service.request_login(ADDRESS)
+    assert reissued.is_new_account
+    recreated = await service.redeem(reissued.secret)
+
+    assert recreated is not None
+    assert recreated.tenant_id != original.tenant_id

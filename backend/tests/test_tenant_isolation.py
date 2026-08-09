@@ -316,8 +316,8 @@ def test_the_billing_page_reports_only_this_tenants_usage(
             )
         )
 
-    own = tenants.second.session.get("/app/billing")
-    theirs = tenants.first.session.get("/app/billing")
+    own = tenants.second.session.get("/app/profile")
+    theirs = tenants.first.session.get("/app/profile")
 
     assert own.status_code == 200 and theirs.status_code == 200
     # The owner sees the seven attempts, so a zero for the other tenant is

@@ -123,3 +123,7 @@ class ApiTokenService:
 
     async def revoke(self, tenant_id: TenantId, token_id: ApiTokenId) -> bool:
         return await self.repository.revoke(tenant_id, token_id, utcnow())
+
+    async def revoke_all(self, tenant_id: TenantId) -> None:
+        for token in await self.repository.list_active(tenant_id):
+            await self.repository.revoke(tenant_id, token.id, utcnow())

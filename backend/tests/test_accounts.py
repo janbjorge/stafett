@@ -13,6 +13,7 @@ from stafett.adapters.persistence.accounts import (
 )
 from stafett.domain.accounts import (
     LOGIN_SECRET_PREFIX,
+    AccountDeletedError,
     AccountService,
     LoginThrottledError,
     SignupClosedError,
@@ -202,6 +203,65 @@ async def test_a_link_issued_before_signup_closed_cannot_create_an_account() -> 
     closed = AccountService(accounts=accounts, logins=logins, signup_enabled=False)
 
     assert await closed.redeem(issued.secret) is None
+
+
+async def test_a_deleted_account_cannot_log_in_or_sign_up_again() -> None:
+    service = _service(min_interval=timedelta(0))
+    account = await service.redeem((await service.request_login(ADDRESS)).secret)
+    assert account is not None
+
+    await service.delete_account(account.tenant_id)
+
+    with pytest.raises(AccountDeletedError):
+        await service.request_login(ADDRESS)
+
+
+async def test_a_login_link_issued_just_before_deletion_is_refused() -> None:
+    """A stale link must not resurrect a closed account."""
+    service = _service(min_interval=timedelta(0))
+    account = await service.redeem((await service.request_login(ADDRESS)).secret)
+    assert account is not None
+
+    issued = await service.request_login(ADDRESS)
+    await service.delete_account(account.tenant_id)
+
+    assert await service.redeem(issued.secret) is None
+
+
+async def test_deleting_signs_out_every_session() -> None:
+    service = _service(min_interval=timedelta(0))
+    account = await service.redeem((await service.request_login(ADDRESS)).secret)
+    assert account is not None
+    issued_at = utcnow()
+
+    await service.delete_account(account.tenant_id)
+
+    assert not await service.session_is_current(account.tenant_id, issued_at)
+
+
+async def test_deletion_expires_after_the_retention_window() -> None:
+    """Past the retention window the row is purged and the address is free again."""
+    accounts = MemoryAccountRepository()
+    logins = MemoryLoginTokenRepository()
+    service = AccountService(
+        accounts=accounts,
+        logins=logins,
+        min_interval=timedelta(0),
+        delete_retention=timedelta(days=30),
+    )
+    original = await service.redeem((await service.request_login(ADDRESS)).secret)
+    assert original is not None
+
+    await service.delete_account(original.tenant_id)
+    # Backdate the deletion rather than the clock, like the expired-link tests.
+    await accounts.mark_deleted(original.tenant_id, utcnow() - timedelta(days=31))
+
+    reissued = await service.request_login(ADDRESS)
+    assert reissued.is_new_account
+    recreated = await service.redeem(reissued.secret)
+
+    assert recreated is not None
+    assert recreated.tenant_id != original.tenant_id
 
 
 async def test_a_link_whose_store_refuses_the_claim_is_not_redeemed() -> None:

@@ -323,7 +323,7 @@ async def test_enqueue_reports_the_free_cap_as_429_and_a_balance_as_402() -> Non
 
 
 def test_billing_page_needs_a_session() -> None:
-    assert _client().get("/app/billing").status_code == 303
+    assert _client().get("/app/profile").status_code == 303
 
 
 async def test_billing_page_shows_the_month_and_links_from_the_sidebar() -> None:
@@ -335,9 +335,9 @@ async def test_billing_page_shows_the_month_and_links_from_the_sidebar() -> None
             DEFAULT_TENANT_ID, period, delivered_bytes=1_000_000
         )
 
-    page = _logged_in(billing=repository).get("/app/billing")
+    page = _logged_in(billing=repository).get("/app/profile")
     assert page.status_code == 200
-    assert 'href="/app/billing"' in page.text
+    assert 'href="/app/profile"' in page.text
     assert "Metered" in page.text
     assert "3.00 MB" in page.text
     # Below the free allowances, so nothing is owed yet.
@@ -352,10 +352,17 @@ async def test_billing_page_warns_a_capped_free_tenant() -> None:
     for _ in range(PRICES.free_attempts):
         await repository.record_attempt(DEFAULT_TENANT_ID, period, delivered_bytes=0)
 
-    page = _logged_in(billing=repository).get("/app/billing")
+    page = _logged_in(billing=repository).get("/app/profile")
     assert page.status_code == 200
     assert "meter-w-100" in page.text
     assert 'refused with <span class="mono">429</span>' in page.text
+
+
+def test_a_staff_session_has_no_delete_account_button() -> None:
+    page = _logged_in().get("/app/profile")
+    assert page.status_code == 200
+    assert "Delete my account" not in page.text
+    assert "internal staff access" in page.text
 
 
 async def test_the_page_and_the_gate_read_the_same_meter() -> None:

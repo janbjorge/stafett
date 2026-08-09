@@ -1,7 +1,8 @@
 {% extends "app_base.html" %}
 
 {#
-  Usage and what it has accrued (ADR 0039). Read-only: there is no payment
+  Account, payment, and usage in one place (merged from the old standalone
+  billing page). Read-only where billing is concerned: there is no payment
   provider wired up, so this page never starts a checkout or changes a plan.
   Every number comes from the same meter the enqueue gate reads, so what is
   shown here and what gets refused cannot drift apart.
@@ -11,9 +12,40 @@
 <div class="pagehead">
   <div>
     <div class="eyebrow">Control plane</div>
-    <h1>Billing</h1>
+    <h1>Profile</h1>
   </div>
   <div class="timestamp">{{ billing.period | datestamp }} · month to date</div>
+</div>
+
+{% if delete_error %}
+<div class="flash flash-error">{{ delete_error }}</div>
+{% endif %}
+
+<div>
+  <div class="eyebrow stack-label">Account</div>
+  {% if is_staff %}
+  <div class="notice">
+    Signed in with the operator password (ADR 0022): internal staff access
+    with no account of its own. The account and payment sections below do not
+    apply; usage still reads the default tenant, same as everywhere else.
+  </div>
+  {% else %}
+  <table>
+    <tbody>
+      <tr><td>Email</td><td class="mono">{{ operator }}</td></tr>
+      <tr><td>Plan</td><td class="mono">{{ billing.plan.value | capitalize }}</td></tr>
+    </tbody>
+  </table>
+  {% endif %}
+</div>
+
+<div>
+  <div class="eyebrow stack-label">Payment method</div>
+  <div class="notice">
+    Stafett is pre-alpha and the hosted preview is free: no payment provider
+    is connected, so there is nothing to set up yet. Card setup switches on
+    at launch — see the <a href="/pricing">price list</a> for what it costs.
+  </div>
 </div>
 
 {% if billing.enqueues_blocked %}
@@ -142,4 +174,27 @@
     <a href="/pricing">price list</a> is what switches on at launch.
   </div>
 </div>
+
+{% if not is_staff %}
+<div>
+  <div class="eyebrow stack-label">Delete account</div>
+  <div class="notice">
+    Deleting signs you out everywhere, revokes every API token, and blocks
+    <span class="mono">{{ operator }}</span> from logging in or signing up
+    again. The account is kept for 30 days before it is gone for good — jobs,
+    schedules, and billing history for this tenant are not touched by this
+    button either way.
+  </div>
+  <form class="create-row" method="post" action="/app/profile/delete"
+        data-confirm="Delete your account? You will be signed out and this email cannot log in or sign up again.">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="grow">
+      <div class="eyebrow field-label">Type your email to confirm</div>
+      <input class="input mono" type="email" name="confirm_email"
+             placeholder="{{ operator }}" required>
+    </div>
+    <button class="btn danger" type="submit">Delete my account</button>
+  </form>
+</div>
+{% endif %}
 {% endblock %}

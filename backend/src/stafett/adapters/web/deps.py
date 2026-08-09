@@ -39,6 +39,7 @@ class ControlPlane:
     replay: ReplayService
     tokens: ApiTokenService
     billing: BillingService
+    accounts: AccountService
     # None when no Postgres listener is available, e.g. the in-memory dev app.
     # The SSE endpoint reports 501 rather than pretending to stream.
     broker: JobEventBroker | None = None

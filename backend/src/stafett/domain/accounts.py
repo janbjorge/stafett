@@ -44,6 +44,14 @@ DEFAULT_LOGIN_TTL = timedelta(minutes=15)
 # request-size middleware's problem.
 DEFAULT_LOGIN_INTERVAL = timedelta(minutes=1)
 
+# How long a self-service delete stays soft before the account row is purged
+# for good. Long enough that deleting and immediately signing up again cannot
+# be used to cycle the free plan's monthly allowance (ADR 0039): for 30 days
+# the email is simply locked out, with its tenant_id and billing history
+# untouched. Only after that window does the row disappear and the address
+# become free to sign up fresh.
+ACCOUNT_DELETE_RETENTION = timedelta(days=30)
+
 
 def new_account_id() -> AccountId:
     return AccountId(uuid4())
@@ -64,6 +72,12 @@ class Account:
     # account has never signed out everywhere. This is what makes a signed
     # cookie revocable without a server-side session store.
     sessions_valid_from: datetime | None = None
+    # Set by a self-service delete. The row, its ``tenant_id``, and everything
+    # billed against that tenant are kept rather than removed: deleting the row
+    # outright would let the same address sign up again and mint a fresh
+    # tenant with a fresh free-plan allowance, resetting usage that must not
+    # reset (ADR 0039). A deleted account can never log in or sign up again.
+    deleted_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,6 +115,15 @@ class SignupClosedError(Exception):
     pass
 
 
+class AccountDeletedError(Exception):
+    """Raised for a deleted account's email, on both login and sign-up.
+
+    Swallowed into the same neutral "check your inbox" response as
+    ``LoginThrottledError`` and ``SignupClosedError``: a distinct page here
+    would answer "was this address ever an account?" for anyone who asks.
+    """
+
+
 class AccountRepository(Protocol):
     async def find_by_email(self, email: EmailAddress) -> Account | None: ...
 
@@ -111,6 +134,10 @@ class AccountRepository(Protocol):
     async def sessions_valid_from(self, tenant_id: TenantId) -> datetime | None: ...
 
     async def invalidate_sessions(self, tenant_id: TenantId, at: datetime) -> None: ...
+
+    async def mark_deleted(self, tenant_id: TenantId, at: datetime) -> None: ...
+
+    async def purge_deleted_before(self, cutoff: datetime) -> None: ...
 
 
 class LoginTokenRepository(Protocol):
@@ -132,18 +159,28 @@ class AccountService:
     ttl: timedelta = DEFAULT_LOGIN_TTL
     min_interval: timedelta = DEFAULT_LOGIN_INTERVAL
     signup_enabled: bool = True
+    delete_retention: timedelta = ACCOUNT_DELETE_RETENTION
 
     async def request_login(self, email: EmailAddress) -> IssuedLogin:
         """Mint a link secret for ``email``.
 
-        Raises ``LoginThrottledError`` if one was just issued, and
-        ``SignupClosedError`` for an unknown address when sign-up is off. Both
-        are for the caller to swallow into the same neutral response.
+        Raises ``LoginThrottledError`` if one was just issued,
+        ``SignupClosedError`` for an unknown address when sign-up is off, and
+        ``AccountDeletedError`` for an address still inside its post-delete
+        retention window. All three are for the caller to swallow into the
+        same neutral response.
         """
         now = utcnow()
+        # Opportunistic hygiene, like the login-token sweep below: run before
+        # the lookup so an address whose retention window just lapsed is
+        # already gone from the table and reads as brand new, not deleted.
+        await self.accounts.purge_deleted_before(now - self.delete_retention)
+
         account = await self.accounts.find_by_email(email)
         if account is None and not self.signup_enabled:
             raise SignupClosedError()
+        if account is not None and account.deleted_at is not None:
+            raise AccountDeletedError()
 
         last_issued = await self.logins.last_issued_at(email)
         if last_issued is not None and now - last_issued < self.min_interval:
@@ -205,6 +242,10 @@ class AccountService:
 
         account = await self.accounts.find_by_email(token.email)
         if account is not None:
+            if account.deleted_at is not None:
+                # Deleted between issuing the link and redeeming it; a stale
+                # link must not resurrect a closed account.
+                return None
             await self.accounts.touch_login(account.id, now)
             return account
 
@@ -223,3 +264,15 @@ class AccountService:
                 last_login_at=now,
             )
         )
+
+    async def delete_account(self, tenant_id: TenantId) -> None:
+        """Deactivate the account behind ``tenant_id`` (a light delete).
+
+        Kills every session and permanently blocks the email from logging in
+        or signing up again. The account row, its ``tenant_id``, and every
+        billing counter keyed on it are left in place on purpose — see
+        ``Account.deleted_at``.
+        """
+        now = utcnow()
+        await self.accounts.invalidate_sessions(tenant_id, now)
+        await self.accounts.mark_deleted(tenant_id, now)
