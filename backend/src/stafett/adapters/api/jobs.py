@@ -21,6 +21,7 @@ from stafett.adapters.api.schemas import (
     JobStatusResponse,
 )
 from stafett.adapters.events import SSE_MEDIA_TYPE, JobChanged, JobEventBroker
+from stafett.domain.billing import BillingPastDueError, FreePlanExhaustedError
 from stafett.domain.jobs.errors import (
     DuplicateDedupeKeyError,
     EnqueueBacklogFullError,
@@ -100,12 +101,31 @@ _UNAUTHORIZED_RESPONSE = {
                 "(a circular enqueue chain, see the `stafett-hops` header)."
             ),
         },
+        402: {
+            "description": (
+                "The tenant has an outstanding balance that could not be "
+                "charged. Jobs already accepted keep delivering; new ones "
+                "resume once the balance is settled."
+            ),
+            "content": {
+                "application/json": {
+                    "example": {
+                        "detail": (
+                            "an outstanding balance of $2.50 could not be "
+                            "charged; settle it to enqueue again"
+                        )
+                    }
+                }
+            },
+        },
         429: {
             "description": (
-                "The tenant is over its enqueue rate limit or its cap of "
-                "undelivered jobs. Rate-limited responses carry a "
-                "`Retry-After` header in seconds; a full backlog clears as "
-                "jobs deliver, die, or are canceled."
+                "The tenant is over its enqueue rate limit, its cap of "
+                "undelivered jobs, or the free plan's monthly delivery "
+                "attempts. Rate-limited responses carry a `Retry-After` "
+                "header in seconds; a full backlog clears as jobs deliver, "
+                "die, or are canceled, and the free cap clears when the month "
+                "rolls over."
             ),
             "content": {
                 "application/json": {
@@ -173,6 +193,12 @@ async def enqueue(
         ) from exc
     except EnqueueBacklogFullError as exc:
         raise HTTPException(status_code=429, detail=str(exc)) from exc
+    except FreePlanExhaustedError as exc:
+        # 429 rather than 402: the free plan is a cap, not an unpaid invoice.
+        # It clears on its own when the month rolls over.
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+    except BillingPastDueError as exc:
+        raise HTTPException(status_code=402, detail=str(exc)) from exc
     return EnqueueResponse.from_job(job)
 
 

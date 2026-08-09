@@ -31,6 +31,7 @@ from stafett.domain.jobs.models import (
 from stafett.domain.jobs.ports.output import (
     CallbackClientPort,
     QueueBackend,
+    UsageMeterPort,
 )
 from stafett.domain.jobs.url_safety import assert_safe_url
 from stafett.domain.jobs.views import JobState
@@ -119,6 +120,10 @@ class DeliveryService:
     queue: QueueBackend
     callbacks: CallbackClientPort
     policy: RetryPolicy
+    # Usage meter (ADR 0039). Optional because the in-memory app and most tests
+    # have nothing to bill; wired for every Postgres deployment. Which month
+    # the count lands in is the meter's own business, not delivery's.
+    meter: UsageMeterPort | None = None
 
     async def deliver(self, job: Job) -> DeliveryOutcome:
         started_at = perf_counter_ns()
@@ -140,17 +145,20 @@ class DeliveryService:
             status_code = None
             response_snippet = None
             error = exc.reason
+            delivered_bytes = 0
             # Never retry into an unsafe network.
             force_dead = True
         except CallbackDeliveryError as exc:
             status_code = None
             response_snippet = None
             error = exc.reason
+            delivered_bytes = 0
             force_dead = False
         else:
             status_code = result.status_code
             response_snippet = result.body_snippet
             error = None
+            delivered_bytes = result.request_bytes
             force_dead = False
 
         if force_dead:
@@ -180,6 +188,14 @@ class DeliveryService:
             latency_ms=(perf_counter_ns() - started_at) // 1_000_000,
             response_snippet=response_snippet,
             retry_delay=retry_delay,
+            delivered_bytes=delivered_bytes,
         )
         await self.queue.record_attempt(job, status=status, outcome=outcome)
+        if self.meter is not None:
+            # After the attempt is recorded, and outside its transaction: a
+            # meter that failed to write must not cost us the delivery record,
+            # and the counter is allowed to undercount (ADR 0039).
+            await self.meter.record_attempt(
+                job.tenant_id, delivered_bytes=outcome.delivered_bytes
+            )
         return outcome

@@ -13,7 +13,7 @@ from __future__ import annotations
 import hashlib
 import tempfile
 from collections.abc import Mapping
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -107,8 +107,18 @@ def clocktime(value: datetime | None) -> str:
     return "—" if value is None else value.astimezone().strftime("%H:%M:%S")
 
 
-def datestamp(value: datetime | None) -> str:
-    return "—" if value is None else value.astimezone().strftime("%Y-%m-%d")
+def datestamp(value: datetime | date | None) -> str:
+    """``2026-08-01``, localised for a moment and left alone for a plain date.
+
+    A billing period is a calendar date with no time on it (ADR 0039), so there
+    is nothing to convert; converting a moment is what keeps job timestamps
+    readable. ``datetime`` is a subclass of ``date``, so it is tested first.
+    """
+    if value is None:
+        return "—"
+    if isinstance(value, datetime):
+        return value.astimezone().strftime("%Y-%m-%d")
+    return value.strftime("%Y-%m-%d")
 
 
 def _humanise(seconds: float) -> str:
@@ -157,6 +167,27 @@ def latency(value: object) -> str:
     return "—" if value is None else f"{value}ms"
 
 
+def money(cents: object) -> str:
+    """Integer cents as ``$1.23``. Prices are USD (ADR 0039)."""
+    try:
+        amount = int(cents)  # type: ignore[call-overload]
+    except TypeError, ValueError:
+        return "—"
+    return f"${amount / 100:,.2f}"
+
+
+def bytesize(value: object) -> str:
+    """``1.4 GB`` for metered payload, in the decimal units the price bills."""
+    try:
+        size = int(value)  # type: ignore[call-overload]
+    except TypeError, ValueError:
+        return "—"
+    for unit, scale in (("GB", 1_000_000_000), ("MB", 1_000_000), ("kB", 1_000)):
+        if size >= scale:
+            return f"{size / scale:.2f} {unit}"
+    return f"{size} B"
+
+
 def build_environment(*, auto_reload: bool = False) -> Environment:
     environment = Environment(
         loader=FileSystemLoader(TEMPLATES),
@@ -180,5 +211,7 @@ def build_environment(*, auto_reload: bool = False) -> Environment:
         countdown=countdown,
         compact=compact,
         latency=latency,
+        money=money,
+        bytesize=bytesize,
     )
     return environment

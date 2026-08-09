@@ -15,7 +15,7 @@ remains research context but its self-host-first thesis is superseded.
 Rolling state for whoever (human or agent) picks this up next. Update this
 section at the end of a working session; keep it short and factual.
 
-**Last updated:** 2026-08-08
+**Last updated:** 2026-08-09
 
 **Next action:** prep gates 5-6 so they can land the same day Postgres does
 (worker Machine config, smoke script), then attach Fly Postgres (gate 4,
@@ -23,7 +23,21 @@ listener on a direct non-pooled DSN). Postgres is deliberately deferred:
 it starts costing money the moment it exists, so it goes in last, right
 before the production smoke.
 
-**Just landed:** Road to MVP gate: 2 MiB whole-request cap (ADR 0011).
+**Just landed:** ADR 0039 — usage meter and the enqueue billing gate.
+`stafett_tenant_usage` counts attempts and delivered bytes per tenant per
+UTC month (surrogate id, unique on `(tenant_id, period)`, which is what the
+meter's `ON CONFLICT` targets); `stafett_tenant_billing` holds plan, status,
+and `balance_cents`, both read in one round trip by
+`BillingQueries.state`. The worker's `DeliveryService` takes a
+`UsageMeterPort` and upserts one row per attempt with the bytes the
+transport actually sent. `BillingGatedJobService` refuses enqueue at the
+free cap (429) or past due (402), inside `LimitedJobService` so the cheap
+counters run first. `/app/billing` renders the same snapshot the gate reads.
+No payment provider: nothing writes plan or balance yet. Two known holes,
+both in the ADR — cron fires bypass the gate, and infra-caused attempts are
+still metered.
+
+**Before that:** Road to MVP gate: 2 MiB whole-request cap (ADR 0011).
 `RequestSizeLimitMiddleware` in `adapters/web/security.py`, outermost on
 both apps. Declared `Content-Length` over the cap is refused unread; chunked
 or lying bodies are counted mid-stream and cut off. The mid-stream signal is

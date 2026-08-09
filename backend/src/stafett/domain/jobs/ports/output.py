@@ -88,6 +88,31 @@ class TenantUsagePort(Protocol):
         ...
 
 
+class UsageMeterPort(Protocol):
+    """Write side of the billing meter (ADR 0039).
+
+    Lives here rather than in ``domain.billing`` so the delivery service does
+    not import that module: ``domain.billing`` implements a ``JobServicePort``
+    and therefore imports this package, and the cycle closes the moment
+    ``service`` reaches back the other way.
+
+    No billing period in the signature. Which month a count lands in is how the
+    meter is stored, not something delivery knows or should decide.
+    """
+
+    async def record_attempt(
+        self, tenant_id: TenantId, *, delivered_bytes: int
+    ) -> None:
+        """Add one delivery attempt, and the bytes it put on the wire.
+
+        Called once per attempt, retries included: an attempt is what the price
+        bills, because every try does the same work. ``delivered_bytes`` is 0
+        when the request never left, so a refused connection is metered as an
+        attempt with no data.
+        """
+        ...
+
+
 class CallbackClientPort(Protocol):
     async def post(
         self,

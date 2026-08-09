@@ -497,6 +497,90 @@ input:focus-visible {
   height: 100%;
 }
 
+/* ------------------------------------------------------------ usage meter */
+
+/* Free-allowance meter on the billing page. Same constraint as the sparkline:
+ * `style-src 'self'` governs style attributes, so the fill width is a class in
+ * 5% steps rather than an inline percentage. */
+
+.meter {
+  height: 10px;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+}
+
+.meter-fill {
+  height: 100%;
+  background: var(--ink);
+}
+
+.meter-w-0 {
+  width: 0;
+}
+.meter-w-5 {
+  width: 5%;
+}
+.meter-w-10 {
+  width: 10%;
+}
+.meter-w-15 {
+  width: 15%;
+}
+.meter-w-20 {
+  width: 20%;
+}
+.meter-w-25 {
+  width: 25%;
+}
+.meter-w-30 {
+  width: 30%;
+}
+.meter-w-35 {
+  width: 35%;
+}
+.meter-w-40 {
+  width: 40%;
+}
+.meter-w-45 {
+  width: 45%;
+}
+.meter-w-50 {
+  width: 50%;
+}
+.meter-w-55 {
+  width: 55%;
+}
+.meter-w-60 {
+  width: 60%;
+}
+.meter-w-65 {
+  width: 65%;
+}
+.meter-w-70 {
+  width: 70%;
+}
+.meter-w-75 {
+  width: 75%;
+}
+.meter-w-80 {
+  width: 80%;
+}
+.meter-w-85 {
+  width: 85%;
+}
+.meter-w-90 {
+  width: 90%;
+}
+.meter-w-95 {
+  width: 95%;
+}
+.meter-w-100 {
+  width: 100%;
+  /* The cap is a refusal, not a warning, so a full meter reads as the stop it
+   * is rather than as one more filled bar. */
+  background: var(--red);
+}
+
 /* --------------------------------------------------------- endpoint health */
 
 .endpoints {

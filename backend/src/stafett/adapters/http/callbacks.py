@@ -65,4 +65,5 @@ class HttpxCallbackClient(CallbackClientPort):
         return CallbackResult(
             status_code=response.status_code,
             body_snippet=snippet or None,
+            request_bytes=len(body),
         )

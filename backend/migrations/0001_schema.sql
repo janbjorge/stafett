@@ -305,6 +305,65 @@ CREATE UNIQUE INDEX stafett_api_tokens_digest_idx ON stafett_api_tokens (digest)
 CREATE INDEX stafett_api_tokens_tenant_created_idx
     ON stafett_api_tokens (tenant_id, created_at DESC);
 
+-- Billing state per tenant (ADR 0039). One row, created lazily: a tenant that
+-- has never been looked at reads as the free-plan defaults, so nothing has to
+-- write here before the first enqueue can be judged.
+--
+-- Money is BIGINT cents, never `money`: that type carries no currency and
+-- rounds according to the server's lc_monetary
+-- (https://wiki.postgresql.org/wiki/Don%27t_Do_This).
+CREATE TABLE stafett_tenant_billing (
+    tenant_id TEXT PRIMARY KEY,
+    -- TEXT + CHECK rather than an enum: adding a plan later is an ALTER of
+    -- this constraint inside a transaction, with no type to version.
+    plan TEXT NOT NULL DEFAULT 'free'
+        CONSTRAINT stafett_tenant_billing_plan_check
+        CHECK (plan IN ('free', 'metered')),
+    billing_status TEXT NOT NULL DEFAULT 'ok'
+        CONSTRAINT stafett_tenant_billing_status_check
+        CHECK (billing_status IN ('ok', 'past_due')),
+    -- Owed from earlier periods and not yet collected, because the balance has
+    -- not reached the charge threshold. Deferred, not waived.
+    balance_cents BIGINT NOT NULL DEFAULT 0
+        CONSTRAINT stafett_tenant_billing_balance_check CHECK (balance_cents >= 0),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Month-to-date meter (ADR 0039): delivery attempts and bytes delivered, the
+-- two things the price bills.
+--
+-- Counted here rather than aggregated from pgqueuer_log on demand for two
+-- reasons: the log is pruned into pgqueuer_statistics, and the enqueue path
+-- asks this question on every request, where an aggregate over a tenant's
+-- history is the wrong shape.
+--
+-- Surrogate key, with (tenant_id, period) kept as a unique constraint: that
+-- pair is still the only way this table is read, and it is what the meter's
+-- ON CONFLICT targets, so dropping it would let one tenant accumulate two rows
+-- for the same month and halve its measured usage. Identity rather than
+-- `serial`, per https://wiki.postgresql.org/wiki/Don%27t_Do_This.
+--
+-- The `id` column is read by nothing, and that is deliberate, not an oversight:
+-- a primary key here is one column and never a tuple (ADR 0040). Read that
+-- before dropping it.
+--
+-- `period` is the first day of the calendar month in UTC, so a tenant's month
+-- boundary does not move with the server's timezone.
+CREATE TABLE stafett_tenant_usage (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    period DATE NOT NULL,
+    -- Every delivery try, retries included: each one does the same work.
+    attempts BIGINT NOT NULL DEFAULT 0
+        CONSTRAINT stafett_tenant_usage_attempts_check CHECK (attempts >= 0),
+    -- Request bytes actually put on the wire, so a resent payload counts again.
+    delivered_bytes BIGINT NOT NULL DEFAULT 0
+        CONSTRAINT stafett_tenant_usage_bytes_check CHECK (delivered_bytes >= 0),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT stafett_tenant_usage_period_key UNIQUE (tenant_id, period)
+);
+
 -- Recurring cron -> HTTP schedules (ADR 0027).
 --
 -- Not pgqueuer_schedules: that table is unique on (expression, entrypoint),

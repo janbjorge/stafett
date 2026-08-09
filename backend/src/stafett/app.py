@@ -18,8 +18,10 @@ from stafett.adapters.api import schedules as schedules_api
 from stafett.adapters.events import JobEventBroker, open_broker
 from stafett.adapters.persistence import (
     InMemoryScheduleRepository,
+    MemoryBillingRepository,
     PgApiTokenRepository,
     PgAttemptHistory,
+    PgBillingRepository,
     PgJobReadModel,
     PgScheduleRepository,
     PgTenantUsage,
@@ -40,6 +42,11 @@ from stafett.adapters.web.security import (
 from stafett.adapters.web.templating import STATIC
 from stafett.config import Settings, get_settings
 from stafett.domain.auth import ApiTokenRepository, ApiTokenService
+from stafett.domain.billing import (
+    BillingGatedJobService,
+    BillingPort,
+    BillingService,
+)
 from stafett.domain.jobs.limits import EnqueueLimits, LimitedJobService
 from stafett.domain.jobs.ports.input import JobServicePort
 from stafett.domain.jobs.ports.output import (
@@ -112,6 +119,7 @@ def create_app(
     reads: JobReadPort | None = None,
     attempts: AttemptHistoryPort | None = None,
     tokens: ApiTokenRepository | None = None,
+    billing: BillingPort | None = None,
     schedules: ScheduleRepository | None = None,
     broker: JobEventBroker | None = None,
     lifespan: Lifespan | None = None,
@@ -159,6 +167,8 @@ def create_app(
         schedules if schedules is not None else InMemoryScheduleRepository()
     )
 
+    billing_repository = billing if billing is not None else MemoryBillingRepository()
+
     if isinstance(backend, InMemoryBackend):
         # The in-memory backend records its own attempts, so history and reads
         # both come from it unless a Postgres adapter was passed in.
@@ -173,7 +183,11 @@ def create_app(
         attempt_log, read_model = attempts, reads
 
     job_service = JobService(backend)
-    api_job_service: JobServicePort = job_service
+    # Billing gates the API path only (ADR 0039): a tenant over its free cap or
+    # past due is refused a new enqueue, while work already queued delivers.
+    api_job_service: JobServicePort = BillingGatedJobService(
+        job_service, billing_repository
+    )
     if limits is not None:
         if usage is None:
             if not isinstance(backend, InMemoryBackend):
@@ -181,7 +195,9 @@ def create_app(
                     "limits need a tenant usage adapter for non in-memory backends"
                 )
             usage = InMemoryTenantUsage(backend)
-        api_job_service = LimitedJobService(job_service, usage, limits)
+        # Outside the billing gate, so a flooding tenant is turned away by the
+        # cheap counter before the billing lookup runs.
+        api_job_service = LimitedJobService(api_job_service, usage, limits)
     # Cron fires bypass admission control (ADR 0030): a throttled tick would
     # silently drop occurrences, so schedules use the unlimited service.
     schedule_service = ScheduleService(schedule_repository, job_service)
@@ -199,6 +215,7 @@ def create_app(
         attempts=attempt_log,
         replay=ReplayService(backend),
         tokens=app.state.api_tokens,
+        billing=BillingService(billing_repository),
         broker=broker,
     )
 
@@ -303,10 +320,13 @@ async def production_lifespan(app: FastAPI) -> AsyncIterator[None]:
 
         backend = PgQueuerBackend(pool)
         job_service = JobService(backend)
+        billing_repository = PgBillingRepository(pool)
         # Admission control (ADR 0030) is always on for Postgres deployments;
         # schedules keep the unlimited service so cron fires cannot be dropped.
+        # The billing gate (ADR 0039) sits inside it, so the cheap counters
+        # refuse a flood before the billing lookup runs.
         api_job_service = LimitedJobService(
-            job_service,
+            BillingGatedJobService(job_service, billing_repository),
             PgTenantUsage(pool),
             EnqueueLimits(
                 rate_per_minute=settings.enqueue_rate_per_minute,
@@ -330,6 +350,7 @@ async def production_lifespan(app: FastAPI) -> AsyncIterator[None]:
             attempts=PgAttemptHistory(pool),
             replay=ReplayService(backend),
             tokens=token_service,
+            billing=BillingService(billing_repository),
             broker=broker,
         )
         yield

@@ -708,6 +708,38 @@ async def _tokens_view(
     )
 
 
+# ------------------------------------------------------------------- billing
+
+
+@router.get("/app/billing")
+async def billing_page(
+    request: Request,
+    plane: ControlPlaneDependency,
+) -> Response:
+    """This month's metered usage and what it has accrued (ADR 0039).
+
+    Read-only. There is no provider integration yet, so nothing here starts a
+    checkout or changes a plan; it reports the meter the enqueue gate acts on.
+    """
+    _require_operator(request)
+    tenant = current_tenant()
+    snapshot, metrics = await asyncio.gather(
+        plane.billing.snapshot(tenant),
+        plane.reads.metrics(tenant),
+    )
+    return no_store(
+        await _render(
+            request,
+            "billing.html",
+            active="billing",
+            page_title="Billing",
+            billing=snapshot,
+            tenant=tenant,
+            dead_count=metrics.dead,
+        )
+    )
+
+
 # ----------------------------------------------------------------- schedules
 
 

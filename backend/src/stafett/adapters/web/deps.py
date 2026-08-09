@@ -12,6 +12,7 @@ from fastapi import HTTPException, Request, status
 
 from stafett.adapters.events import JobEventBroker
 from stafett.domain.auth import ApiTokenService
+from stafett.domain.billing import BillingService
 from stafett.domain.jobs.ports.input import JobServicePort
 from stafett.domain.jobs.ports.output import AttemptHistoryPort, JobReadPort
 from stafett.domain.jobs.service import ReplayService
@@ -38,6 +39,7 @@ class ControlPlane:
     attempts: AttemptHistoryPort
     replay: ReplayService
     tokens: ApiTokenService
+    billing: BillingService
     # None when no Postgres listener is available, e.g. the in-memory dev app.
     # The SSE endpoint reports 501 rather than pretending to stream.
     broker: JobEventBroker | None = None

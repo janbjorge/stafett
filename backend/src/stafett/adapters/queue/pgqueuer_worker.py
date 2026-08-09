@@ -16,6 +16,7 @@ from stafett.adapters.http import (
     StandardWebhooksSigner,
 )
 from stafett.adapters.persistence import (
+    PgBillingRepository,
     PgScheduleRepository,
     open_connection,
     open_pool,
@@ -124,6 +125,9 @@ async def worker_factory() -> AsyncIterator[PgQueuer]:
             backend,
             HttpxCallbackClient(client, signer),
             policy,
+            # The worker is where attempts happen, so it is where the meter is
+            # written (ADR 0039). The API process only ever reads it.
+            meter=PgBillingRepository(pool),
         )
         schedules = ScheduleService(
             PgScheduleRepository(pool),
