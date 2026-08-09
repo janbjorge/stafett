@@ -11,6 +11,10 @@ Pydantic owns both directions of the wire format. A queue row outlives the
 process that wrote it, so what comes back is untrusted input and gets validated
 like any other; unknown keys are dropped so an older writer's extra field
 cannot fail a decode.
+
+Validation is strict: ``encode`` is the only thing that writes these rows, so
+every field arrives as the type it left as, and a coercion would only ever be
+papering over a bug. A quoted ``"2"`` for a hop count is not a hop count.
 """
 
 from __future__ import annotations
@@ -23,7 +27,7 @@ from stafett.domain.jobs.models import Job
 
 
 class DeliveryEnvelope(BaseModel):
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, strict=True)
 
     url: str
     payload: JsonValue = None

@@ -8,7 +8,7 @@ from datetime import datetime
 from typing import Protocol
 
 import asyncpg
-from pydantic import JsonValue, TypeAdapter
+from pydantic import ConfigDict, JsonValue, TypeAdapter
 
 from stafett.domain.jobs.models import TenantId
 from stafett.domain.schedules.cron import next_run_after
@@ -135,9 +135,12 @@ class ScheduleQueries:
 
 # The two JSONB columns are the only part of a schedule row Postgres does not
 # type for us: everything else arrives as the column type declared in the
-# schema. Validate them rather than trusting the shape.
-_PAYLOAD: TypeAdapter[JsonValue] = TypeAdapter(JsonValue)
-_HEADERS = TypeAdapter(dict[str, str])
+# schema. Validate them rather than trusting the shape, and strictly: these
+# were written from validated request models, so a header value that needs
+# stringifying to fit is a row we did not write.
+_STRICT = ConfigDict(strict=True)
+_PAYLOAD: TypeAdapter[JsonValue] = TypeAdapter(JsonValue, config=_STRICT)
+_HEADERS = TypeAdapter(dict[str, str], config=_STRICT)
 
 
 def _schedule_from_record(row: asyncpg.Record) -> Schedule:

@@ -168,6 +168,82 @@ def test_schedules_dashboard_rejects_private_url() -> None:
     assert "ssrf-cron" not in client.get("/app/schedules").text
 
 
+def test_schedules_dashboard_reports_a_bad_priority_inline() -> None:
+    """A typo must not swap the page for FastAPI's 422 JSON body."""
+    client = _logged_in()
+    page = client.get("/app/schedules")
+    created = client.post(
+        "/app/schedules",
+        data={
+            "name": "typo-cron",
+            "cron_expression": "0 * * * *",
+            "url": "https://example.com/typo",
+            "priority": "high",
+            "csrf": _csrf_from(page.text),
+        },
+    )
+    assert created.status_code == 200
+    assert "priority must be an integer" in created.text
+    assert "typo-cron" not in client.get("/app/schedules").text
+
+
+@pytest.mark.parametrize("priority", ["1_0", "+5", " 5 ", "5.0", "٥", "５", "1e3"])
+def test_schedules_dashboard_takes_only_plain_decimal_priorities(priority: str) -> None:
+    """int() would accept every one of these. No browser sends any of them."""
+    client = _logged_in()
+    page = client.get("/app/schedules")
+    created = client.post(
+        "/app/schedules",
+        data={
+            "name": "odd-cron",
+            "cron_expression": "0 * * * *",
+            "url": "https://example.com/odd",
+            "priority": priority,
+            "csrf": _csrf_from(page.text),
+        },
+    )
+    assert created.status_code == 200
+    assert "priority must be an integer" in created.text
+    assert "odd-cron" not in client.get("/app/schedules").text
+
+
+def test_schedules_dashboard_treats_a_cleared_priority_as_the_default() -> None:
+    """The field is optional, so blank is 0 rather than a rejected number."""
+    client = _logged_in()
+    page = client.get("/app/schedules")
+    created = client.post(
+        "/app/schedules",
+        data={
+            "name": "blank-cron",
+            "cron_expression": "0 * * * *",
+            "url": "https://example.com/blank",
+            "priority": "",
+            "csrf": _csrf_from(page.text),
+        },
+    )
+    assert created.status_code == 303
+    assert "blank-cron" in client.get("/app/schedules").text
+
+
+def test_schedules_dashboard_reports_an_out_of_range_priority_inline() -> None:
+    """The domain owns the range, but the operator sees it the same way."""
+    client = _logged_in()
+    page = client.get("/app/schedules")
+    created = client.post(
+        "/app/schedules",
+        data={
+            "name": "loud-cron",
+            "cron_expression": "0 * * * *",
+            "url": "https://example.com/loud",
+            "priority": "9999",
+            "csrf": _csrf_from(page.text),
+        },
+    )
+    assert created.status_code == 200
+    assert "priority must be between" in created.text
+    assert "loud-cron" not in client.get("/app/schedules").text
+
+
 def test_schedules_dashboard_create_and_delete() -> None:
     client = _logged_in()
     page = client.get("/app/schedules")

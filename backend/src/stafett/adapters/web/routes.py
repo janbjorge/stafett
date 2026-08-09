@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import re
 import secrets
 from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass
@@ -71,6 +72,12 @@ _markdown = MarkdownIt("commonmark", {"html": False, "linkify": True}).enable("t
 # re-render the metric strip once per job, so the stream coalesces whatever
 # lands inside this window into a single push.
 COALESCE_SECONDS = 0.2
+
+# What a number input can actually submit, and nothing else. ``int()`` would
+# also take "1_0" as 10, "+5", " 5 ", and Arabic-Indic or fullwidth digits --
+# none of which any browser sends, so accepting them only commits us to
+# keeping them working. Spelled [0-9] because \d matches those digits too.
+_DECIMAL_INTEGER = re.compile(r"-?[0-9]+")
 
 # Status order for the ledger's filter chips.
 CHIP_ORDER = (
@@ -720,15 +727,27 @@ async def create_schedule(
     name: Annotated[str, Form()] = "",
     cron_expression: Annotated[str, Form()] = "",
     url: Annotated[str, Form()] = "",
+    # Taken as text and parsed against _DECIMAL_INTEGER below, deliberately.
+    # Typed as ``int`` this would be a RequestValidationError, and nothing
+    # handles those, so a typo would replace the page with FastAPI's 422 JSON
+    # body. Every other way this form can fail re-renders the page with an
+    # inline banner, and a bad number should not be the one exception. The
+    # range is not checked here: the domain owns MIN_PRIORITY..MAX_PRIORITY and
+    # reports it the same way.
     priority: Annotated[str, Form()] = "0",
     csrf: Annotated[str, Form()] = "",
 ) -> Response:
     _require_operator(request)
     _check_csrf(request, csrf)
 
-    try:
+    # The field is optional, so a cleared input means the default rather than a
+    # number the operator got wrong. Exactly empty, not "blank-ish": whitespace
+    # is not something the input can produce.
+    if priority == "":
+        priority_value = 0
+    elif _DECIMAL_INTEGER.fullmatch(priority):
         priority_value = int(priority)
-    except ValueError:
+    else:
         return no_store(
             await _schedules_view(request, plane, error="priority must be an integer")
         )

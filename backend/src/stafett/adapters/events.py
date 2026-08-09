@@ -46,10 +46,12 @@ class JobChanged(BaseModel):
     queue engine owns it.
 
     This is also the NOTIFY payload's shape, so the trigger's JSON validates
-    straight into it rather than through a hand-written parse.
+    straight into it rather than through a hand-written parse. Strictly: the
+    trigger builds both fields from typed columns, so anything that needs
+    coercing to fit did not come from the trigger.
     """
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, strict=True)
 
     tenant_id: TenantId
     # Which job moved. The dashboard only needs the tenant, but a per-job API
