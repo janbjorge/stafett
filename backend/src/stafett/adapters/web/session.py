@@ -5,7 +5,6 @@ from __future__ import annotations
 import secrets
 from collections.abc import Mapping, MutableMapping
 from datetime import UTC, datetime, timedelta
-from typing import Any
 
 from starlette.requests import Request
 
@@ -68,22 +67,22 @@ def log_in(
     request.session[SESSION_CSRF_KEY] = secrets.token_urlsafe(32)
 
 
-def session_issued_at(session: Mapping[str, Any]) -> datetime | None:
+def session_issued_at(session: Mapping[str, object]) -> datetime | None:
     return _claim(session, SESSION_ISSUED_AT_KEY)
 
 
-def session_seen_at(session: Mapping[str, Any]) -> datetime | None:
+def session_seen_at(session: Mapping[str, object]) -> datetime | None:
     return _claim(session, SESSION_SEEN_AT_KEY)
 
 
-def _claim(session: Mapping[str, Any], key: str) -> datetime | None:
+def _claim(session: Mapping[str, object], key: str) -> datetime | None:
     value = session.get(key)
     if not isinstance(value, int) or isinstance(value, bool):
         return None
     return datetime.fromtimestamp(value, tz=UTC)
 
 
-def session_is_stale(session: Mapping[str, Any], *, now: datetime) -> bool:
+def session_is_stale(session: Mapping[str, object], *, now: datetime) -> bool:
     """Whether this session has aged out, by either clock.
 
     A session with no ``iat`` claim is stale by definition: it was minted before
@@ -101,7 +100,7 @@ def session_is_stale(session: Mapping[str, Any], *, now: datetime) -> bool:
     return now - seen_at >= IDLE_SESSION_TIMEOUT
 
 
-def touch_session(session: MutableMapping[str, Any], *, now: datetime) -> None:
+def touch_session(session: MutableMapping[str, object], *, now: datetime) -> None:
     """Push the idle deadline out, at most once per refresh interval.
 
     Rewriting the claim on every request would re-issue the cookie on every

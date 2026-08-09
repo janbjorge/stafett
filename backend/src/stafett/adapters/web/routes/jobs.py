@@ -6,7 +6,7 @@ import asyncio
 import contextlib
 from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass
-from typing import Annotated, Any
+from typing import Annotated
 from urllib.parse import urlencode
 
 from fastapi import Form, HTTPException, Query, Request, status
@@ -29,7 +29,7 @@ from stafett.adapters.web.routes._shared import (
 from stafett.config import get_settings
 from stafett.domain.jobs.errors import JobNotFoundError, JobNotReplayableError
 from stafett.domain.jobs.models import JobId, JobStatus, TenantId, utcnow
-from stafett.domain.jobs.views import JobState
+from stafett.domain.jobs.views import JobState, StatusCounts
 
 # Status order for the ledger's filter chips.
 CHIP_ORDER = (
@@ -55,7 +55,9 @@ class Chip:
     value: str | None
 
 
-def _chips(counts: Any, selected: JobStatus | None, search: str | None) -> list[Chip]:
+def _chips(
+    counts: StatusCounts, selected: JobStatus | None, search: str | None
+) -> list[Chip]:
     def href(status: JobStatus | None) -> str:
         params: dict[str, str] = {}
         if status is not None:
