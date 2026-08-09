@@ -7,7 +7,9 @@ import os
 import secrets
 from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
+from datetime import timedelta
 
+import httpx2
 from fastapi import FastAPI
 from pydantic import ValidationError
 from starlette.middleware.sessions import SessionMiddleware
@@ -15,24 +17,35 @@ from starlette.middleware.sessions import SessionMiddleware
 from stafett import __version__
 from stafett.adapters.api import health, jobs
 from stafett.adapters.api import schedules as schedules_api
+from stafett.adapters.email.local import (
+    LoggingEmailSender,
+    UnconfiguredEmailSender,
+)
+from stafett.adapters.email.resend import ResendEmailSender
 from stafett.adapters.events import JobEventBroker, open_broker
 from stafett.adapters.persistence import (
     InMemoryScheduleRepository,
     MemoryBillingRepository,
+    PgAccountRepository,
     PgApiTokenRepository,
     PgAttemptHistory,
     PgBillingRepository,
     PgJobReadModel,
+    PgLoginTokenRepository,
     PgScheduleRepository,
     PgTenantUsage,
     open_pool,
+)
+from stafett.adapters.persistence.accounts import (
+    MemoryAccountRepository,
+    MemoryLoginTokenRepository,
 )
 from stafett.adapters.persistence.tokens import MemoryApiTokenRepository
 from stafett.adapters.queue import InMemoryBackend, PgQueuerBackend
 from stafett.adapters.queue.memory import InMemoryAttemptHistory, InMemoryTenantUsage
 from stafett.adapters.queue.memory_reads import InMemoryJobReadModel
 from stafett.adapters.web import routes as web_routes
-from stafett.adapters.web.deps import ControlPlane
+from stafett.adapters.web.deps import ControlPlane, LoginServices
 from stafett.adapters.web.security import (
     ImmutableStaticFiles,
     RequestSizeLimitMiddleware,
@@ -41,12 +54,18 @@ from stafett.adapters.web.security import (
 )
 from stafett.adapters.web.templating import STATIC
 from stafett.config import Settings, get_settings
+from stafett.domain.accounts import (
+    AccountRepository,
+    AccountService,
+    LoginTokenRepository,
+)
 from stafett.domain.auth import ApiTokenRepository, ApiTokenService
 from stafett.domain.billing import (
     BillingGatedJobService,
     BillingPort,
     BillingService,
 )
+from stafett.domain.email import EmailSender
 from stafett.domain.jobs.limits import EnqueueLimits, LimitedJobService
 from stafett.domain.jobs.ports.input import JobServicePort
 from stafett.domain.jobs.ports.output import (
@@ -71,6 +90,11 @@ SESSION_COOKIE = "stafett_session"
 # tokens and replay traffic, so an unattended browser should not stay logged in
 # indefinitely.
 SESSION_MAX_AGE_SECONDS = 12 * 60 * 60
+
+# Whole-request bound on a call to the email provider. Somebody is waiting on
+# a form submit, so this is far shorter than callback delivery's budget: a
+# provider that has not answered by now is not going to answer usefully.
+EMAIL_TIMEOUT_SECONDS = 10.0
 
 # Interactive OpenAPI explorer. Not on /docs: that belongs to the prose
 # documentation the sidebar links to. Served by our own route (see
@@ -119,6 +143,9 @@ def create_app(
     reads: JobReadPort | None = None,
     attempts: AttemptHistoryPort | None = None,
     tokens: ApiTokenRepository | None = None,
+    accounts: AccountRepository | None = None,
+    login_tokens: LoginTokenRepository | None = None,
+    email: EmailSender | None = None,
     billing: BillingPort | None = None,
     schedules: ScheduleRepository | None = None,
     broker: JobEventBroker | None = None,
@@ -166,7 +193,13 @@ def create_app(
     schedule_repository = (
         schedules if schedules is not None else InMemoryScheduleRepository()
     )
-
+    account_repository = accounts if accounts is not None else MemoryAccountRepository()
+    login_token_repository = (
+        login_tokens if login_tokens is not None else MemoryLoginTokenRepository()
+    )
+    # No provider unless one is passed in: this app is assembled for tests and
+    # demos, where sending real mail would be the surprising behaviour.
+    email_sender = email if email is not None else UnconfiguredEmailSender()
     billing_repository = billing if billing is not None else MemoryBillingRepository()
 
     if isinstance(backend, InMemoryBackend):
@@ -204,6 +237,10 @@ def create_app(
     app.state.job_service = api_job_service
     app.state.schedule_service = schedule_service
     app.state.api_tokens = ApiTokenService(token_repository)
+    app.state.login_services = LoginServices(
+        accounts=build_account_service(account_repository, login_token_repository),
+        email=email_sender,
+    )
     app.state.require_api_token = require_api_token
     # Also reachable from the API adapter: GET /jobs/{id} streams from the same
     # feed the dashboard uses. None here means that stream falls back to polling.
@@ -300,6 +337,49 @@ def _session_secret(explicit: str | None) -> str:
     return secrets.token_urlsafe(32)
 
 
+def build_account_service(
+    accounts: AccountRepository,
+    login_tokens: LoginTokenRepository,
+) -> AccountService:
+    """Assemble passwordless login from settings, falling back to the defaults.
+
+    Settings may not validate at all — ``create_app()`` runs with no environment
+    — and the link lifetime is not worth failing over, so the domain's defaults
+    stand in.
+    """
+    settings = _settings_or_none()
+    if settings is None:
+        return AccountService(accounts=accounts, logins=login_tokens)
+    return AccountService(
+        accounts=accounts,
+        logins=login_tokens,
+        ttl=timedelta(minutes=settings.login_link_ttl_minutes),
+        signup_enabled=settings.signup_enabled,
+    )
+
+
+def build_email_sender(settings: Settings, client: httpx2.AsyncClient) -> EmailSender:
+    """Pick the outbound email adapter this deployment is configured for.
+
+    One place decides, so swapping Resend for another provider is a new adapter
+    plus a branch here — no route and no service changes (ADR 0037).
+    """
+    if settings.resend_api_key is not None:
+        assert settings.email_from is not None, "config requires it alongside the key"
+        return ResendEmailSender(
+            client=client,
+            api_key=settings.resend_api_key.get_secret_value(),
+            sender=settings.email_from,
+        )
+    if settings.email_log_links:
+        _log.warning(
+            "STAFETT_EMAIL_LOG_LINKS is set: login links are written to the log "
+            "instead of being emailed. Development only."
+        )
+        return LoggingEmailSender()
+    return UnconfiguredEmailSender()
+
+
 def _settings_or_none() -> Settings | None:
     try:
         return get_settings()
@@ -336,6 +416,20 @@ async def production_lifespan(app: FastAPI) -> AsyncIterator[None]:
         schedule_service = ScheduleService(PgScheduleRepository(pool), job_service)
         token_service = ApiTokenService(PgApiTokenRepository(pool))
 
+        # One pooled client for the provider, like callback delivery: never one
+        # per message.
+        email_client = await stack.enter_async_context(
+            httpx2.AsyncClient(timeout=EMAIL_TIMEOUT_SECONDS)
+        )
+        login = LoginServices(
+            accounts=build_account_service(
+                PgAccountRepository(pool),
+                PgLoginTokenRepository(pool),
+            ),
+            email=build_email_sender(settings, email_client),
+        )
+
+        app.state.login_services = login
         app.state.job_service = api_job_service
         app.state.schedule_service = schedule_service
         app.state.api_tokens = token_service

@@ -111,10 +111,13 @@ async def test_malformed_payloads_are_ignored() -> None:
 
 
 class _StubRequest:
-    """Only ``is_disconnected`` is consulted by the stream."""
+    """Only ``is_disconnected`` and the session are consulted by the stream."""
 
     def __init__(self) -> None:
         self.disconnected = False
+        # No tenant key, which is what a staff password session looks like: the
+        # stream then reads the default tenant (ADR 0037).
+        self.session: dict[str, str] = {}
 
     async def is_disconnected(self) -> bool:
         return self.disconnected

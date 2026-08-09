@@ -20,6 +20,13 @@ from stafett.adapters.events import SSE_MEDIA_TYPE
 
 SESSION_OPERATOR_KEY = "operator"
 SESSION_CSRF_KEY = "csrf"
+# The tenant this session acts as. Written at login and never derived from a
+# request parameter: it is the only thing separating one customer's jobs,
+# tokens, and schedules from another's.
+SESSION_TENANT_KEY = "tenant"
+# Set for the operator-password login (ADR 0022), which is internal staff
+# access rather than a customer account.
+SESSION_STAFF_KEY = "staff"
 
 # Responses under this prefix are Server-Sent Events and must not be compressed.
 SSE_PATH_PREFIX = "/events/"
@@ -259,8 +266,19 @@ def is_authenticated(request: Request) -> bool:
     return bool(request.session.get(SESSION_OPERATOR_KEY))
 
 
-def log_in(request: Request, operator: str) -> None:
+def log_in(
+    request: Request,
+    operator: str,
+    *,
+    tenant_id: str | None = None,
+    staff: bool = False,
+) -> None:
     request.session[SESSION_OPERATOR_KEY] = operator
+    request.session[SESSION_STAFF_KEY] = staff
+    if tenant_id is None:
+        request.session.pop(SESSION_TENANT_KEY, None)
+    else:
+        request.session[SESSION_TENANT_KEY] = tenant_id
     # Rotate the CSRF token on privilege change so a token minted before login
     # cannot be replayed against the authenticated session.
     request.session[SESSION_CSRF_KEY] = secrets.token_urlsafe(32)
@@ -273,6 +291,19 @@ def log_out(request: Request) -> None:
 def operator_name(request: Request) -> str:
     value = request.session.get(SESSION_OPERATOR_KEY)
     return str(value) if value else "operator"
+
+
+def session_tenant(request: Request) -> str | None:
+    """The tenant this session logged in as, if it is a customer account.
+
+    ``None`` for a staff password session, which has no account of its own.
+    """
+    value = request.session.get(SESSION_TENANT_KEY)
+    return value if isinstance(value, str) and value else None
+
+
+def is_staff(request: Request) -> bool:
+    return bool(request.session.get(SESSION_STAFF_KEY))
 
 
 def csrf_token(request: Request) -> str:

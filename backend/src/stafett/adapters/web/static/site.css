@@ -1002,6 +1002,20 @@ td.mono {
   gap: 6px;
 }
 
+/* The card holds one form per way in (emailed link, staff password), so the
+ * forms carry the spacing the card used to. */
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Separates the staff password form from the customer login above it. */
+.login-divider {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+
 /* ----------------------------------------------------------------- landing */
 
 .landing {

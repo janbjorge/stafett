@@ -57,6 +57,14 @@ services:
       # other's session cookies.
       STAFETT_OPERATOR_PASSWORD: local_dev_only
       STAFETT_SESSION_SECRET: local_dev_only_session_secret_change_me
+      # Passwordless customer login (ADR 0037). No Resend key locally: links
+      # are written to the api container's log instead of being emailed
+      # (`docker compose logs -f api`), which is a working credential in a log
+      # and therefore development-only. Set STAFETT_RESEND_API_KEY and
+      # STAFETT_EMAIL_FROM to send for real; the two settings are mutually
+      # exclusive and config refuses both at once.
+      STAFETT_EMAIL_LOG_LINKS: "true"
+      STAFETT_PUBLIC_BASE_URL: http://localhost:8000
     ports:
       - "8000:8000"
     depends_on:

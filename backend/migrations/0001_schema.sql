@@ -305,6 +305,47 @@ CREATE UNIQUE INDEX stafett_api_tokens_digest_idx ON stafett_api_tokens (digest)
 CREATE INDEX stafett_api_tokens_tenant_created_idx
     ON stafett_api_tokens (tenant_id, created_at DESC);
 
+-- Customer accounts (ADR 0037). One email owns exactly one tenant; the row is
+-- created only when a login link is redeemed, so an unverified address never
+-- owns a tenant. Email is stored already lower-cased by the domain, so the
+-- unique index is on the column itself rather than an expression.
+CREATE TABLE stafett_accounts (
+    id UUID PRIMARY KEY,
+    email TEXT NOT NULL CHECK (char_length(email) BETWEEN 3 AND 254),
+    tenant_id TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL,
+    last_login_at TIMESTAMPTZ
+);
+
+CREATE UNIQUE INDEX stafett_accounts_email_idx ON stafett_accounts (email);
+
+CREATE UNIQUE INDEX stafett_accounts_tenant_idx ON stafett_accounts (tenant_id);
+
+-- Pending magic links. Like an API token, only the SHA-256 digest is stored:
+-- the secret exists in the email and nowhere else. Rows are short-lived and
+-- swept opportunistically when the next link is issued.
+CREATE TABLE stafett_login_tokens (
+    id UUID PRIMARY KEY,
+    email TEXT NOT NULL CHECK (char_length(email) BETWEEN 3 AND 254),
+    digest BYTEA NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
+    consumed_at TIMESTAMPTZ
+);
+
+CREATE UNIQUE INDEX stafett_login_tokens_digest_idx
+    ON stafett_login_tokens (digest);
+
+-- Serves the per-address throttle: last_issued_at asks for one email's newest
+-- unconsumed link, so the scan starts at this index's leading edge and stops at
+-- the first row whose consumed_at is NULL.
+CREATE INDEX stafett_login_tokens_email_idx
+    ON stafett_login_tokens (email, created_at DESC);
+
+-- Serves the expiry sweep. delete_expired ranges over expires_at with no email
+-- to anchor on, so the index above is no use to it.
+CREATE INDEX stafett_login_tokens_expiry_idx ON stafett_login_tokens (expires_at);
+
 -- Billing state per tenant (ADR 0039). One row, created lazily: a tenant that
 -- has never been looked at reads as the free-plan defaults, so nothing has to
 -- write here before the first enqueue can be judged.

@@ -4,7 +4,7 @@
 
 {% block body %}
 <div class="login-wrap">
-  <form class="login-card" method="post" action="/login">
+  <div class="login-card">
     <div>
       <div class="eyebrow field-label">Control plane</div>
       <h1>STAFETT</h1>
@@ -14,14 +14,52 @@
     <div class="flash flash-error">{{ error }}</div>
     {% endif %}
 
-    <input type="hidden" name="csrf" value="{{ csrf }}">
-    <input type="hidden" name="next" value="{{ next_url }}">
-    <div class="field">
-      <label class="eyebrow" for="password">Operator password</label>
-      <input class="input" id="password" type="password" name="password"
-             autocomplete="current-password" required autofocus>
-    </div>
-    <button class="btn" type="submit">Log in</button>
-  </form>
+    {% if magic_link_enabled %}
+    <form class="login-form" method="post" action="/login">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="next" value="{{ next_url }}">
+      <div class="field">
+        <label class="eyebrow" for="email">Email</label>
+        <input class="input" id="email" type="email" name="email"
+               autocomplete="email" inputmode="email" required autofocus>
+        <p class="field-hint muted">
+          {% if signup_enabled %}
+          We email you a link that signs you in. No account yet? The same link
+          creates one.
+          {% else %}
+          We email you a link that signs you in.
+          {% endif %}
+        </p>
+      </div>
+      <button class="btn" type="submit">Email me a link</button>
+    </form>
+    {% endif %}
+
+    {% if password_enabled %}
+    {% if magic_link_enabled %}
+    <div class="eyebrow login-divider">Staff</div>
+    {% endif %}
+    <form class="login-form" method="post" action="/login">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <input type="hidden" name="next" value="{{ next_url }}">
+      <div class="field">
+        <label class="eyebrow" for="password">Operator password</label>
+        <input class="input" id="password" type="password" name="password"
+               autocomplete="current-password" required
+               {% if not magic_link_enabled %}autofocus{% endif %}>
+      </div>
+      <button class="btn{% if magic_link_enabled %} ghost{% endif %}" type="submit">
+        Log in
+      </button>
+    </form>
+    {% endif %}
+
+    {% if not magic_link_enabled and not password_enabled %}
+    <p class="field-hint muted">
+      Nobody can log in: this deployment has neither an email provider nor an
+      operator password configured.
+    </p>
+    {% endif %}
+  </div>
 </div>
 {% endblock %}

@@ -11,8 +11,10 @@ from dataclasses import dataclass
 from fastapi import HTTPException, Request, status
 
 from stafett.adapters.events import JobEventBroker
+from stafett.domain.accounts import AccountService
 from stafett.domain.auth import ApiTokenService
 from stafett.domain.billing import BillingService
+from stafett.domain.email import EmailSender
 from stafett.domain.jobs.ports.input import JobServicePort
 from stafett.domain.jobs.ports.output import AttemptHistoryPort, JobReadPort
 from stafett.domain.jobs.service import ReplayService
@@ -43,6 +45,26 @@ class ControlPlane:
     # None when no Postgres listener is available, e.g. the in-memory dev app.
     # The SSE endpoint reports 501 rather than pretending to stream.
     broker: JobEventBroker | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class LoginServices:
+    """What the passwordless login routes need (ADR 0037).
+
+    Separate from ``ControlPlane`` on purpose: these are reachable before a
+    session exists, and the control plane's collaborators are not.
+    """
+
+    accounts: AccountService
+    email: EmailSender
+
+
+def login_services(request: Request) -> LoginServices:
+    services = getattr(request.app.state, "login_services", None)
+    if services is None:
+        raise ControlPlaneUnavailableError("login")
+    assert isinstance(services, LoginServices)
+    return services
 
 
 def control_plane(request: Request) -> ControlPlane:

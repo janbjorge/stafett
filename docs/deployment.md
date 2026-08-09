@@ -110,19 +110,28 @@ values from `docker-compose.yml`.
 fly secrets set --stage --app stafett \
   STAFETT_SIGNING_SECRET='whsec_BASE64_SECRET' \
   STAFETT_OPERATOR_PASSWORD='LONG_RANDOM_PASSWORD' \
-  STAFETT_SESSION_SECRET='LONG_RANDOM_SESSION_SECRET'
+  STAFETT_SESSION_SECRET='LONG_RANDOM_SESSION_SECRET' \
+  STAFETT_RESEND_API_KEY='re_…' \
+  STAFETT_EMAIL_FROM='Stafett <login@stafett.dev>' \
+  STAFETT_PUBLIC_BASE_URL='https://stafett.dev'
 ```
 
 - `STAFETT_SIGNING_SECRET` signs outbound callbacks.
-- `STAFETT_OPERATOR_PASSWORD` protects `/app`.
+- `STAFETT_OPERATOR_PASSWORD` protects `/app` for staff. Customers do not use
+  it; they sign in with an emailed link (ADR 0037).
 - `STAFETT_SESSION_SECRET` signs dashboard sessions and must be identical on
   every app Machine.
+- `STAFETT_RESEND_API_KEY` and `STAFETT_EMAIL_FROM` enable customer login. The
+  `From` domain must be verified in the Resend account first, or every send
+  fails with a 403 and the login page reports that it could not send.
+- `STAFETT_PUBLIC_BASE_URL` is the origin login links point at. It is read from
+  configuration rather than the request, so a spoofed `Host` header cannot
+  redirect a credential-bearing link elsewhere. Without it, email login stays
+  off even with a working API key.
 
-Confirm all required names exist without printing their values:
-
-```bash
-fly secrets list --app stafett
-```
+Sign-up is open by default: any address that redeems a link gets an account and
+a freshly minted tenant. Set `STAFETT_SIGNUP_ENABLED=false` to keep login
+working for existing accounts only.
 
 ## 4. Validate and deploy
 

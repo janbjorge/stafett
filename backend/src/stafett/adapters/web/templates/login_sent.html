@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+
+{% block title %}Check your email · Stafett{% endblock %}
+
+{% block body %}
+<div class="login-wrap">
+  <div class="login-card">
+    <div>
+      <div class="eyebrow field-label">Control plane</div>
+      <h1>CHECK YOUR EMAIL</h1>
+    </div>
+
+    {# Deliberately identical whether or not the address has an account, and
+       whether or not a mail was actually sent (a repeat request inside the
+       throttle window sends nothing). Saying more would turn this page into an
+       account-existence oracle. #}
+    <p class="field-hint muted">
+      If <strong>{{ address }}</strong> can sign in, a link is on its way. It
+      works once and expires shortly.
+    </p>
+    <p class="field-hint muted">
+      Nothing arrived? Check spam, then
+      <a href="/login">try again</a>.
+    </p>
+  </div>
+</div>
+{% endblock %}

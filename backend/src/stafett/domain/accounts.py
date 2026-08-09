@@ -1,0 +1,209 @@
+"""Customer accounts and passwordless (magic-link) login.
+
+An account is an email address that owns exactly one tenant. Signing up and
+signing in are the same act: an address is given a single-use link, and
+redeeming it either logs the existing account in or mints a tenant for a new
+one. Nothing is created before the link is redeemed, so an unverified address
+can never own a tenant.
+
+Only the SHA-256 digest of a login secret is stored, like an API token: a
+leaked table yields nothing that can be redeemed. The secret exists in the
+email and nowhere else.
+
+The operator password (ADR 0022) is unaffected — it remains the internal staff
+way in, and works when no email provider is configured.
+"""
+
+from __future__ import annotations
+
+import secrets
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import NewType, Protocol
+from uuid import UUID, uuid4
+
+from stafett.domain.auth import digest_secret
+from stafett.domain.email import EmailAddress
+from stafett.domain.jobs.models import TenantId, new_tenant_id, utcnow
+
+AccountId = NewType("AccountId", UUID)
+LoginTokenId = NewType("LoginTokenId", UUID)
+
+# Prefixed like an API token so the two are never confused in a support
+# conversation, and so a leaked-credential scanner can pattern-match both.
+LOGIN_SECRET_PREFIX = "stl_"
+LOGIN_SECRET_ENTROPY_BYTES = 32
+
+# Long enough to survive a slow mail hop and a distracted human, short enough
+# that a link left in an inbox stops working the same afternoon.
+DEFAULT_LOGIN_TTL = timedelta(minutes=15)
+
+# One link per address per minute. This is anti-nuisance, not anti-abuse: it
+# stops a form-mashing human and an accidental double submit from mailing
+# somebody repeatedly. Volume abuse is the provider's rate limit and the
+# request-size middleware's problem.
+DEFAULT_LOGIN_INTERVAL = timedelta(minutes=1)
+
+
+def new_account_id() -> AccountId:
+    return AccountId(uuid4())
+
+
+def new_login_token_id() -> LoginTokenId:
+    return LoginTokenId(uuid4())
+
+
+@dataclass(frozen=True, slots=True)
+class Account:
+    """A customer login and the single tenant it owns."""
+
+    id: AccountId
+    email: EmailAddress
+    tenant_id: TenantId
+    created_at: datetime
+    last_login_at: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class LoginToken:
+    """A pending magic link. Never holds the secret itself."""
+
+    id: LoginTokenId
+    email: EmailAddress
+    digest: bytes
+    created_at: datetime
+    expires_at: datetime
+    consumed_at: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class IssuedLogin:
+    """A freshly minted link secret, for the caller to put in an email.
+
+    ``is_new_account`` only changes the wording of that email. It is safe to
+    know here and unsafe to show anywhere else: the page shown to whoever
+    submitted the form must look identical either way, or it answers "does this
+    address have an account?" for anyone who asks.
+    """
+
+    token: LoginToken
+    secret: str
+    is_new_account: bool
+
+
+class LoginThrottledError(Exception):
+    """A link was requested for this address moments ago."""
+
+    def __init__(self, retry_after_seconds: int) -> None:
+        super().__init__("a login link was already sent to that address")
+        self.retry_after_seconds = retry_after_seconds
+
+
+class SignupClosedError(Exception):
+    """The address has no account and sign-up is turned off."""
+
+
+class AccountRepository(Protocol):
+    async def find_by_email(self, email: EmailAddress) -> Account | None: ...
+
+    async def ensure(self, account: Account) -> Account: ...
+
+    async def touch_login(self, account_id: AccountId, at: datetime) -> None: ...
+
+
+class LoginTokenRepository(Protocol):
+    async def insert(self, token: LoginToken) -> None: ...
+
+    async def find_by_digest(self, digest: bytes) -> LoginToken | None: ...
+
+    async def consume(self, token_id: LoginTokenId, at: datetime) -> bool: ...
+
+    async def last_issued_at(self, email: EmailAddress) -> datetime | None: ...
+
+    async def delete_expired(self, cutoff: datetime) -> None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class AccountService:
+    """Issue and redeem login links, minting a tenant on first successful login."""
+
+    accounts: AccountRepository
+    logins: LoginTokenRepository
+    ttl: timedelta = DEFAULT_LOGIN_TTL
+    min_interval: timedelta = DEFAULT_LOGIN_INTERVAL
+    signup_enabled: bool = True
+
+    async def request_login(self, email: EmailAddress) -> IssuedLogin:
+        """Mint a link secret for ``email``.
+
+        Raises ``LoginThrottledError`` if one was just issued, and
+        ``SignupClosedError`` for an unknown address when sign-up is off. Both
+        are for the caller to swallow into the same neutral response.
+        """
+        now = utcnow()
+        account = await self.accounts.find_by_email(email)
+        if account is None and not self.signup_enabled:
+            raise SignupClosedError()
+
+        last_issued = await self.logins.last_issued_at(email)
+        if last_issued is not None and now - last_issued < self.min_interval:
+            remaining = self.min_interval - (now - last_issued)
+            raise LoginThrottledError(max(1, int(remaining.total_seconds())))
+
+        # Opportunistic hygiene on an indexed column, so dead links do not
+        # accumulate forever without a scheduled job to sweep them.
+        await self.logins.delete_expired(now)
+
+        secret = LOGIN_SECRET_PREFIX + secrets.token_urlsafe(LOGIN_SECRET_ENTROPY_BYTES)
+        token = LoginToken(
+            id=new_login_token_id(),
+            email=email,
+            digest=digest_secret(secret),
+            created_at=now,
+            expires_at=now + self.ttl,
+        )
+        await self.logins.insert(token)
+        return IssuedLogin(token=token, secret=secret, is_new_account=account is None)
+
+    async def redeem(self, secret: str) -> Account | None:
+        """Consume a link secret and return the account it logs in.
+
+        ``None`` covers every failure — unknown, expired, already used — because
+        the page that reports it says the same thing for all of them.
+        """
+        if not secret.startswith(LOGIN_SECRET_PREFIX):
+            return None
+
+        token = await self.logins.find_by_digest(digest_secret(secret))
+        if token is None or token.consumed_at is not None:
+            return None
+
+        now = utcnow()
+        if token.expires_at <= now:
+            return None
+
+        # Single use is decided by the store, not by the check above: two
+        # clicks on the same link race here, and only one of them may win.
+        if not await self.logins.consume(token.id, now):
+            return None
+
+        account = await self.accounts.find_by_email(token.email)
+        if account is not None:
+            await self.accounts.touch_login(account.id, now)
+            return account
+
+        if not self.signup_enabled:
+            # Sign-up closed between issuing the link and redeeming it.
+            return None
+
+        # First successful login is the sign-up. ``ensure`` returns the stored
+        # row, so two links redeemed at once still yield one tenant.
+        return await self.accounts.ensure(
+            Account(
+                id=new_account_id(),
+                email=token.email,
+                tenant_id=new_tenant_id(),
+                created_at=now,
+                last_login_at=now,
+            )
+        )

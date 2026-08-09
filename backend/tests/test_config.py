@@ -142,3 +142,72 @@ def test_retry_policy_rejects_max_delay_below_initial(
     monkeypatch.setenv("STAFETT_RETRY_MAX_DELAY_SECONDS", "5")
     with pytest.raises(ValidationError):
         Settings()  # type: ignore[call-arg]
+
+
+# ------------------------------------------------------------- email (0037)
+
+
+@pytest.fixture
+def _required(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(
+        "STAFETT_DATABASE_URL", "postgresql://u:p@localhost:5432/stafett"
+    )
+    monkeypatch.setenv("STAFETT_SIGNING_SECRET", "whsec_test")
+    for variable in (
+        "STAFETT_RESEND_API_KEY",
+        "STAFETT_EMAIL_FROM",
+        "STAFETT_EMAIL_LOG_LINKS",
+        "STAFETT_PUBLIC_BASE_URL",
+    ):
+        monkeypatch.delenv(variable, raising=False)
+
+
+@pytest.mark.usefixtures("_required")
+def test_email_login_is_off_until_a_provider_and_an_origin_exist(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert Settings().magic_link_login_enabled is False  # type: ignore[call-arg]
+
+    monkeypatch.setenv("STAFETT_RESEND_API_KEY", "re_test")
+    monkeypatch.setenv("STAFETT_EMAIL_FROM", "Stafett <login@stafett.dev>")
+    # A provider with nowhere to point the link is still off: the URL origin is
+    # not taken from the request.
+    assert Settings().magic_link_login_enabled is False  # type: ignore[call-arg]
+
+    monkeypatch.setenv("STAFETT_PUBLIC_BASE_URL", "https://stafett.dev")
+    settings = Settings()  # type: ignore[call-arg]
+    assert settings.magic_link_login_enabled is True
+    assert "re_test" not in repr(settings.resend_api_key)
+
+
+@pytest.mark.usefixtures("_required")
+def test_resend_key_without_a_from_address_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("STAFETT_RESEND_API_KEY", "re_test")
+    with pytest.raises(ValidationError, match="STAFETT_EMAIL_FROM"):
+        Settings()  # type: ignore[call-arg]
+
+
+@pytest.mark.usefixtures("_required")
+def test_logging_links_cannot_be_combined_with_a_provider(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The log stand-in writes a live credential; it is for a laptop only."""
+    monkeypatch.setenv("STAFETT_RESEND_API_KEY", "re_test")
+    monkeypatch.setenv("STAFETT_EMAIL_FROM", "Stafett <login@stafett.dev>")
+    monkeypatch.setenv("STAFETT_EMAIL_LOG_LINKS", "true")
+    with pytest.raises(ValidationError, match="development-only"):
+        Settings()  # type: ignore[call-arg]
+
+
+@pytest.mark.usefixtures("_required")
+def test_public_base_url_must_be_absolute_and_loses_its_trailing_slash(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("STAFETT_PUBLIC_BASE_URL", "stafett.dev")
+    with pytest.raises(ValidationError, match="absolute"):
+        Settings()  # type: ignore[call-arg]
+
+    monkeypatch.setenv("STAFETT_PUBLIC_BASE_URL", "https://stafett.dev/")
+    assert Settings().public_base_url == "https://stafett.dev"  # type: ignore[call-arg]

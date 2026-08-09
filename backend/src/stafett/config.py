@@ -54,6 +54,54 @@ class Settings(BaseSettings):
         validation_alias="STAFETT_SESSION_SECRET",
     )
 
+    # --- Passwordless login (ADR 0037) -----------------------------------
+    #
+    # Resend API key. Unset means no provider, so magic-link login is off and
+    # the login page says so; the operator password still works.
+    resend_api_key: SecretStr | None = Field(
+        default=None,
+        validation_alias="STAFETT_RESEND_API_KEY",
+    )
+
+    # Verified From identity, e.g. "Stafett <login@stafett.dev>". Resend
+    # refuses anything on an unverified domain, so there is no sane default.
+    email_from: str | None = Field(
+        default=None,
+        validation_alias="STAFETT_EMAIL_FROM",
+    )
+
+    # Development escape hatch: log the message (magic link and all) instead of
+    # sending it. It writes a working credential to the log, so it is opt-in
+    # and refused whenever a provider is configured.
+    email_log_links: bool = Field(
+        default=False,
+        validation_alias="STAFETT_EMAIL_LOG_LINKS",
+    )
+
+    # Absolute origin the login link points at, e.g. https://stafett.dev. The
+    # request's own host is not trusted for this: a Host header is attacker
+    # controlled, and this URL carries a credential. Unset disables magic-link
+    # login for the same reason a missing API key does.
+    public_base_url: str | None = Field(
+        default=None,
+        validation_alias="STAFETT_PUBLIC_BASE_URL",
+    )
+
+    login_link_ttl_minutes: int = Field(
+        default=15,
+        ge=1,
+        le=1440,
+        validation_alias="STAFETT_LOGIN_LINK_TTL_MINUTES",
+    )
+
+    # Open self-serve sign-up: an unknown address that redeems a link gets an
+    # account and a freshly minted tenant. Turning this off leaves login
+    # working for existing accounts only.
+    signup_enabled: bool = Field(
+        default=True,
+        validation_alias="STAFETT_SIGNUP_ENABLED",
+    )
+
     # Where the Markdown documentation lives, for the in-app /docs shell. The
     # files sit at the repository root rather than inside the package (they are
     # also the source for the public docs site), so a container image has to say
@@ -141,6 +189,44 @@ class Settings(BaseSettings):
                 "STAFETT_OPERATOR_PASSWORD is set"
             )
         return self
+
+    @model_validator(mode="after")
+    def _email_sender_is_complete(self) -> Self:
+        if self.resend_api_key is not None and not self.email_from:
+            raise ValueError(
+                "STAFETT_EMAIL_FROM is required when STAFETT_RESEND_API_KEY is set"
+            )
+        if self.resend_api_key is not None and self.email_log_links:
+            raise ValueError(
+                "STAFETT_EMAIL_LOG_LINKS writes login links to the log and is a "
+                "development-only stand-in; it cannot be combined with a "
+                "configured provider"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _public_base_url_is_absolute(self) -> Self:
+        if self.public_base_url is None:
+            return self
+        url = self.public_base_url.rstrip("/")
+        if not url.startswith(("http://", "https://")):
+            raise ValueError("STAFETT_PUBLIC_BASE_URL must be an absolute http(s) URL")
+        # Normalised once here so every link builder can concatenate a path.
+        self.public_base_url = url
+        return self
+
+    @property
+    def email_configured(self) -> bool:
+        """Whether outbound email has somewhere to go."""
+        return self.resend_api_key is not None or self.email_log_links
+
+    @property
+    def magic_link_login_enabled(self) -> bool:
+        """Whether customers can sign in with an emailed link.
+
+        Needs both a way to send the mail and an absolute origin to put in it.
+        """
+        return self.email_configured and self.public_base_url is not None
 
     @property
     def dashboard_enabled(self) -> bool:

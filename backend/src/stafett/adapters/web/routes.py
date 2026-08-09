@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
 import re
 import secrets
 from collections.abc import AsyncIterator, Callable, Sequence
@@ -21,8 +22,14 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from markdown_it import MarkdownIt
 from sse_starlette.sse import EventSourceResponse
 
+from stafett.adapters.email.messages import login_link_email
 from stafett.adapters.web import docs as docs_source
-from stafett.adapters.web.deps import ControlPlane, control_plane
+from stafett.adapters.web.deps import (
+    ControlPlane,
+    LoginServices,
+    control_plane,
+    login_services,
+)
 from stafett.adapters.web.security import (
     csrf_token,
     csrf_valid,
@@ -31,10 +38,17 @@ from stafett.adapters.web.security import (
     log_out,
     no_store,
     operator_name,
+    session_tenant,
 )
 from stafett.adapters.web.templating import asset_url, build_environment
 from stafett.config import Settings, get_settings
+from stafett.domain.accounts import LoginThrottledError, SignupClosedError
 from stafett.domain.auth import MAX_TOKEN_NAME_LENGTH, ApiTokenId
+from stafett.domain.email import (
+    EmailDeliveryError,
+    InvalidEmailAddressError,
+    normalize_email,
+)
 from stafett.domain.jobs.errors import (
     JobNotFoundError,
     JobNotReplayableError,
@@ -89,6 +103,9 @@ CHIP_ORDER = (
 )
 
 ControlPlaneDependency = Annotated[ControlPlane, Depends(control_plane)]
+LoginServicesDependency = Annotated[LoginServices, Depends(login_services)]
+
+_log = logging.getLogger(__name__)
 
 
 def static(path: str) -> str:
@@ -96,10 +113,19 @@ def static(path: str) -> str:
     return asset_url(path)
 
 
-# The dashboard is single-tenant for now; ADR 0004 keeps tenant_id on every job
-# so the free shared tier can slot in without reshaping these queries.
-def current_tenant() -> TenantId:
-    return DEFAULT_TENANT_ID
+def current_tenant(request: Request) -> TenantId:
+    """The tenant this page acts as.
+
+    A customer session carries the tenant its account owns (ADR 0037). The
+    operator-password session (ADR 0022) is internal staff access with no
+    account behind it, so it keeps looking at the default tenant — which is
+    also what the fully in-memory app and its tests run as.
+
+    Read from the signed session and never from a query parameter or header:
+    this value is the tenant boundary.
+    """
+    tenant = session_tenant(request)
+    return TenantId(tenant) if tenant is not None else DEFAULT_TENANT_ID
 
 
 # --------------------------------------------------------------------- helpers
@@ -279,18 +305,44 @@ async def login_form(
 ) -> Response:
     if is_authenticated(request):
         return RedirectResponse("/app", status_code=status.HTTP_303_SEE_OTHER)
-    return no_store(
-        await _render(request, "login.html", next_url=_safe_next(next), error=None)
+    return no_store(await _login_page(request, next_url=_safe_next(next)))
+
+
+async def _login_page(
+    request: Request,
+    *,
+    next_url: str,
+    error: str | None = None,
+) -> HTMLResponse:
+    settings = get_settings()
+    return await _render(
+        request,
+        "login.html",
+        next_url=next_url,
+        error=error,
+        # Which halves of the form to draw. A deployment can have either, both,
+        # or — before anything is configured — neither.
+        magic_link_enabled=settings.magic_link_login_enabled,
+        password_enabled=settings.dashboard_enabled,
+        signup_enabled=settings.signup_enabled,
     )
 
 
 @router.post("/login")
 async def login(
     request: Request,
+    services: LoginServicesDependency,
+    email: Annotated[str, Form()] = "",
     password: Annotated[str, Form()] = "",
     csrf: Annotated[str, Form()] = "",
     next: Annotated[str, Form()] = "/app",
 ) -> Response:
+    """Handle both ways in: an emailed link, or the staff password.
+
+    One endpoint rather than two because the form has one submit button per
+    half and the shared failure handling (stale CSRF, re-render with a banner)
+    is the bulk of it.
+    """
     target = _safe_next(next)
 
     # A stale token on the *login* form must not dead-end in a 403. The session
@@ -301,21 +353,34 @@ async def login(
     # there is no privileged action to protect until the password checks out.
     if not csrf_valid(request, csrf):
         return no_store(
-            await _render(
+            await _login_page(
                 request,
-                "login.html",
                 next_url=target,
                 error="Your session expired. Please try again.",
             )
         )
 
+    if password:
+        return await _password_login(request, password, target)
+    if email:
+        return await _request_login_link(request, services, email, target)
+    return no_store(
+        await _login_page(
+            request,
+            next_url=target,
+            error="Enter your email address to get a login link.",
+        )
+    )
+
+
+async def _password_login(request: Request, password: str, target: str) -> Response:
+    """Internal staff login (ADR 0022). Unchanged by passwordless."""
     settings = get_settings()
 
     if settings.operator_password is None:
         return no_store(
-            await _render(
+            await _login_page(
                 request,
-                "login.html",
                 next_url=target,
                 error=(
                     "The control plane is disabled: set STAFETT_OPERATOR_PASSWORD "
@@ -329,15 +394,128 @@ async def login(
     ):
         # Deliberately vague, and the attempt is never logged with the input.
         return no_store(
-            await _render(
+            await _login_page(
                 request,
-                "login.html",
                 next_url=target,
                 error="Incorrect password.",
             )
         )
 
-    log_in(request, "operator")
+    # No tenant on the session: staff access looks at the default tenant, the
+    # same one the in-memory app runs as.
+    log_in(request, "operator", staff=True)
+    return RedirectResponse(target, status_code=status.HTTP_303_SEE_OTHER)
+
+
+async def _request_login_link(
+    request: Request,
+    services: LoginServices,
+    raw_email: str,
+    target: str,
+) -> Response:
+    """Mail a single-use link, and say nothing about whether the address is known.
+
+    Every outcome after a valid address renders the same "check your inbox"
+    page: throttled, sign-up closed, unknown address. Anything else answers
+    "does this address have a Stafett account?" for whoever asks.
+    """
+    settings = get_settings()
+    if not settings.magic_link_login_enabled:
+        return no_store(
+            await _login_page(
+                request,
+                next_url=target,
+                error=(
+                    "Email login is not configured on this deployment. Set "
+                    "STAFETT_RESEND_API_KEY, STAFETT_EMAIL_FROM, and "
+                    "STAFETT_PUBLIC_BASE_URL."
+                ),
+            )
+        )
+
+    try:
+        address = normalize_email(raw_email)
+    except InvalidEmailAddressError as exc:
+        # Safe to report: it says nothing about who has an account.
+        return no_store(await _login_page(request, next_url=target, error=str(exc)))
+
+    try:
+        issued = await services.accounts.request_login(address)
+    except LoginThrottledError, SignupClosedError:
+        return no_store(await _login_sent_page(request, address))
+
+    message = login_link_email(
+        to=address,
+        url=_login_link(settings, issued.secret, target),
+        ttl_minutes=settings.login_link_ttl_minutes,
+        is_new_account=issued.is_new_account,
+    )
+    try:
+        await services.email.send(message)
+    except EmailDeliveryError as exc:
+        # The address is deliberately absent from the log line.
+        _log.warning("login link could not be sent: %s", exc)
+        return no_store(
+            await _login_page(
+                request,
+                next_url=target,
+                error=(
+                    "We could not send that email just now. "
+                    "Please try again in a moment."
+                ),
+            )
+        )
+
+    return no_store(await _login_sent_page(request, address))
+
+
+async def _login_sent_page(request: Request, address: str) -> HTMLResponse:
+    return await _render(request, "login_sent.html", address=address)
+
+
+def _login_link(settings: Settings, secret: str, target: str) -> str:
+    """Build the absolute URL that carries the login secret.
+
+    The origin comes from configuration, never from the request: a Host header
+    is attacker-controlled, and pointing a credential-bearing link at whatever
+    host was claimed is how magic links get harvested.
+    """
+    assert settings.public_base_url is not None, "checked by magic_link_login_enabled"
+    query = urlencode({"token": secret, "next": target})
+    return f"{settings.public_base_url}/login/verify?{query}"
+
+
+@router.get("/login/verify")
+async def verify_login(
+    request: Request,
+    services: LoginServicesDependency,
+    token: Annotated[str, Query()] = "",
+    next: Annotated[str, Query()] = "/app",
+) -> Response:
+    """Redeem a login link.
+
+    A GET that changes state, which is what a link in an email can be. The
+    token is single-use, so a mail scanner that follows links burns it — the
+    person then asks for another one, which is the accepted trade for one-click
+    login (ADR 0037).
+    """
+    target = _safe_next(next)
+    account = await services.accounts.redeem(token)
+    if account is None:
+        return no_store(
+            await _login_page(
+                request,
+                next_url=target,
+                error=(
+                    "That link has expired or was already used. "
+                    "Enter your email to get a new one."
+                ),
+            )
+        )
+
+    log_in(request, str(account.email), tenant_id=str(account.tenant_id))
+    # Redirect rather than render, so the secret leaves the address bar and
+    # never becomes a Referer on a page the account goes on to load.
     return RedirectResponse(target, status_code=status.HTTP_303_SEE_OTHER)
 
 
@@ -367,7 +545,7 @@ async def overview(
     plane: ControlPlaneDependency,
 ) -> Response:
     _require_operator(request)
-    tenant = current_tenant()
+    tenant = current_tenant(request)
     settings = get_settings()
 
     metrics, throughput, endpoints, recent = await asyncio.gather(
@@ -400,7 +578,7 @@ async def recent_fragment(
 ) -> Response:
     _require_operator(request)
     settings = get_settings()
-    recent = await plane.reads.recent(current_tenant())
+    recent = await plane.reads.recent(current_tenant(request))
     return no_store(
         await _fragment(
             "fragments/recent_rows.html",
@@ -422,7 +600,7 @@ async def jobs(
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> Response:
     _require_operator(request)
-    tenant = current_tenant()
+    tenant = current_tenant(request)
     settings = get_settings()
     selected = _parse_status(status_filter)
     limit = _page_size(settings)
@@ -476,7 +654,7 @@ async def jobs_fragment(
     settings = get_settings()
     selected = _parse_status(status_filter)
     page = await plane.reads.page(
-        current_tenant(),
+        current_tenant(request),
         status=selected,
         search=q,
         limit=_page_size(settings),
@@ -503,7 +681,7 @@ async def job_detail(
 ) -> Response:
     _require_operator(request)
     settings = get_settings()
-    job = await _load_job(plane, job_id)
+    job = await _load_job(request, plane, job_id)
     attempts = await plane.attempts.list_for_job(job_id)
     return no_store(
         await _render(
@@ -513,7 +691,7 @@ async def job_detail(
             page_title=f"Job {job_id}",
             job=job,
             attempts=attempts,
-            dead_count=(await plane.reads.metrics(current_tenant())).dead,
+            dead_count=(await plane.reads.metrics(current_tenant(request))).dead,
             max_attempts=settings.max_delivery_attempts,
         )
     )
@@ -526,16 +704,16 @@ async def job_attempts_fragment(
     job_id: JobId,
 ) -> Response:
     _require_operator(request)
-    job = await _load_job(plane, job_id)
+    job = await _load_job(request, plane, job_id)
     attempts = await plane.attempts.list_for_job(job_id)
     return no_store(
         await _fragment("fragments/attempt_rows.html", job=job, attempts=attempts)
     )
 
 
-async def _load_job(plane: ControlPlane, job_id: JobId) -> JobState:
+async def _load_job(request: Request, plane: ControlPlane, job_id: JobId) -> JobState:
     try:
-        return await plane.jobs.get(current_tenant(), job_id)
+        return await plane.jobs.get(current_tenant(request), job_id)
     except JobNotFoundError as exc:
         raise HTTPException(status_code=404, detail="job not found") from exc
 
@@ -552,7 +730,7 @@ async def dead_letter_queue(
     _require_operator(request)
     settings = get_settings()
     page = await plane.reads.dead_letter(
-        current_tenant(), limit=_page_size(settings), offset=offset
+        current_tenant(request), limit=_page_size(settings), offset=offset
     )
     return no_store(
         await _render(
@@ -577,7 +755,7 @@ async def dead_letter_fragment(
     _require_operator(request)
     settings = get_settings()
     page = await plane.reads.dead_letter(
-        current_tenant(), limit=_page_size(settings), offset=offset
+        current_tenant(request), limit=_page_size(settings), offset=offset
     )
     return no_store(
         await _fragment(
@@ -598,7 +776,7 @@ async def replay_job(
     _require_operator(request)
     _check_csrf(request, csrf)
     try:
-        await plane.replay.replay(current_tenant(), job_id)
+        await plane.replay.replay(current_tenant(request), job_id)
     except JobNotFoundError as exc:
         raise HTTPException(status_code=404, detail="job not found") from exc
     except JobNotReplayableError as exc:
@@ -621,7 +799,7 @@ async def replay_selected(
     _require_operator(request)
     _check_csrf(request, csrf)
 
-    report = await plane.replay.replay_many(current_tenant(), job_id or [])
+    report = await plane.replay.replay_many(current_tenant(request), job_id or [])
     summary = _replay_summary(report.replayed, report.skipped)
     return RedirectResponse(
         f"/app/dlq?{urlencode({'replayed': summary})}",
@@ -661,7 +839,7 @@ async def create_token(
     _check_csrf(request, csrf)
 
     try:
-        created = await plane.tokens.create(current_tenant(), name)
+        created = await plane.tokens.create(current_tenant(request), name)
     except ValueError as exc:
         return no_store(await _tokens_view(request, plane, error=str(exc)))
 
@@ -679,7 +857,7 @@ async def revoke_token(
 ) -> Response:
     _require_operator(request)
     _check_csrf(request, csrf)
-    await plane.tokens.revoke(current_tenant(), token_id)
+    await plane.tokens.revoke(current_tenant(request), token_id)
     return RedirectResponse("/app/tokens", status_code=status.HTTP_303_SEE_OTHER)
 
 
@@ -690,7 +868,7 @@ async def _tokens_view(
     created_secret: str | None = None,
     error: str | None = None,
 ) -> HTMLResponse:
-    tenant = current_tenant()
+    tenant = current_tenant(request)
     tokens, metrics = await asyncio.gather(
         plane.tokens.list_active(tenant),
         plane.reads.metrics(tenant),
@@ -722,7 +900,7 @@ async def billing_page(
     checkout or changes a plan; it reports the meter the enqueue gate acts on.
     """
     _require_operator(request)
-    tenant = current_tenant()
+    tenant = current_tenant(request)
     snapshot, metrics = await asyncio.gather(
         plane.billing.snapshot(tenant),
         plane.reads.metrics(tenant),
@@ -791,7 +969,7 @@ async def create_schedule(
 
     try:
         await plane.schedules.create(
-            current_tenant(),
+            current_tenant(request),
             CreateSchedule(
                 name=name,
                 cron_expression=cron_expression,
@@ -821,7 +999,7 @@ async def delete_schedule(
     _require_operator(request)
     _check_csrf(request, csrf)
     try:
-        await plane.schedules.delete(current_tenant(), schedule_id)
+        await plane.schedules.delete(current_tenant(request), schedule_id)
     except ScheduleNotFoundError:
         pass
     return RedirectResponse("/app/schedules", status_code=status.HTTP_303_SEE_OTHER)
@@ -833,7 +1011,7 @@ async def _schedules_view(
     *,
     error: str | None = None,
 ) -> HTMLResponse:
-    tenant = current_tenant()
+    tenant = current_tenant(request)
     schedule_rows, metrics = await asyncio.gather(
         plane.schedules.list(tenant),
         plane.reads.metrics(tenant),
@@ -879,7 +1057,7 @@ async def job_event_stream(
     signal and refetch themselves.
     """
     assert plane.broker is not None
-    tenant = current_tenant()
+    tenant = current_tenant(request)
 
     async with plane.broker.subscribe() as queue:
         for message in await _shell_events(plane, tenant):
