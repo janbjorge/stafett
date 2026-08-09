@@ -1,61 +1,50 @@
-# AGENTS.md
+# Stafett — Guide for AI Coding Agents
 
-Stafett — HTTP job queue on Postgres. Clients `POST /enqueue`; we deliver each
-job to the HTTPS destination they name with retries, backoff, HMAC signing, and
-a dead-letter queue.
+Primary reference for AI coding agents working on the Stafett codebase.
 
-**Status:** pre-alpha.
+Stafett is an HTTP job queue on Postgres. Clients `POST /enqueue`; we deliver each
+job to the HTTPS destination they name with retries, backoff, HMAC signing, and a
+dead-letter queue. **Status:** pre-alpha.
+
+Related docs: [README.md](README.md) (local setup), [notes/decisions/](notes/decisions/)
+(numbered ADRs), [notes/roadmap.md](notes/roadmap.md) (state and next action),
+[docs/](docs/) (published prose: getting started, API reference, configuration,
+deployment, troubleshooting).
 
 ## Start here
+
 Read `notes/roadmap.md` first — the **Session handoff** block at the top holds the
-current state, the open blocker, and the next action. Decisions live in
-`notes/decisions/` as numbered ADRs. Update the handoff block before you finish.
+current state, the open blocker, and the next action. Update the handoff block
+before you finish.
 
-## Stack
-Python 3.14 · uv (deps/venv) · FastAPI · pgqueuer (queue engine) · PostgreSQL · Docker
+## Quick Reference
 
-## Performance (keep a light eye)
-- Delivery is IO-bound (HTTP callbacks). A single asyncio process on uvloop
-  saturates a DB connection before needing more processes — don't add process
-  fan-out speculatively.
-- Reuse one `httpx2.AsyncClient` (pooled) for delivery; never one client per job.
-- Never block the event loop (no sync DB/HTTP/`time.sleep` in async paths).
-- 3.14 free-threaded build is an option only if a CPU-bound hotspot appears;
-  HMAC/signing is cheap, so default (GIL) build is fine. Measure before switching.
+Python 3.14, `uv`, `ruff`, `mypy` (strict), FastAPI, pgqueuer (queue engine),
+PostgreSQL 17, Docker Compose locally, GitHub Actions CI, reference deploy on Fly.io.
+Tool and dependency versions are pinned in `backend/pyproject.toml` / `backend/uv.lock`,
+never in this file. Line length is ruff's default 88; imports are grouped stdlib,
+then third-party, then local (ruff `I`).
 
-## Layout
-- `backend/src/stafett/domain/` — pure core: frozen dataclasses, services, ports.
-  Never import FastAPI, Pydantic, httpx2, pgqueuer, or adapters here.
-- `backend/src/stafett/adapters/api/` — FastAPI + Pydantic input adapter. Keep thin.
-- `backend/src/stafett/adapters/queue/` — queue-engine output adapters and worker inputs.
-- `backend/src/stafett/adapters/http/` — callback transport output adapters.
-- `backend/src/stafett/adapters/persistence/` — Stafett-owned queries, once tables exist.
-- `backend/migrations/` — pre-alpha: **one** SQL file (`0001_schema.sql`), in two
-  halves. The first is pgqueuer's own schema, vendored verbatim from
-  `uv run --frozen pgq sql install` between the generated markers; regenerate it
-  rather than hand-editing. The second is Stafett's tables. Edit in place and wipe
-  the local DB rather than appending a migration log. The runner applies a file
-  once and records it in `stafett_schema_migrations`, because the generated half
-  is not idempotent. Numbered forward migrations come after we leave pre-alpha.
-- `backend/src/stafett/adapters/web/` — server-rendered control plane: Jinja2 +
- htmx input adapter, `templates/`, `static/`, and the SSE change feed. Templates
- and assets live here (not `frontend/`) so they package with the app that serves
- them.
-- `backend/src/stafett/app.py` — composition root; wires adapters to domain ports.
-- `frontend/` — signpost only; the dashboard code is `adapters/web/`. No build step.
-- `docs/` — public · `notes/` — internal planning, tracked in git but never
- published to the docs site or linked from the README
+Python commands run from `backend/` (CI and pre-commit both set that directory):
 
-## Commands
 ```bash
-docker compose up             # local stack
-uv sync                       # install deps into .venv
-uv run pytest                 # tests
-uv run ruff check . && uv run mypy .   # lint + types
-uv run pre-commit run --all-files   # same checks as .github/workflows/ci.yml
+uv sync                                       # install deps into .venv
+uv run pytest                                 # full test suite
+uv run pytest tests/test_delivery.py::test_x  # single file / single test
+uv run ruff check . --fix                     # lint + auto-fix
+uv run ruff format .                          # format
+uv run mypy .                                 # type check
+uv run pre-commit run --all-files             # same checks as .github/workflows/ci.yml
+uv run pre-commit install                     # git hook, once per clone
+```
 
-# git hook (once per clone; uses the project venv's pre-commit)
-uv run pre-commit install
+Postgres-backed tests (`test_*_pg.py`, `test_pgqueuer_integration.py`) start a
+throwaway `postgres:17` testcontainer, so they need a running Docker daemon.
+
+From the repo root:
+
+```bash
+docker compose up             # local stack: Postgres + schema runner + API + worker
 
 # run processes (no custom CLI — use the tools we already depend on)
 gunicorn stafett.app:app -k uvicorn.workers.UvicornWorker -b 0.0.0.0:8000
@@ -68,49 +57,145 @@ Control plane: http://localhost:8000/app (needs `STAFETT_OPERATOR_PASSWORD` +
 `STAFETT_SESSION_SECRET`; compose sets dev-only values). `/docs` is the prose
 documentation shell, so the OpenAPI explorer lives at `/api-docs`.
 
-## Rules
-- **Never invent crypto.** HMAC signing follows the Standard Webhooks spec.
-- **Delivery copy leads with "typically once" (ADR 0031).** Semantics stay
-  at-least-once: an attempt Stafett cannot verify is retried rather than
-  dropped, so duplicates are possible and consumers must be idempotent. Every
-  doc that describes delivery says so, keeps the term "at-least-once", and
-  never claims exactly-once.
-- **LISTEN/NOTIFY needs a direct, non-pooled connection.** pgbouncer transaction
-  pooling breaks listeners. Never route the listener through the pool.
-- **Scope is frozen.** No DAGs/workflows, inbound webhook gateway, or broad
-  enterprise surface. Free-tier tenancy is limited to ADR 0004; paid customers
-  get dedicated Stafett + Postgres. Ask before adding surface area.
-- Follow ADR 0006/0007: endpoints call input services, domain uses output ports,
-  Pydantic stays at the API boundary, and query classes accept connections.
-- **Infra:** local Docker Compose; reference deploy on Fly.io (`deploy/fly.toml`).
-  Listener DSN must stay direct / non-pooled on Fly Postgres too.
-- Keep the enqueue and status endpoints compatible with the MCP async task
-  lifecycle (call-now, fetch-later). Don't break that shape.
-- Never log payloads, destination URLs with secrets, or signing keys.
-- **JSON encode/decode is `orjson`.** No stdlib `json.loads` / `json.dumps` for
- Stafett-owned job JSON (ADR 0015).
-- **Dashboard CSP is strict.** `default-src 'self'`, no `unsafe-inline`, no CDN.
- That rules out inline `style` attributes as well as inline scripts — `style-src`
- covers both — so dynamic sizing uses CSS classes. htmx is vendored under
- `adapters/web/static/vendor/`; never add a CDN link for script. The only
- off-origin fetch is the Inter webfont from Google Fonts (ADR 0023), which the
- design depends on; `style-src`/`font-src` name those two origins and nothing
- else. Don't widen the policy further without an ADR.
-- **pgqueuer owns queue state.** Status, attempts, priority, `execute_after`,
- dedupe key, and the delivery request itself live in the engine's tables. Never
- add a Stafett column that restates one: `stafett_jobs` is an ownership ledger,
- and `stafett_job_state` is the view that joins it back to the engine.
-- **A replay must not rewrite history.** `requeue_jobs()` resets the engine's
- per-row counter, which is what gives a replayed job a fresh retry budget
- (`Job.cycle_attempts`), while the count an operator sees comes from the
- append-only `pgqueuer_log` and only ever climbs (`Job.attempts`).
-- **A dead delivery must raise.** An entrypoint that returns normally tells the
- engine the job succeeded. `DeliveryExhaustedError` plus `on_failure="hold"` is
- what parks a job in the DLQ with its request intact for replay.
+## Codebase Map
+
+- `backend/src/stafett/domain/` — pure core: frozen dataclasses, services, ports.
+  `jobs/` (models, service, delivery, limits, headers, url_safety, views, errors,
+  `ports/`) and `schedules/` (cron), plus `auth.py`, `accounts.py`, `billing.py`,
+  `email.py`. Never import FastAPI, Pydantic, httpx2, pgqueuer, or adapters here.
+- `backend/src/stafett/adapters/api/` — FastAPI + Pydantic input adapter. Keep thin.
+- `backend/src/stafett/adapters/queue/` — queue-engine output adapters and worker
+  inputs (pgqueuer backend and worker, envelope, in-memory backend for preview/tests).
+- `backend/src/stafett/adapters/http/` — callback transport and Standard Webhooks signing.
+- `backend/src/stafett/adapters/email/` — transactional email output adapters
+  (Resend, plus stand-ins for tests and a laptop) and the message copy.
+- `backend/src/stafett/adapters/persistence/` — Stafett-owned query classes
+  (jobs, accounts, tokens, billing, usage, schedules, read models) and the schema runner.
+- `backend/src/stafett/adapters/web/` — server-rendered control plane: Jinja2 + htmx
+  input adapter, `templates/`, `static/`, session guard, and the SSE change feed.
+  Templates and assets live here (not `frontend/`) so they package with the app
+  that serves them.
+- `backend/src/stafett/adapters/events.py` — LISTEN/NOTIFY fan-out to SSE subscribers.
+- `backend/src/stafett/app.py` — composition root; wires adapters to domain ports.
+- `backend/migrations/` — pre-alpha: **one** SQL file (`0001_schema.sql`), in two
+  halves. The first is pgqueuer's own schema, vendored verbatim from
+  `uv run --frozen pgq sql install` between the generated markers; regenerate it
+  rather than hand-editing. The second is Stafett's tables. Edit in place and wipe
+  the local DB rather than appending a migration log. The runner applies a file
+  once and records it in `stafett_schema_migrations`, because the generated half
+  is not idempotent. Numbered forward migrations come after we leave pre-alpha.
+- `backend/tests/` — pytest suite (`asyncio_mode = "auto"`, warnings are errors).
+- `deploy/` — `Dockerfile`, `fly.toml`, `railway.json`.
+- `examples/` — runnable integration samples that back the tutorials.
+- `frontend/` — signpost only; the dashboard code is `adapters/web/`. No build step.
+- `docs/` — public · `notes/` — internal planning, tracked in git but never
+  published to the docs site or linked from the README.
+
+## Performance (keep a light eye)
+
+- Delivery is IO-bound (HTTP callbacks). A single asyncio process on uvloop
+  saturates a DB connection before needing more processes — don't add process
+  fan-out speculatively.
+- Reuse one `httpx2.AsyncClient` (pooled) for delivery; never one client per job.
+- Never block the event loop (no sync DB/HTTP/`time.sleep` in async paths).
+- 3.14 free-threaded build is an option only if a CPU-bound hotspot appears;
+  HMAC/signing is cheap, so default (GIL) build is fine. Measure before switching.
+
+## House Rules (non-negotiable)
+
+**Never invent crypto.** HMAC signing follows the Standard Webhooks spec (ADR 0016).
+
+**Delivery copy leads with "typically once" (ADR 0031).** Semantics stay
+at-least-once: an attempt Stafett cannot verify is retried rather than dropped, so
+duplicates are possible and consumers must be idempotent. Every doc that describes
+delivery says so, keeps the term "at-least-once", and never claims exactly-once.
+
+**pgqueuer owns queue state (ADR 0036).** Status, attempts, priority,
+`execute_after`, dedupe key, and the delivery request itself live in the engine's
+tables. Never add a Stafett column that restates one: `stafett_jobs` is an
+ownership ledger, and `stafett_job_state` is the view that joins it back to the engine.
+
+**A replay must not rewrite history (ADR 0021).** `requeue_jobs()` resets the
+engine's per-row counter, which is what gives a replayed job a fresh retry budget
+(`Job.cycle_attempts`), while the count an operator sees comes from the append-only
+`pgqueuer_log` and only ever climbs (`Job.attempts`).
+
+**A dead delivery must raise.** An entrypoint that returns normally tells the
+engine the job succeeded. `DeliveryExhaustedError` plus `on_failure="hold"` is what
+parks a job in the DLQ with its request intact for replay.
+
+**LISTEN/NOTIFY needs a direct, non-pooled connection.** pgbouncer transaction
+pooling breaks listeners. Never route the listener through the pool — on Fly
+Postgres either.
+
+**The session owns the tenant.** `web.routes.current_tenant(request)` reads the
+signed session and nothing else. A tenant must never be resolvable from a query
+parameter, form field, or header on the dashboard.
+
+**Email goes through the `EmailSender` port (ADR 0037).** Provider choice is a
+composition-root branch in `app.build_email_sender`; never import a provider adapter
+from a service or a domain module. A login link is a live credential: never log it
+(the `LoggingEmailSender` does, which is why it is refused whenever a real provider
+is configured), and never take its origin from the request —
+`STAFETT_PUBLIC_BASE_URL` decides.
+
+**Never log payloads, destination URLs with secrets, or signing keys.**
+
+**Dashboard CSP is strict.** `default-src 'self'`, no `unsafe-inline`, no CDN. That
+rules out inline `style` attributes as well as inline scripts — `style-src` covers
+both — so dynamic sizing uses CSS classes. htmx is vendored under
+`adapters/web/static/vendor/`; never add a CDN link for script. The only off-origin
+fetch is the Inter webfont from Google Fonts (ADR 0023), which the design depends
+on; `style-src`/`font-src` name those two origins and nothing else. Don't widen the
+policy further without an ADR.
+
+**JSON encode/decode is `orjson` (ADR 0015).** No stdlib `json.loads` /
+`json.dumps` for Stafett-owned job JSON.
+
+**Migrations:** `TEXT` for string columns, never `VARCHAR`. Enum-like values are
+`TEXT` with a `CHECK` constraint. Single-column primary keys only (ADR 0040), and
+the Postgres wiki's "Don't Do This" list is a schema rule (ADR 0038).
+
+**Triple-quoted SQL everywhere**, including one-liners, tests, and fixtures:
+
+```python
+row = await self.connection.fetchrow(
+    """
+    SELECT * FROM stafett_job_state WHERE tenant_id = $1 AND id = $2
+    """,
+    str(tenant_id),
+    job_id,
+)
+```
+
+**All database operations are async** (asyncpg). Query classes are frozen
+dataclasses that accept a connection (ADR 0006); endpoints call input services and
+the domain reaches out through output ports (ADR 0007). Pydantic stays at the API
+boundary.
+
+**Custom exception classes for domain errors** (e.g. `JobNotFoundError`), carrying
+the relevant ids as attributes; HTTP adapters translate them at the boundary.
+
+**Logging**: `_log = logging.getLogger(__name__)`, context via `extra={}`,
+`_log.exception()` in handlers.
+
+**Scope is frozen.** No DAGs/workflows, inbound webhook gateway, or broad
+enterprise surface. Free-tier tenancy is limited to ADR 0004; paid customers get
+dedicated Stafett + Postgres. Ask before adding surface area. Keep the enqueue and
+status endpoints compatible with the MCP async task lifecycle (call-now,
+fetch-later) — don't break that shape.
 
 ## Style
-- Type hints everywhere, mypy strict. Pydantic models for all request/response bodies.
+
+- Type hints required on every function, mypy strict, modern syntax: `int | None`,
+  `list[str]`, unquoted self-referential return types.
 - Prefer dataclasses whenever possible — `@dataclass(frozen=True, slots=True)` for
-  domain and internal types. Pydantic only at the API boundary (ADR 0006); don't
-  reach for a plain class or a Pydantic model where a dataclass does the job.
+  domain and internal types. Pydantic models only for request/response bodies
+  (ADR 0006); don't reach for a plain class or a Pydantic model where a dataclass
+  does the job.
+- Domain identifiers are NewTypes, not bare `str` (ADR 0008). Resources are managed
+  with context managers (ADR 0010).
+- Module and class docstrings carry the *why* — the invariant, the ADR, the trap.
+  Don't restate what the code does, don't reference callers (`# used by X`) or
+  tickets, and don't leave `# TODO` or `# removed` behind.
 - Every delivery path needs a test: retry, backoff, signature verification, DLQ, replay.
