@@ -26,7 +26,21 @@ that Postgres: accounts in the in-memory preview die with the process, so
 do not advertise sign-up until gate 4 lands. Verify the Resend sending
 domain at the same time.
 
-**Just landed:** ADRs 0041 + 0042 — the OWASP cheat sheets are normative
+**Just landed:** AGENTS.md compliance pass. Audited the backend against every
+checkable House Rule and Style rule; almost everything was already compliant
+(domain purity, all five delivery-path test categories, directory layout,
+single-migration-file rule, tenant/session boundary). Fixed the two real
+gaps: 12 SQL string literals across `adapters/persistence/{jobs,accounts,
+schema,auth_attempts}.py` that weren't triple-quoted, and the logging
+pattern in `adapters/web/{routes,session_guard}.py` — structured context now
+goes through `extra={}` instead of string interpolation, and the one
+exception-swallowing handler (`session_guard.py`) uses `_log.exception()`
+instead of `_log.warning(..., exc_info=True)`. `LoggingEmailSender`'s
+multi-line dev-only log line is a deliberate exception (the log line *is*
+the human-readable output the tool exists to produce) and was left as-is.
+No behavior change; ruff/mypy clean, targeted unit + Postgres tests green.
+
+**Before that:** ADRs 0041 + 0042 — the OWASP cheat sheets are normative
 for authentication, and the session/rate-limit hardening that closed the gaps
 they found. Session cookie is `Secure` + `__Host-` (derived from
 `STAFETT_PUBLIC_BASE_URL`, which must now be https outside loopback); idle 30

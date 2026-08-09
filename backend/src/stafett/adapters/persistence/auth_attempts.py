@@ -107,7 +107,9 @@ class AuthAttemptQueries:
 
     async def delete_before(self, cutoff: datetime) -> None:
         await self.connection.execute(
-            "DELETE FROM stafett_auth_attempts WHERE created_at < $1",
+            """
+            DELETE FROM stafett_auth_attempts WHERE created_at < $1
+            """,
             cutoff,
         )
 

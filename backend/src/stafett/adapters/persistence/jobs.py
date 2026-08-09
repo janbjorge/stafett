@@ -59,7 +59,9 @@ class JobQueries:
 
     async def get_by_id(self, job_id: JobId) -> JobState | None:
         row = await self.connection.fetchrow(
-            "SELECT * FROM stafett_job_state WHERE id = $1",
+            """
+            SELECT * FROM stafett_job_state WHERE id = $1
+            """,
             job_id,
         )
         return None if row is None else _state_from_record(row)
@@ -67,7 +69,9 @@ class JobQueries:
     async def get_by_engine_id(self, engine_job_id: int) -> JobState | None:
         """The job the engine is running, looked up from its own id."""
         row = await self.connection.fetchrow(
-            "SELECT * FROM stafett_job_state WHERE engine_job_id = $1",
+            """
+            SELECT * FROM stafett_job_state WHERE engine_job_id = $1
+            """,
             engine_job_id,
         )
         return None if row is None else _state_from_record(row)
@@ -75,7 +79,9 @@ class JobQueries:
     async def engine_id(self, job_id: JobId) -> int | None:
         """The pgqueuer job id behind a Stafett job id."""
         engine_id = await self.connection.fetchval(
-            "SELECT engine_job_id FROM stafett_jobs WHERE id = $1",
+            """
+            SELECT engine_job_id FROM stafett_jobs WHERE id = $1
+            """,
             job_id,
         )
         return engine_id if isinstance(engine_id, int) else None
@@ -101,7 +107,9 @@ class JobQueries:
     async def touch(self, job_id: JobId) -> None:
         """Bump ``updated_at`` so a transition the engine owns reaches the feed."""
         await self.connection.execute(
-            "UPDATE stafett_jobs SET updated_at = now() WHERE id = $1",
+            """
+            UPDATE stafett_jobs SET updated_at = now() WHERE id = $1
+            """,
             job_id,
         )
 

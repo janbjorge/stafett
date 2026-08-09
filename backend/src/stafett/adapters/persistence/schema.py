@@ -39,7 +39,10 @@ async def install_jobs_schema(database_url: str) -> None:
         await connection.execute(LEDGER_DDL)
         async with connection.transaction():
             await connection.execute(
-                "SELECT pg_advisory_xact_lock($1)", INSTALL_LOCK_KEY
+                """
+                SELECT pg_advisory_xact_lock($1)
+                """,
+                INSTALL_LOCK_KEY,
             )
             for migration in sorted(MIGRATIONS.glob("*.sql")):
                 applied = await connection.fetchval(
@@ -54,7 +57,9 @@ async def install_jobs_schema(database_url: str) -> None:
                     continue
                 await connection.execute(migration.read_text())
                 await connection.execute(
-                    "INSERT INTO stafett_schema_migrations (name) VALUES ($1)",
+                    """
+                    INSERT INTO stafett_schema_migrations (name) VALUES ($1)
+                    """,
                     migration.name,
                 )
 

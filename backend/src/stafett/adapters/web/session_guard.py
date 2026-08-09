@@ -88,8 +88,7 @@ class SessionFreshnessMiddleware:
             # Fail closed. A dashboard that keeps honouring cookies because its
             # database is unreachable is exactly the window an attacker with a
             # stolen cookie wants. The operator sees a login page instead.
-            _log.warning(
-                "session revocation check failed; treating the session as ended",
-                exc_info=True,
+            _log.exception(
+                "session revocation check failed; treating the session as ended"
             )
             return True

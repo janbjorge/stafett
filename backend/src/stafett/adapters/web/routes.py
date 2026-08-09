@@ -391,7 +391,7 @@ async def _password_login(
     try:
         await services.throttle.guard(AttemptScope.password, subject)
     except TooManyAttemptsError as exc:
-        _log.warning("password login locked out for %s", _masked(subject))
+        _log.warning("password login locked out", extra={"subject": _masked(subject)})
         return no_store(
             await _login_page(
                 request,
@@ -417,7 +417,7 @@ async def _password_login(
     ):
         await services.throttle.record_failure(AttemptScope.password, subject)
         # Deliberately vague, and the attempt is never logged with the input.
-        _log.info("password login failed for %s", _masked(subject))
+        _log.info("password login failed", extra={"subject": _masked(subject)})
         return no_store(
             await _login_page(
                 request,
@@ -430,7 +430,7 @@ async def _password_login(
     # No tenant on the session: staff access looks at the default tenant, the
     # same one the in-memory app runs as.
     log_in(request, "operator", staff=True)
-    _log.info("staff signed in from %s", _masked(subject))
+    _log.info("staff signed in", extra={"subject": _masked(subject)})
     return RedirectResponse(target, status_code=status.HTTP_303_SEE_OTHER)
 
 
@@ -473,7 +473,9 @@ async def _request_login_link(
     try:
         await services.throttle.guard(AttemptScope.link_request, subject)
     except TooManyAttemptsError:
-        _log.warning("login-link requests locked out for %s", _masked(subject))
+        _log.warning(
+            "login-link requests locked out", extra={"subject": _masked(subject)}
+        )
         # The same page as success, so the limit is not an oracle either.
         return no_store(await _login_sent_page(request, address))
 
@@ -496,9 +498,9 @@ async def _request_login_link(
     )
     try:
         await services.email.send(message)
-    except EmailDeliveryError as exc:
+    except EmailDeliveryError:
         # The address is deliberately absent from the log line.
-        _log.warning("login link could not be sent: %s", exc)
+        _log.exception("login link could not be sent")
         return no_store(
             await _login_page(
                 request,
@@ -549,7 +551,7 @@ async def verify_login(
     try:
         await services.throttle.guard(AttemptScope.link_verify, subject)
     except TooManyAttemptsError:
-        _log.warning("link redemption locked out for %s", _masked(subject))
+        _log.warning("link redemption locked out", extra={"subject": _masked(subject)})
         return no_store(
             await _login_page(
                 request,
@@ -577,7 +579,7 @@ async def verify_login(
 
     await services.throttle.clear(AttemptScope.link_verify, subject)
     log_in(request, str(account.email), tenant_id=str(account.tenant_id))
-    _log.info("account signed in: %s", _masked(str(account.email)))
+    _log.info("account signed in", extra={"account": _masked(str(account.email))})
     # Redirect rather than render, so the secret leaves the address bar and
     # never becomes a Referer on a page the account goes on to load.
     return RedirectResponse(target, status_code=status.HTTP_303_SEE_OTHER)

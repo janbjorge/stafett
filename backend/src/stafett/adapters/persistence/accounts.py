@@ -117,7 +117,9 @@ class AccountQueries:
 
     async def find_by_email(self, email: EmailAddress) -> Account | None:
         row = await self.connection.fetchrow(
-            "SELECT * FROM stafett_accounts WHERE email = $1",
+            """
+            SELECT * FROM stafett_accounts WHERE email = $1
+            """,
             str(email),
         )
         return None if row is None else _account_from_record(row)
@@ -150,7 +152,9 @@ class AccountQueries:
 
     async def touch_login(self, account_id: AccountId, at: datetime) -> None:
         await self.connection.execute(
-            "UPDATE stafett_accounts SET last_login_at = $2 WHERE id = $1",
+            """
+            UPDATE stafett_accounts SET last_login_at = $2 WHERE id = $1
+            """,
             account_id,
             at,
         )
@@ -162,7 +166,9 @@ class AccountQueries:
         per account, which is what makes a signed cookie revocable at all.
         """
         value = await self.connection.fetchval(
-            "SELECT sessions_valid_from FROM stafett_accounts WHERE tenant_id = $1",
+            """
+            SELECT sessions_valid_from FROM stafett_accounts WHERE tenant_id = $1
+            """,
             str(tenant_id),
         )
         assert value is None or isinstance(value, datetime)
@@ -170,7 +176,9 @@ class AccountQueries:
 
     async def invalidate_sessions(self, tenant_id: TenantId, at: datetime) -> None:
         await self.connection.execute(
-            "UPDATE stafett_accounts SET sessions_valid_from = $2 WHERE tenant_id = $1",
+            """
+            UPDATE stafett_accounts SET sessions_valid_from = $2 WHERE tenant_id = $1
+            """,
             str(tenant_id),
             at,
         )
@@ -198,7 +206,9 @@ class LoginTokenQueries:
 
     async def find_by_digest(self, digest: bytes) -> LoginToken | None:
         row = await self.connection.fetchrow(
-            "SELECT * FROM stafett_login_tokens WHERE digest = $1",
+            """
+            SELECT * FROM stafett_login_tokens WHERE digest = $1
+            """,
             digest,
         )
         return None if row is None else _login_token_from_record(row)
