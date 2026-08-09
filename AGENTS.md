@@ -202,7 +202,8 @@ fetch-later) — don't break that shape.
   does the job.
 - Domain identifiers are NewTypes, not bare `str` (ADR 0008). Resources are managed
   with context managers (ADR 0010).
-- Module and class docstrings carry the *why* — the invariant, the ADR, the trap.
-  Don't restate what the code does, don't reference callers (`# used by X`) or
-  tickets, and don't leave `# TODO` or `# removed` behind.
+- Default: no comments, no docstrings — noise. Add one only when it carries the
+  *why* (invariant, ADR, trap) that isn't obvious from the code. Don't restate
+  what the code does, don't reference callers (`# used by X`) or tickets, and
+  don't leave `# TODO` or `# removed` behind.
 - Every delivery path needs a test: retry, backoff, signature verification, DLQ, replay.
