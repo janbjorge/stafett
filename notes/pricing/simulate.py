@@ -122,24 +122,40 @@ def section_cell_economics() -> None:
         bound = c.sizing.bound_by if c.sizing else "?"
         if c.sizing and c.sizing.exceeds_ops_budget:
             bound += " (EXCEEDS OPS BUDGET)"
-        rows.append((
-            f"{msgs:,}", f"{c.database:,.2f}", f"{c.storage:,.2f}", f"{c.egress:,.2f}",
-            f"{c.compute:,.2f}", f"{c.total:,.2f}", f"{c.usd_per_million:.2f}", bound,
-        ))
-    show(rows, ["msgs/mo", "db", "storage", "egress", "compute", "total", "$/M", "bound by"])
+        rows.append(
+            (
+                f"{msgs:,}",
+                f"{c.database:,.2f}",
+                f"{c.storage:,.2f}",
+                f"{c.egress:,.2f}",
+                f"{c.compute:,.2f}",
+                f"{c.total:,.2f}",
+                f"{c.usd_per_million:.2f}",
+                bound,
+            )
+        )
+    show(
+        rows,
+        ["msgs/mo", "db", "storage", "egress", "compute", "total", "$/M", "bound by"],
+    )
 
     print("\nWhat retention costs. Same 100M msgs/mo fleet, 2 KiB payloads:\n")
     policies = (
         ("payload 1d / history 3d / dlq 3d  (Free)", FREE.retention),
         ("payload 3d / history 14d / dlq 30d  (Metered)", METERED.retention),
-        ("payload 7d / history 90d / dlq 90d  (hypothetical add-on)", Retention(7, 90, 90)),
+        (
+            "payload 7d / history 90d / dlq 90d  (hypothetical add-on)",
+            Retention(7, 90, 90),
+        ),
         ("payload 90d / history 90d / dlq 90d  (naive)", Retention(90, 90, 90)),
     )
     show(
         [
             (label, f"{c.total:,.2f}", f"{c.usd_per_million:.2f}")
             for label, ret in policies
-            for c in (fleet_cogs(100_000_000, TYPICAL_PAYLOAD_BYTES, TYPICAL_ATTEMPTS, ret),)
+            for c in (
+                fleet_cogs(100_000_000, TYPICAL_PAYLOAD_BYTES, TYPICAL_ATTEMPTS, ret),
+            )
         ],
         ["policy", "$/mo", "$/M"],
     )
@@ -190,7 +206,13 @@ def section_monte_carlo(n_tenants: int = 2_000) -> None:
     print("Sampled population:\n")
     show(
         [
-            (label, f"{q[49]:,.0f}", f"{q[89]:,.0f}", f"{q[98]:,.0f}", f"{data[-1]:,.0f}")
+            (
+                label,
+                f"{q[49]:,.0f}",
+                f"{q[89]:,.0f}",
+                f"{q[98]:,.0f}",
+                f"{data[-1]:,.0f}",
+            )
             for label, data in (("messages/mo", vols), ("payload bytes", pays))
             for q in (statistics.quantiles(data, n=100),)
         ],
@@ -198,14 +220,21 @@ def section_monte_carlo(n_tenants: int = 2_000) -> None:
     )
     total_msgs = sum(vols)
     print(f"\n  fleet total: {total_msgs:,.0f} messages/month")
-    print(f"  top 1% of tenants generate "
-          f"{sum(vols[-(n_tenants // 100):]) / total_msgs:.1%} of all traffic")
+    print(
+        f"  top 1% of tenants generate "
+        f"{sum(vols[-(n_tenants // 100) :]) / total_msgs:.1%} of all traffic"
+    )
 
     revenue = 0.0
     plan_counts: dict[str, int] = {}
     plan_revenue: dict[str, float] = {}
-    weighted = {"retention_history": 0.0, "retention_payload": 0.0,
-                "retention_dlq": 0.0, "payload": 0.0, "attempts": 0.0}
+    weighted = {
+        "retention_history": 0.0,
+        "retention_payload": 0.0,
+        "retention_dlq": 0.0,
+        "payload": 0.0,
+        "attempts": 0.0,
+    }
 
     for msgs, payload, attempts in tenants:
         plan, price = cheapest_plan_for(msgs, payload, attempts)
@@ -242,18 +271,24 @@ def section_monte_carlo(n_tenants: int = 2_000) -> None:
         ["plan", "tenants", "revenue $/mo", "% of rev", "ARPU $"],
     )
 
-    print(f"\nTraffic-weighted means: payload={mean_payload:,.0f} B, "
-          f"attempts={mean_attempts:.2f}, history={mean_retention.history_days:.1f} d")
+    print(
+        f"\nTraffic-weighted means: payload={mean_payload:,.0f} B, "
+        f"attempts={mean_attempts:.2f}, history={mean_retention.history_days:.1f} d"
+    )
     print(f"\n{'MRR':>22}: ${revenue:>12,.2f}")
-    print(f"{'COGS':>22}: ${cogs.total:>12,.2f}   (db {cogs.database:,.0f} / "
-          f"storage {cogs.storage:,.0f} / egress {cogs.egress:,.0f} / "
-          f"compute {cogs.compute:,.0f})")
+    print(
+        f"{'COGS':>22}: ${cogs.total:>12,.2f}   (db {cogs.database:,.0f} / "
+        f"storage {cogs.storage:,.0f} / egress {cogs.egress:,.0f} / "
+        f"compute {cogs.compute:,.0f})"
+    )
     margin = (revenue - cogs.total) / revenue
     print(f"{'gross margin':>22}: {margin:>12.1%}")
     print(f"{'COGS $/M messages':>22}: ${cogs.usd_per_million:>12.2f}")
     print(f"{'blended price $/M':>22}: ${revenue / total_msgs * 1e6:>12.2f}")
-    print(f"{'free-tier tenants':>22}: {plan_counts.get(FREE.name, 0):>12,} "
-          f"({plan_counts.get(FREE.name, 0) / n_tenants:.0%})")
+    print(
+        f"{'free-tier tenants':>22}: {plan_counts.get(FREE.name, 0):>12,} "
+        f"({plan_counts.get(FREE.name, 0) / n_tenants:.0%})"
+    )
 
     # Same population, same prices, on the optimised write path. Pricing cannot
     # fix a cost problem; engineering can. Splitting the two assertions keeps
@@ -266,8 +301,10 @@ def section_monte_carlo(n_tenants: int = 2_000) -> None:
     today_w = m.DEFAULT_RESOURCES.writes_per_message
     opt_w = OPTIMISED_RESOURCES.writes_per_message
     print(f"\n{f'margin, write path = {today_w}':>26}: {margin:>8.1%}  (today)")
-    print(f"{f'margin, write path = {opt_w}':>26}: {margin_opt:>8.1%}  "
-          f"(batched attempt insert, conditional NOTIFY)")
+    print(
+        f"{f'margin, write path = {opt_w}':>26}: {margin_opt:>8.1%}  "
+        f"(batched attempt insert, conditional NOTIFY)"
+    )
 
     if check(margin > 0.40, "current write path is gross-margin viable (>40%)"):
         print("  -> PASS: viable today at these prices, but not comfortable.")
@@ -277,7 +314,9 @@ def section_monte_carlo(n_tenants: int = 2_000) -> None:
         print("  -> PASS: 60%+ is reachable without raising prices. The gap between")
         print("     these two rows is an engineering task, not a pricing decision.")
     else:
-        print(f"  -> FAIL: even at 5 writes/message the model only reaches {margin_opt:.1%};")
+        print(
+            f"  -> FAIL: even at 5 writes/message the model only reaches {margin_opt:.1%};"
+        )
         print("     the prices, not the write path, are the problem.")
 
 
@@ -311,11 +350,19 @@ def section_inhouse_crossover() -> None:
     show(rows, ["msgs/mo", "metered $/mo", "position"])
 
     target_price = METERED.revenue(10_000_000, TYPICAL_PAYLOAD_BYTES, TYPICAL_ATTEMPTS)
-    print(f"\n  Target-segment ceiling: 10M msgs/mo bills ${target_price:.2f}/mo, against")
-    print(f"  the cheapest credible in-house cost of ${INHOUSE_USD_PER_MONTH_LOW:.0f}/mo.")
-    if check(target_price < INHOUSE_USD_PER_MONTH_LOW,
-             "cheaper than the cheapest in-house estimate up to 10M msgs/mo"):
-        print("  -> PASS: everyone in the target segment saves money by not self-hosting.")
+    print(
+        f"\n  Target-segment ceiling: 10M msgs/mo bills ${target_price:.2f}/mo, against"
+    )
+    print(
+        f"  the cheapest credible in-house cost of ${INHOUSE_USD_PER_MONTH_LOW:.0f}/mo."
+    )
+    if check(
+        target_price < INHOUSE_USD_PER_MONTH_LOW,
+        "cheaper than the cheapest in-house estimate up to 10M msgs/mo",
+    ):
+        print(
+            "  -> PASS: everyone in the target segment saves money by not self-hosting."
+        )
     else:
         print("  -> FAIL: part of the target segment is better off self-hosting.")
 
@@ -329,10 +376,14 @@ def section_correctness() -> None:
     hr("4. CORRECTNESS CHECKS")
     db_rate = worst_cell_usd_per_million()
     db_rate_underfilled = worst_cell_usd_per_million(min_fill=0.5)
-    print("Database rate at full cells (applies at fleet scale): "
-          f"${db_rate:.2f}/M messages")
-    print(f"Database rate at half-empty cells (small fleet, early days): "
-          f"${db_rate_underfilled:.2f}/M messages\n")
+    print(
+        "Database rate at full cells (applies at fleet scale): "
+        f"${db_rate:.2f}/M messages"
+    )
+    print(
+        f"Database rate at half-empty cells (small fleet, early days): "
+        f"${db_rate_underfilled:.2f}/M messages\n"
+    )
 
     payload_grid = [1] + [i * KIB for i in range(1, 1025)]  # 1 B .. 1 MiB
     attempt_grid = [1.0, 1.5, 2.0, 3.0, 5.0]
@@ -361,16 +412,24 @@ def section_correctness() -> None:
         _, violations, tightest = sweep(rejected)
         deficit, _, payload, att = tightest
         print(f"  {rejected.name}: {violations:,} loss-making combinations")
-        print(f"    worst witness: payload={payload:,} B, attempts={att}, "
-              f"deficit ${-deficit * 1e6:,.2f}/M")
+        print(
+            f"    worst witness: payload={payload:,} B, attempts={att}, "
+            f"deficit ${-deficit * 1e6:,.2f}/M"
+        )
         check(violations > 0, f"{rejected.name} shown unsound")
     print("  -> CONFIRMED: a single per-message price cannot track a cost that has")
     print("     both a fixed per-message term and a per-byte term.")
 
     # --- Check 2 -----------------------------------------------------------
-    print("\nCheck 2: the two-part tariff is profitable across the whole admissible space.")
-    print("  Exhaustive sweep, not a spot check: every payload size and attempt rate on")
-    print("  the Metered plan. Marginal cost includes the storage-forced-cell surcharge,")
+    print(
+        "\nCheck 2: the two-part tariff is profitable across the whole admissible space."
+    )
+    print(
+        "  Exhaustive sweep, not a spot check: every payload size and attempt rate on"
+    )
+    print(
+        "  the Metered plan. Marginal cost includes the storage-forced-cell surcharge,"
+    )
     print("  so storage-bound shapes (big payloads, long DLQ) are priced honestly.")
     total_checked = 0
     total_violations = 0
@@ -383,11 +442,15 @@ def section_correctness() -> None:
     print(f"  swept {total_checked:,} combinations")
     d, name, payload, att = overall_tightest
     if check(total_violations == 0, "two-part tariff profitable everywhere"):
-        print(f"  -> PASS. Tightest margin ${d * 1e6:,.2f}/M at "
-              f"{name}, payload={payload:,} B, attempts={att}")
+        print(
+            f"  -> PASS. Tightest margin ${d * 1e6:,.2f}/M at "
+            f"{name}, payload={payload:,} B, attempts={att}"
+        )
     else:
-        print(f"  -> FAIL: {total_violations:,} loss-making combinations. Worst: {name}, "
-              f"payload={payload:,} B, attempts={att}, deficit ${-d * 1e6:,.2f}/M")
+        print(
+            f"  -> FAIL: {total_violations:,} loss-making combinations. Worst: {name}, "
+            f"payload={payload:,} B, attempts={att}, deficit ${-d * 1e6:,.2f}/M"
+        )
 
     # --- Check 3 -----------------------------------------------------------
     print("\nCheck 3: a single free tenant's worst-case cost is bounded.")
@@ -395,12 +458,16 @@ def section_correctness() -> None:
     free_worst = (cap / 5.0) * marginal_cost_per_message(
         MAX_PAYLOAD_BYTES, 5.0, FREE.retention, db_usd_per_million=db_rate
     )
-    print(f"  hard cap {cap:,.0f} delivery attempts/month, enforced with 429 rather than")
+    print(
+        f"  hard cap {cap:,.0f} delivery attempts/month, enforced with 429 rather than"
+    )
     print("  overage, so a free tenant can never generate an unbounded bill or an")
     print("  unbounded cost. Worst case is every attempt carrying a 1 MiB payload:")
     print(f"  {cap / 5:,.0f} messages x 5 attempts x 1 MiB = ${free_worst:,.2f}/mo")
     if check(free_worst <= 25.0, "free tier cost bounded"):
-        print("  -> PASS: an abusive free tenant costs less than one paying tenant earns.")
+        print(
+            "  -> PASS: an abusive free tenant costs less than one paying tenant earns."
+        )
     else:
         print("  -> FAIL: the free tier is unbounded enough to be farmed.")
 
@@ -418,8 +485,10 @@ def section_correctness() -> None:
     if check(not inversions, "no billing cliffs"):
         print("  -> PASS: swept 1k..1B messages at 2% steps; price never decreases.")
     else:
-        print(f"  -> FAIL: {len(inversions)} volumes where sending MORE costs LESS. "
-              f"First at {inversions[0][0]:,.0f} msgs.")
+        print(
+            f"  -> FAIL: {len(inversions)} volumes where sending MORE costs LESS. "
+            f"First at {inversions[0][0]:,.0f} msgs."
+        )
 
     # Monotonicity in payload size and attempts needs no check anymore:
     # Metered revenue is linear in both (one rate, one data fee, no brackets),
@@ -433,15 +502,25 @@ def section_correctness() -> None:
     rows = []
     for vol in (10_000, 30_000, 100_000, 1_000_000, 10_000_000, 100_000_000):
         plan, ours = cheapest_plan_for(vol, TYPICAL_PAYLOAD_BYTES, TYPICAL_ATTEMPTS)
-        theirs = qstash.base_usd_per_month + max(
-            0.0, vol * TYPICAL_ATTEMPTS - qstash.free_per_month
-        ) / 1e6 * qstash.usd_per_million
+        theirs = (
+            qstash.base_usd_per_month
+            + max(0.0, vol * TYPICAL_ATTEMPTS - qstash.free_per_month)
+            / 1e6
+            * qstash.usd_per_million
+        )
         if ours > theirs + 1e-9:
             lost += 1
         saving = (theirs - ours) / theirs if theirs else 0.0
         flag = "" if ours <= theirs + 1e-9 else "  <-- LOSES"
-        rows.append((f"{vol:,}", plan.name, f"{ours:,.2f}", f"{theirs:,.2f}",
-                     f"{saving:.0%}{flag}"))
+        rows.append(
+            (
+                f"{vol:,}",
+                plan.name,
+                f"{ours:,.2f}",
+                f"{theirs:,.2f}",
+                f"{saving:.0%}{flag}",
+            )
+        )
     show(rows, ["msgs/mo", "plan", "stafett $", "qstash $", "saving"])
     if check(lost == 0, "undercuts QStash at every tested volume"):
         print("  -> PASS.")
@@ -449,7 +528,9 @@ def section_correctness() -> None:
         print(f"  -> FAIL: more expensive than QStash at {lost} of the tested volumes.")
 
     # --- Check 6 -----------------------------------------------------------
-    print("\nCheck 6: the metered rate still clears COGS at the largest servable fleet.")
+    print(
+        "\nCheck 6: the metered rate still clears COGS at the largest servable fleet."
+    )
     floor_rate = METERED.usd_per_million_attempts
     # Largest fleet the 8-cell ops budget can carry, at today's write path.
     # The binding constraint is whichever runs out first: cell throughput, or
@@ -463,38 +544,63 @@ def section_correctness() -> None:
     )
     ceiling = min(throughput_ceiling, storage_ceiling)
     bound = "storage" if storage_ceiling < throughput_ceiling else "throughput"
-    big = fleet_cogs(ceiling, TYPICAL_PAYLOAD_BYTES, TYPICAL_ATTEMPTS, METERED.retention)
+    big = fleet_cogs(
+        ceiling, TYPICAL_PAYLOAD_BYTES, TYPICAL_ATTEMPTS, METERED.retention
+    )
     assert big.sizing is not None
     servable = big.sizing.cells <= m.MAX_CELLS and not big.sizing.exceeds_ops_budget
     check(servable, "ceiling fleet actually fits inside the cell ops budget")
-    print(f"  the {m.MAX_CELLS}-cell ops budget caps the fleet at {ceiling:,.0f} msgs/mo "
-          f"({bound}-bound)")
-    print(f"  sized at {big.sizing.cells} x {big.sizing.plan.name} "
-          f"({'fits' if servable else 'DOES NOT FIT'} the ops budget)")
-    print(f"  metered rate ${floor_rate:.2f}/M vs COGS ${big.usd_per_million:.2f}/M "
-          f"at that ceiling")
-    if check(floor_rate > big.usd_per_million, "metered rate above COGS at the ceiling"):
-        print(f"  -> PASS: margin at the ceiling is "
-              f"{(floor_rate - big.usd_per_million) / floor_rate:.0%}.")
+    print(
+        f"  the {m.MAX_CELLS}-cell ops budget caps the fleet at {ceiling:,.0f} msgs/mo "
+        f"({bound}-bound)"
+    )
+    print(
+        f"  sized at {big.sizing.cells} x {big.sizing.plan.name} "
+        f"({'fits' if servable else 'DOES NOT FIT'} the ops budget)"
+    )
+    print(
+        f"  metered rate ${floor_rate:.2f}/M vs COGS ${big.usd_per_million:.2f}/M "
+        f"at that ceiling"
+    )
+    if check(
+        floor_rate > big.usd_per_million, "metered rate above COGS at the ceiling"
+    ):
+        print(
+            f"  -> PASS: margin at the ceiling is "
+            f"{(floor_rate - big.usd_per_million) / floor_rate:.0%}."
+        )
     else:
         print("  -> FAIL: the largest customers are served at a loss.")
     print(f"  NOTE: growing past {ceiling / 1e6:,.0f}M msgs/mo needs the write-path")
-    print("  optimisation (section 5b), not more cells. Reaching that scale requires it.")
+    print(
+        "  optimisation (section 5b), not more cells. Reaching that scale requires it."
+    )
 
     # --- Check 7 -----------------------------------------------------------
     print("\nCheck 7: the single rate absorbs the underfill penalty of early days.")
     print("  Small fleets run half-empty cells, and with one rate there is no top")
     print("  bracket to hide that in: the same $8/M has to cover it.")
-    underfilled_cost = marginal_cost_per_message(
-        TYPICAL_PAYLOAD_BYTES, TYPICAL_ATTEMPTS, METERED.retention,
-        db_usd_per_million=db_rate_underfilled,
-    ) * 1e6
-    rate_price = METERED.price_per_message(TYPICAL_PAYLOAD_BYTES, TYPICAL_ATTEMPTS) * 1e6
-    print(f"  ${rate_price:.2f}/M with data fee, vs ${underfilled_cost:.2f}/M cost "
-          f"at half-empty cells")
+    underfilled_cost = (
+        marginal_cost_per_message(
+            TYPICAL_PAYLOAD_BYTES,
+            TYPICAL_ATTEMPTS,
+            METERED.retention,
+            db_usd_per_million=db_rate_underfilled,
+        )
+        * 1e6
+    )
+    rate_price = (
+        METERED.price_per_message(TYPICAL_PAYLOAD_BYTES, TYPICAL_ATTEMPTS) * 1e6
+    )
+    print(
+        f"  ${rate_price:.2f}/M with data fee, vs ${underfilled_cost:.2f}/M cost "
+        f"at half-empty cells"
+    )
     if check(rate_price > underfilled_cost, "single rate covers underfilled cells"):
-        print(f"  -> PASS: margin {(rate_price - underfilled_cost) / rate_price:.0%} "
-              f"even with cells half empty.")
+        print(
+            f"  -> PASS: margin {(rate_price - underfilled_cost) / rate_price:.0%} "
+            f"even with cells half empty."
+        )
     else:
         print("  -> FAIL: early-stage fleets lose money on every message.")
 
@@ -507,8 +613,10 @@ def section_correctness() -> None:
     waiver_cost = waiver_msgs * marginal_cost_per_message(
         MAX_PAYLOAD_BYTES, 1.0, METERED.retention, db_usd_per_million=db_rate
     )
-    print(f"  {waiver_msgs:,.0f} messages x 1 MiB = ${waiver_cost:.2f}/mo per tenant, "
-          f"and those attempts still bill at the rate.")
+    print(
+        f"  {waiver_msgs:,.0f} messages x 1 MiB = ${waiver_cost:.2f}/mo per tenant, "
+        f"and those attempts still bill at the rate."
+    )
     if check(waiver_cost <= 0.25, "data-fee allowance cost bounded per tenant"):
         print("  -> PASS: the allowance is marketing that costs cents.")
     else:
@@ -525,7 +633,9 @@ def section_sensitivity() -> None:
     floor_rate = METERED.usd_per_million_attempts
 
     print("5a. Postgres sustained write TPS. Not vendor-published and not yet")
-    print("    benchmarked, so it is swept 10x in each direction. Fleet: 100M msgs/mo.\n")
+    print(
+        "    benchmarked, so it is swept 10x in each direction. Fleet: 100M msgs/mo.\n"
+    )
     rows = []
     original = u.MPG_PLANS
     try:
@@ -535,11 +645,17 @@ def section_sensitivity() -> None:
                 for p in original
             )
             u.MPG_PLANS = m.MPG_PLANS = plans
-            c = fleet_cogs(100_000_000, TYPICAL_PAYLOAD_BYTES, TYPICAL_ATTEMPTS, METERED.retention)
-            rows.append((
-                f"{mult:.2f}x", f"{c.total:,.2f}", f"{c.usd_per_million:.2f}",
-                f"{(floor_rate - c.usd_per_million) / floor_rate:.1%}",
-            ))
+            c = fleet_cogs(
+                100_000_000, TYPICAL_PAYLOAD_BYTES, TYPICAL_ATTEMPTS, METERED.retention
+            )
+            rows.append(
+                (
+                    f"{mult:.2f}x",
+                    f"{c.total:,.2f}",
+                    f"{c.usd_per_million:.2f}",
+                    f"{(floor_rate - c.usd_per_million) / floor_rate:.1%}",
+                )
+            )
     finally:
         u.MPG_PLANS = m.MPG_PLANS = original
     show(rows, ["tps mult", "COGS $/mo", "$/M", "margin @ rate"])
@@ -550,13 +666,23 @@ def section_sensitivity() -> None:
     rows = []
     for w in (12, 10, 8, 6, 5, 4):
         res = replace(m.DEFAULT_RESOURCES, writes_per_message=w)
-        c = fleet_cogs(100_000_000, TYPICAL_PAYLOAD_BYTES, TYPICAL_ATTEMPTS, METERED.retention, res)
-        marker = "<- today" if w == m.DEFAULT_RESOURCES.writes_per_message else (
-            "<- optimised" if w == OPTIMISED_RESOURCES.writes_per_message else "")
-        rows.append((
-            w, f"{c.total:,.2f}", f"{c.usd_per_million:.2f}",
-            f"{(floor_rate - c.usd_per_million) / floor_rate:.1%}", marker,
-        ))
+        c = fleet_cogs(
+            100_000_000, TYPICAL_PAYLOAD_BYTES, TYPICAL_ATTEMPTS, METERED.retention, res
+        )
+        marker = (
+            "<- today"
+            if w == m.DEFAULT_RESOURCES.writes_per_message
+            else ("<- optimised" if w == OPTIMISED_RESOURCES.writes_per_message else "")
+        )
+        rows.append(
+            (
+                w,
+                f"{c.total:,.2f}",
+                f"{c.usd_per_million:.2f}",
+                f"{(floor_rate - c.usd_per_million) / floor_rate:.1%}",
+                marker,
+            )
+        )
     show(rows, ["writes/msg", "COGS $/mo", "$/M", "margin @ rate", ""])
 
     print("\n5c. Mean payload size. Drives storage and egress, not throughput.\n")
@@ -565,10 +691,14 @@ def section_sensitivity() -> None:
         c = fleet_cogs(100_000_000, payload, TYPICAL_ATTEMPTS, METERED.retention)
         # Bigger payloads pay the data fee, so compare against the two-part price.
         price = METERED.price_per_message(payload, TYPICAL_ATTEMPTS) * 1e6
-        rows.append((
-            f"{payload:,}", f"{c.total:,.2f}", f"{c.usd_per_million:.2f}",
-            f"{(price - c.usd_per_million) / price:.1%}",
-        ))
+        rows.append(
+            (
+                f"{payload:,}",
+                f"{c.total:,.2f}",
+                f"{c.usd_per_million:.2f}",
+                f"{(price - c.usd_per_million) / price:.1%}",
+            )
+        )
     show(rows, ["payload B", "COGS $/mo", "$/M", "margin @ price"])
     print("\n    Margin holds as payloads grow only because of the per-GB data fee.")
     print("    Under a single per-message price this column goes negative (check 1).")
@@ -582,7 +712,9 @@ def main() -> int:
     section_sensitivity()
     hr("RESULT")
     if FAILURES:
-        print(f"{len(FAILURES)} CHECK(S) FAILED. The price model is not sound as written:")
+        print(
+            f"{len(FAILURES)} CHECK(S) FAILED. The price model is not sound as written:"
+        )
         for f in FAILURES:
             print(f"  - {f}")
         return 1

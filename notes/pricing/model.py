@@ -136,7 +136,9 @@ class Retention:
     dlq_days: float  # payloads of dead jobs, so they stay replayable
 
     def __post_init__(self) -> None:
-        assert self.dlq_days >= self.payload_days, "DLQ window must cover the payload window"
+        assert self.dlq_days >= self.payload_days, (
+            "DLQ window must cover the payload window"
+        )
 
 
 def gb_months_per_message(
@@ -150,10 +152,14 @@ def gb_months_per_message(
     Three terms: every payload for the short replay window, dead payloads for
     the longer DLQ window, and metadata for the advertised history window.
     """
-    metadata_bytes = res.job_row_bytes + res.job_index_bytes + attempts * res.attempt_row_bytes
+    metadata_bytes = (
+        res.job_row_bytes + res.job_index_bytes + attempts * res.attempt_row_bytes
+    )
     logical = (
         payload_bytes * (retention.payload_days / 30.0)
-        + payload_bytes * res.dead_rate * ((retention.dlq_days - retention.payload_days) / 30.0)
+        + payload_bytes
+        * res.dead_rate
+        * ((retention.dlq_days - retention.payload_days) / 30.0)
         + metadata_bytes * (retention.history_days / 30.0)
     )
     return logical * res.storage_amplification * res.provisioning_headroom / GB_DECIMAL
@@ -189,7 +195,9 @@ MAX_CELLS = 8
 # does not capture. Priced at the cheapest plan per cell. Without this term the
 # floor-price proof understates database cost for storage-heavy shapes (large
 # payloads on long DLQ retention) by up to ~6x.
-STORAGE_CELL_USD_PER_GB_MONTH = min(p.usd_per_month for p in MPG_PLANS) / MAX_GB_PER_CELL
+STORAGE_CELL_USD_PER_GB_MONTH = (
+    min(p.usd_per_month for p in MPG_PLANS) / MAX_GB_PER_CELL
+)
 
 
 def cell_capacity_messages_per_month(
@@ -231,7 +239,9 @@ def size_cells(
     best: CellSizing | None = None
     fallback: CellSizing | None = None
     for plan in MPG_PLANS:
-        by_throughput = ceil(messages_per_month / cell_capacity_messages_per_month(plan, res))
+        by_throughput = ceil(
+            messages_per_month / cell_capacity_messages_per_month(plan, res)
+        )
         by_storage = ceil(provisioned_gb / MAX_GB_PER_CELL)
         cells = max(1, by_throughput, by_storage)
         sizing = CellSizing(
@@ -314,7 +324,8 @@ def fleet_cogs(
     )
     sizing = size_cells(messages_per_month, provisioned_gb, res)
     egress_gb = (
-        messages_per_month * egress_bytes_per_message(mean_payload_bytes, mean_attempts, res)
+        messages_per_month
+        * egress_bytes_per_message(mean_payload_bytes, mean_attempts, res)
     ) / GB_DECIMAL
     return Cogs(
         database=sizing.usd_per_month,
@@ -346,11 +357,13 @@ def dedicated_cogs_per_tenant(
     """
     provisioned_gb = max(
         10.0,  # smallest sane provisioned volume
-        messages_per_month * gb_months_per_message(mean_payload_bytes, mean_attempts, retention, res),
+        messages_per_month
+        * gb_months_per_message(mean_payload_bytes, mean_attempts, retention, res),
     )
     sizing = size_cells(messages_per_month, provisioned_gb, res)
     egress_gb = (
-        messages_per_month * egress_bytes_per_message(mean_payload_bytes, mean_attempts, res)
+        messages_per_month
+        * egress_bytes_per_message(mean_payload_bytes, mean_attempts, res)
     ) / GB_DECIMAL
     return Cogs(
         database=sizing.usd_per_month,
@@ -412,7 +425,11 @@ def marginal_cost_per_message(
     storage = gb_months_per_message(payload_bytes, attempts, retention, res) * (
         MPG_STORAGE_USD_PER_GB_MONTH + STORAGE_CELL_USD_PER_GB_MONTH
     )
-    egress = egress_bytes_per_message(payload_bytes, attempts, res) / GB_DECIMAL * EGRESS_USD_PER_GB
+    egress = (
+        egress_bytes_per_message(payload_bytes, attempts, res)
+        / GB_DECIMAL
+        * EGRESS_USD_PER_GB
+    )
     return storage + egress + db_usd_per_million / 1_000_000
 
 
@@ -471,8 +488,10 @@ class PriceModel:
         if self.chunk_bytes is not None:
             # Rejected candidate: size priced by chunking rather than a data fee.
             units *= max(1, ceil(payload_bytes / self.chunk_bytes))
-        billed = max(0.0, units - self.included_attempts) / 1_000_000 * (
-            self.usd_per_million_attempts
+        billed = (
+            max(0.0, units - self.included_attempts)
+            / 1_000_000
+            * (self.usd_per_million_attempts)
         )
         if self.chunk_bytes is not None:
             return billed
@@ -487,7 +506,10 @@ class PriceModel:
         if self.chunk_bytes is not None:
             chunks = max(1, ceil(payload_bytes / self.chunk_bytes))
             return attempts * chunks * rate / 1_000_000
-        return attempts * rate / 1_000_000 + attempts * payload_bytes / GB_DECIMAL * self.usd_per_gb
+        return (
+            attempts * rate / 1_000_000
+            + attempts * payload_bytes / GB_DECIMAL * self.usd_per_gb
+        )
 
 
 # One metered rate. No volume brackets, deliberately.
