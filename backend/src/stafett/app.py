@@ -48,7 +48,7 @@ from stafett.adapters.queue.memory import InMemoryAttemptHistory, InMemoryTenant
 from stafett.adapters.queue.memory_reads import InMemoryJobReadModel
 from stafett.adapters.web import routes as web_routes
 from stafett.adapters.web.deps import ControlPlane, LoginServices
-from stafett.adapters.web.security import (
+from stafett.adapters.web.middleware import (
     ImmutableStaticFiles,
     RequestSizeLimitMiddleware,
     SecurityHeadersMiddleware,

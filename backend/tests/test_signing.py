@@ -19,11 +19,9 @@ from standardwebhooks.webhooks import (
 )
 
 from stafett.adapters.http import HttpxCallbackClient, StandardWebhooksSigner
-from stafett.adapters.queue import (
-    InMemoryBackend,
-    PollingWorker,
-)
+from stafett.adapters.queue import InMemoryBackend
 from stafett.domain.jobs import DeliveryService, Job, JobStatus, RetryPolicy, TenantId
+from tests.polling import PollingWorker
 
 # Official Standard Webhooks Python golden vector
 # (libraries/python/tests/test_webhooks.py::test_sign_function).

@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import Message, Receive, Scope, Send
 
-from stafett.adapters.web.security import (
+from stafett.adapters.web.middleware import (
     MAX_REQUEST_BYTES,
     RequestSizeLimitMiddleware,
     _content_length,

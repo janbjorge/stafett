@@ -1,0 +1,76 @@
+"""Public marketing pages, docs, and the API explorer."""
+
+from __future__ import annotations
+
+from fastapi import HTTPException, Request
+from fastapi.responses import HTMLResponse, Response
+from markdown_it import MarkdownIt
+
+from stafett.adapters.web import docs as docs_source
+from stafett.adapters.web.routes._shared import _render, public_router, router
+
+_markdown = MarkdownIt("commonmark", {"html": False, "linkify": True}).enable("table")
+
+
+@public_router.get("/")
+async def landing(request: Request) -> HTMLResponse:
+    return await _render(request, "landing.html", with_csrf=False)
+
+
+@public_router.get("/about")
+async def about(request: Request) -> HTMLResponse:
+    return await _render(request, "about.html", with_csrf=False)
+
+
+@public_router.get("/pricing")
+async def pricing(request: Request) -> HTMLResponse:
+    return await _render(request, "pricing.html", with_csrf=False)
+
+
+@public_router.get("/abuse")
+async def abuse(request: Request) -> HTMLResponse:
+    """Where the delivery User-Agent points (ADR 0034).
+
+    A destination operator reaching this page is not a customer and may be
+    having a bad day, so it stays reachable without a session and says what to
+    send us and how to stop the traffic themselves.
+    """
+    return await _render(request, "abuse.html", with_csrf=False)
+
+
+@public_router.get("/docs")
+async def docs_index(request: Request) -> Response:
+    pages = docs_source.available()
+    if not pages:
+        raise HTTPException(status_code=404, detail="documentation is not bundled")
+    return await _docs_page(request, pages[0].slug)
+
+
+@public_router.get("/docs/{slug}")
+async def docs_page(request: Request, slug: str) -> Response:
+    return await _docs_page(request, slug)
+
+
+@router.get("/api-docs")
+async def api_docs(request: Request) -> HTMLResponse:
+    """Serve the OpenAPI explorer with vendored assets.
+
+    Registered here rather than left to FastAPI so the page can reference the
+    Swagger bundle on our own origin and keep its boot call out of the markup.
+    """
+    return await _render(request, "api_docs.html", with_csrf=False)
+
+
+async def _docs_page(request: Request, slug: str) -> Response:
+    pages = docs_source.available()
+    page = next((item for item in pages if item.slug == slug), None)
+    if page is None:
+        raise HTTPException(status_code=404, detail="documentation page not found")
+
+    content = _markdown.render(docs_source.read(page))
+    return await _render(
+        request,
+        "docs.html",
+        page_title=page.title,
+        content=content,
+    )

@@ -25,7 +25,7 @@ import logging
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from stafett.adapters.web.deps import LoginServices
-from stafett.adapters.web.security import (
+from stafett.adapters.web.session import (
     SESSION_TENANT_KEY,
     session_is_stale,
     session_issued_at,

@@ -28,7 +28,7 @@ from stafett.adapters.persistence.accounts import (
     MemoryLoginTokenRepository,
 )
 from stafett.adapters.persistence.auth_attempts import MemoryAuthAttempts
-from stafett.adapters.web.security import (
+from stafett.adapters.web.session import (
     ABSOLUTE_SESSION_LIFETIME,
     IDLE_SESSION_TIMEOUT,
     SESSION_ISSUED_AT_KEY,
@@ -451,7 +451,7 @@ def test_a_revocation_lookup_that_raises_ends_the_session() -> None:
     import asyncio
 
     from stafett.adapters.web.deps import LoginServices
-    from stafett.adapters.web.security import SESSION_TENANT_KEY
+    from stafett.adapters.web.session import SESSION_TENANT_KEY
     from stafett.adapters.web.session_guard import SessionFreshnessMiddleware
     from stafett.domain.ratelimit import AuthThrottle
 
@@ -494,7 +494,7 @@ def test_the_guard_is_inert_when_login_services_are_missing() -> None:
     """An app assembled without login wiring must still serve, not 500."""
     import asyncio
 
-    from stafett.adapters.web.security import SESSION_TENANT_KEY
+    from stafett.adapters.web.session import SESSION_TENANT_KEY
     from stafett.adapters.web.session_guard import SessionFreshnessMiddleware
 
     class App:

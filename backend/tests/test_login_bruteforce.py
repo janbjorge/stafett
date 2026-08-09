@@ -21,7 +21,7 @@ from stafett.adapters.persistence.accounts import (
     MemoryLoginTokenRepository,
 )
 from stafett.adapters.persistence.auth_attempts import MemoryAuthAttempts
-from stafett.adapters.web.security import UNKNOWN_CLIENT, client_ip
+from stafett.adapters.web.session import UNKNOWN_CLIENT, client_ip
 from stafett.config import get_settings
 from stafett.domain.ratelimit import (
     AttemptScope,
