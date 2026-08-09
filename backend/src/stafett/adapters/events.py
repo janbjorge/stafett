@@ -16,13 +16,11 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
 
 import asyncpg
-import orjson
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from stafett.domain.jobs.models import JobId, TenantId
 
@@ -39,15 +37,19 @@ SSE_MEDIA_TYPE = "text/event-stream"
 SUBSCRIBER_BACKLOG = 16
 
 
-@dataclass(frozen=True, slots=True)
-class JobChanged:
+class JobChanged(BaseModel):
     """A job moved. Identifiers only, deliberately.
 
     Both subscribers re-read committed state when woken, so a status on the
     wire would only be a second version of the truth that could race the write
     it describes. Status also no longer lives on the row the trigger sees: the
     queue engine owns it.
+
+    This is also the NOTIFY payload's shape, so the trigger's JSON validates
+    straight into it rather than through a hand-written parse.
     """
+
+    model_config = ConfigDict(frozen=True)
 
     tenant_id: TenantId
     # Which job moved. The dashboard only needs the tenant, but a per-job API
@@ -91,25 +93,15 @@ class JobEventBroker:
         payload: object,
     ) -> None:
         """asyncpg listener callback. Malformed payloads are ignored."""
-        if not isinstance(payload, str):
+        if not isinstance(payload, str | bytes):
             return
         try:
-            decoded = orjson.loads(payload)
-        except orjson.JSONDecodeError:
-            return
-        if not isinstance(decoded, dict):
-            return
-
-        tenant = decoded.get("tenant_id")
-        job = decoded.get("job_id")
-        if not isinstance(tenant, str) or not isinstance(job, str):
-            return
-        try:
-            job_id = JobId(uuid.UUID(job))
-        except ValueError:
+            event = JobChanged.model_validate_json(payload)
+        except ValidationError:
+            # Not a shape we recognise: nothing to wake a subscriber with.
             return
 
-        self.publish(JobChanged(tenant_id=TenantId(tenant), job_id=job_id))
+        self.publish(event)
 
 
 @asynccontextmanager

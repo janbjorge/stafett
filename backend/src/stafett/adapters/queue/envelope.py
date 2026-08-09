@@ -6,55 +6,45 @@ job is delivered they should be gone. Keeping them in pgqueuer's payload gets
 both -- the engine deletes the queue row on success, and holds it with the row
 when a job fails (``on_failure="hold"``), which is exactly when a replay needs
 the request back.
+
+Pydantic owns both directions of the wire format. A queue row outlives the
+process that wrote it, so what comes back is untrusted input and gets validated
+like any other; unknown keys are dropped so an older writer's extra field
+cannot fail a decode.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import dataclass, field
+from typing import cast
 
-import orjson
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from stafett.domain.jobs.models import Job
 
 
-@dataclass(frozen=True, slots=True)
-class DeliveryEnvelope:
+class DeliveryEnvelope(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
     url: str
-    payload: object = None
-    headers: Mapping[str, str] = field(default_factory=dict)
+    payload: JsonValue = None
+    headers: dict[str, str] = Field(default_factory=dict)
     hop: int = 0
 
     @classmethod
     def from_job(cls, job: Job) -> DeliveryEnvelope:
         return cls(
+            # The domain types a payload as ``object`` so it stays free of
+            # Pydantic; everything that reaches here came through
+            # EnqueueRequest, which already constrained it to JSON.
+            payload=cast(JsonValue, job.payload),
             url=job.url,
-            payload=job.payload,
             headers=dict(job.headers),
             hop=job.hop,
         )
 
     def encode(self) -> bytes:
-        return orjson.dumps(
-            {
-                "url": self.url,
-                "payload": self.payload,
-                "headers": dict(self.headers),
-                "hop": self.hop,
-            }
-        )
+        return self.model_dump_json().encode()
 
     @classmethod
     def decode(cls, raw: bytes) -> DeliveryEnvelope:
-        decoded = orjson.loads(raw)
-        if not isinstance(decoded, dict):
-            raise ValueError("delivery envelope is not a JSON object")
-        headers = decoded.get("headers") or {}
-        if not isinstance(headers, dict):
-            raise ValueError("delivery envelope headers are not a JSON object")
-        return cls(
-            url=str(decoded["url"]),
-            payload=decoded.get("payload"),
-            headers={str(key): str(value) for key, value in headers.items()},
-            hop=int(decoded.get("hop", 0)),
-        )
+        return cls.model_validate_json(raw)

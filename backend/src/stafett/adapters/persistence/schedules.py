@@ -8,6 +8,7 @@ from datetime import datetime
 from typing import Protocol
 
 import asyncpg
+from pydantic import JsonValue, TypeAdapter
 
 from stafett.domain.jobs.models import TenantId
 from stafett.domain.schedules.cron import next_run_after
@@ -132,20 +133,22 @@ class ScheduleQueries:
         return tuple(claimed)
 
 
+# The two JSONB columns are the only part of a schedule row Postgres does not
+# type for us: everything else arrives as the column type declared in the
+# schema. Validate them rather than trusting the shape.
+_PAYLOAD: TypeAdapter[JsonValue] = TypeAdapter(JsonValue)
+_HEADERS = TypeAdapter(dict[str, str])
+
+
 def _schedule_from_record(row: asyncpg.Record) -> Schedule:
-    payload: object = row["payload"]
-    headers_raw: object = row["headers"]
-    if not isinstance(headers_raw, dict):
-        raise TypeError("stafett_schedules.headers must be a JSON object")
-    headers = {str(key): str(val) for key, val in headers_raw.items()}
     return Schedule(
         id=ScheduleId(row["id"]),
         tenant_id=TenantId(row["tenant_id"]),
         name=row["name"],
         cron_expression=row["cron_expression"],
         url=row["url"],
-        payload=payload,
-        headers=headers,
+        payload=_PAYLOAD.validate_python(row["payload"]),
+        headers=_HEADERS.validate_python(row["headers"]),
         priority=row["priority"],
         enabled=row["enabled"],
         next_run_at=row["next_run_at"],
