@@ -19,6 +19,7 @@ from stafett.adapters.web.routes._shared import (
     router,
 )
 from stafett.adapters.web.session import is_staff, log_out, operator_name
+from stafett.config import get_settings
 from stafett.domain.auth import MAX_TOKEN_NAME_LENGTH, ApiTokenId
 
 
@@ -172,4 +173,5 @@ async def _profile_view(
         dead_count=metrics.dead,
         is_staff=is_staff(request),
         delete_error=delete_error,
+        dev_impersonate_enabled=get_settings().email_log_links,
     )

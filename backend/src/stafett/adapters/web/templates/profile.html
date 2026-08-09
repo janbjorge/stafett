@@ -29,6 +29,22 @@
     with no account of its own. The account and payment sections below do not
     apply; usage still reads the default tenant, same as everywhere else.
   </div>
+  {% if dev_impersonate_enabled %}
+  <div class="notice">
+    Dev only, disappears once <span class="mono">STAFETT_EMAIL_LOG_LINKS</span>
+    is unset: become a customer account with no email round trip, to test
+    account-only pages like this one.
+  </div>
+  <form class="create-row" method="post" action="/app/impersonate">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="grow">
+      <div class="eyebrow field-label">Email to impersonate</div>
+      <input class="input mono" type="email" name="email"
+             placeholder="test@example.com" required>
+    </div>
+    <button class="btn" type="submit">Impersonate</button>
+  </form>
+  {% endif %}
   {% else %}
   <table>
     <tbody>

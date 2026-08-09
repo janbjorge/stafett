@@ -7,7 +7,7 @@ import secrets
 from typing import Annotated
 from urllib.parse import urlencode
 
-from fastapi import Form, Query, Request, status
+from fastapi import Form, HTTPException, Query, Request, status
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from stafett.adapters.email.messages import login_link_email
@@ -18,11 +18,13 @@ from stafett.adapters.web.routes._shared import (
     LoginServicesDependency,
     _check_csrf,
     _render,
+    _require_operator,
     router,
 )
 from stafett.adapters.web.session import (
     client_ip,
     is_authenticated,
+    is_staff,
     log_in,
     log_out,
     session_tenant,
@@ -327,6 +329,58 @@ async def verify_login(
     # Redirect rather than render, so the secret leaves the address bar and
     # never becomes a Referer on a page the account goes on to load.
     return RedirectResponse(target, status_code=status.HTTP_303_SEE_OTHER)
+
+
+@router.post("/app/impersonate")
+async def impersonate(
+    request: Request,
+    services: LoginServicesDependency,
+    email: Annotated[str, Form()] = "",
+    csrf: Annotated[str, Form()] = "",
+) -> Response:
+    """Staff-only dev shortcut: become a customer account with no email hop.
+
+    Only reachable from an already-authenticated operator-password session,
+    and only while ``STAFETT_EMAIL_LOG_LINKS`` is set — the same flag that
+    marks this deployment as having no real email provider (ADR 0037). Turning
+    that flag off turns this off too, on purpose: it has no place once real
+    customers exist.
+    """
+    _require_operator(request)
+    _check_csrf(request, csrf)
+
+    if not is_staff(request):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="already signed in as a customer account",
+        )
+    if not get_settings().email_log_links:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="not found",
+        )
+
+    try:
+        address = normalize_email(email)
+    except InvalidEmailAddressError as exc:
+        return no_store(await _login_page(request, next_url="/app", error=str(exc)))
+
+    try:
+        account = await services.accounts.impersonate(address)
+    except AccountDeletedError:
+        return no_store(
+            await _login_page(
+                request,
+                next_url="/app",
+                error=f"{address} is a deleted account and cannot be impersonated.",
+            )
+        )
+
+    log_in(request, str(account.email), tenant_id=str(account.tenant_id))
+    _log.info(
+        "staff impersonated account", extra={"account": _masked(str(account.email))}
+    )
+    return RedirectResponse("/app/profile", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.post("/logout")

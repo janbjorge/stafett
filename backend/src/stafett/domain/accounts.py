@@ -265,6 +265,32 @@ class AccountService:
             )
         )
 
+    async def impersonate(self, email: EmailAddress) -> Account:
+        """Log in as ``email`` without a link, minting the account if new.
+
+        Staff-only dev shortcut for a deployment with no email provider: skips
+        the ``request_login``/``redeem`` token round trip entirely. The caller
+        is responsible for checking that the session is staff before calling
+        this — there is no credential here, just an address.
+        """
+        now = utcnow()
+        account = await self.accounts.find_by_email(email)
+        if account is not None:
+            if account.deleted_at is not None:
+                raise AccountDeletedError()
+            await self.accounts.touch_login(account.id, now)
+            return account
+
+        return await self.accounts.ensure(
+            Account(
+                id=new_account_id(),
+                email=email,
+                tenant_id=new_tenant_id(),
+                created_at=now,
+                last_login_at=now,
+            )
+        )
+
     async def delete_account(self, tenant_id: TenantId) -> None:
         """Deactivate the account behind ``tenant_id`` (a light delete).
 
