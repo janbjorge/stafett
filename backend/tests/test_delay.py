@@ -14,10 +14,7 @@ from stafett.adapters.persistence import (
     open_connection,
     open_pool,
 )
-from stafett.adapters.queue import (
-    InMemoryBackend,
-    PollingWorker,
-)
+from stafett.adapters.queue import InMemoryBackend
 from stafett.adapters.queue.pgqueuer_backend import PgQueuerBackend
 from stafett.adapters.queue.pgqueuer_worker import register_delivery_entrypoint
 from stafett.domain.jobs import (
@@ -29,6 +26,7 @@ from stafett.domain.jobs import (
     RetryPolicy,
     TenantId,
 )
+from tests.polling import PollingWorker
 
 TENANT = TenantId("t1")
 SIGNER = StandardWebhooksSigner.from_secret("whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw")

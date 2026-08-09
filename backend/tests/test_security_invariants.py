@@ -28,7 +28,9 @@ from fastapi.routing import APIRoute
 
 from stafett.adapters.web import routes as web_routes
 
-PERSISTENCE = Path(web_routes.__file__).parents[1] / "persistence"
+# ``routes`` is a package: its own directory holds one module per route group.
+ROUTES_DIR = Path(web_routes.__file__).parent
+PERSISTENCE = ROUTES_DIR.parents[1] / "persistence"
 
 MUTATING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
@@ -299,55 +301,59 @@ def test_no_handler_derives_a_tenant_from_the_request() -> None:
     A ``TenantId`` built from a query parameter, form field, or header would let
     a caller pick whose data to read. The only construction in the web adapter
     is the one in ``current_tenant``, which reads the signed session.
+
+    ``routes`` is a package, one module per route group, so the AST walk below
+    covers every ``*.py`` file in it rather than a single module.
     """
-    source = Path(web_routes.__file__).read_text()
-    tree = ast.parse(source, filename=web_routes.__file__)
-
     offenders: list[str] = []
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-            continue
+    resolver: ast.FunctionDef | None = None
 
-        # Names bound from the session, e.g. ``tenant = session_tenant(request)``.
-        from_session = {
-            target.id
-            for assignment in ast.walk(node)
-            if isinstance(assignment, ast.Assign)
-            and isinstance(assignment.value, ast.Call)
-            and isinstance(assignment.value.func, ast.Name)
-            and assignment.value.func.id == "session_tenant"
-            for target in assignment.targets
-            if isinstance(target, ast.Name)
-        }
+    for path in sorted(ROUTES_DIR.glob("*.py")):
+        tree = ast.parse(path.read_text(), filename=str(path))
 
-        for call in ast.walk(node):
-            if (
-                not isinstance(call, ast.Call)
-                or not isinstance(call.func, ast.Name)
-                or call.func.id != "TenantId"
-            ):
+        for node in ast.walk(tree):
+            if isinstance(node, ast.FunctionDef) and node.name == "current_tenant":
+                resolver = node
+
+            if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
                 continue
-            argument = call.args[0] if call.args else None
-            built_from_session = (
-                isinstance(argument, ast.Name) and argument.id in from_session
-            ) or (
-                isinstance(argument, ast.Call)
-                and isinstance(argument.func, ast.Name)
-                and argument.func.id == "session_tenant"
-            )
-            if not built_from_session:
-                offenders.append(node.name)
+
+            # Names bound from the session, e.g. ``tenant = session_tenant(request)``.
+            from_session = {
+                target.id
+                for assignment in ast.walk(node)
+                if isinstance(assignment, ast.Assign)
+                and isinstance(assignment.value, ast.Call)
+                and isinstance(assignment.value.func, ast.Name)
+                and assignment.value.func.id == "session_tenant"
+                for target in assignment.targets
+                if isinstance(target, ast.Name)
+            }
+
+            for call in ast.walk(node):
+                if (
+                    not isinstance(call, ast.Call)
+                    or not isinstance(call.func, ast.Name)
+                    or call.func.id != "TenantId"
+                ):
+                    continue
+                argument = call.args[0] if call.args else None
+                built_from_session = (
+                    isinstance(argument, ast.Name) and argument.id in from_session
+                ) or (
+                    isinstance(argument, ast.Call)
+                    and isinstance(argument.func, ast.Name)
+                    and argument.func.id == "session_tenant"
+                )
+                if not built_from_session:
+                    offenders.append(node.name)
 
     assert offenders == [], (
         "these handlers build a TenantId from something other than the signed "
         f"session, which would let a caller choose whose data to touch: {offenders}"
     )
 
-    resolver = next(
-        node
-        for node in ast.walk(tree)
-        if isinstance(node, ast.FunctionDef) and node.name == "current_tenant"
-    )
+    assert resolver is not None, "current_tenant resolver not found in routes/*.py"
     called = {
         call.func.id
         for call in ast.walk(resolver)

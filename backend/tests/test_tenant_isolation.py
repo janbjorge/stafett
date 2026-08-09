@@ -27,7 +27,7 @@ from stafett.adapters.events import JobChanged, JobEventBroker
 from stafett.adapters.queue import InMemoryBackend
 from stafett.adapters.web.deps import ControlPlane
 from stafett.adapters.web.routes import job_event_stream
-from stafett.adapters.web.security import SESSION_TENANT_KEY
+from stafett.adapters.web.session import SESSION_TENANT_KEY
 from stafett.app import create_app
 from stafett.domain.jobs.models import (
     DEFAULT_TENANT_ID,

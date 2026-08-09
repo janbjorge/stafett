@@ -3,10 +3,7 @@ import httpx2
 from stafett import __version__
 from stafett.adapters.http import HttpxCallbackClient, StandardWebhooksSigner
 from stafett.adapters.http.callbacks import USER_AGENT
-from stafett.adapters.queue import (
-    InMemoryBackend,
-    PollingWorker,
-)
+from stafett.adapters.queue import InMemoryBackend
 from stafett.domain.jobs import (
     DeliveryDisposition,
     DeliveryService,
@@ -16,6 +13,7 @@ from stafett.domain.jobs import (
     TenantId,
 )
 from stafett.domain.jobs.models import HOP_HEADER, TENANT_HEADER
+from tests.polling import PollingWorker
 
 TENANT = TenantId("t1")
 OTHER_TENANT = TenantId("t2")

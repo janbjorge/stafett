@@ -50,3 +50,23 @@
   <td class="mono">{{ job.updated_at | relative }}</td>
 </tr>
 {%- endmacro %}
+
+{#
+  The DLQ row carries a bulk-select checkbox, the failure itself, and a
+  per-row replay action — none of which the ledger or overview rows need.
+#}
+{% macro dlq_row(job, max_attempts) -%}
+<tr>
+  <td><input type="checkbox" name="job_id" value="{{ job.id }}" aria-label="Select {{ job.id | short_id }}"></td>
+  <td class="mono">{{ job.id | short_id }}</td>
+  <td class="mono">{{ job.url | endpoint }}</td>
+  <td>{{ attempts(job.attempts, max_attempts) }}</td>
+  <td class="mono error-cell">{{ job.last_error or "—" }}</td>
+  <td class="mono">{{ job.died_at | relative }}</td>
+  {# formaction retargets the surrounding bulk form at this one job. #}
+  <td>
+    <button class="linkbtn" type="submit"
+            formaction="/app/jobs/{{ job.id }}/replay">Replay</button>
+  </td>
+</tr>
+{%- endmacro %}

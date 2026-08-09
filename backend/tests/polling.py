@@ -1,6 +1,9 @@
-"""Polling input adapter used by the in-memory slice.
+"""Polling shim for driving ``InMemoryBackend`` in tests.
 
-Production pgqueuer will drive ``DeliveryServicePort.deliver`` directly.
+Production pgqueuer drives ``DeliveryServicePort.deliver`` directly; nothing in
+the shipped app needs a poll loop. Tests that exercise delivery against the
+in-memory backend need something to pull due jobs and hand them to the
+delivery service, which is all this does.
 """
 
 from __future__ import annotations
