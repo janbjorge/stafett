@@ -105,7 +105,11 @@ documentation shell, so the OpenAPI explorer lives at `/api-docs`.
 
 **Commit straight to `main`.** No pull requests, no long-lived feature
 branches. Commit and push directly to `origin main`; pre-commit (ruff, mypy,
-pytest) still gates every commit.
+pytest) still gates every commit. Before committing, `git fetch origin` and
+make sure local `main` is up to date with `origin/main` (rebase onto it if
+not) — pushing from a stale base is how one agent's work clobbers another's.
+If a push is ever non-fast-forward, the only recovery is
+`git push --force-with-lease`; plain `--force` is banned, no exceptions.
 
 **Never invent crypto.** HMAC signing follows the Standard Webhooks spec (ADR 0016).
 
