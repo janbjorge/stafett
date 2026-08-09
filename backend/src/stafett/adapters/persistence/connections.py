@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Any
 
 import asyncpg
 import orjson
@@ -36,14 +35,12 @@ async def open_pool(
     *,
     min_size: int = 1,
     max_size: int = 10,
-    **connect_kwargs: Any,
 ) -> AsyncIterator[asyncpg.Pool]:
-    connect_kwargs = {**connect_kwargs, "init": install_orjson_codecs}
     async with asyncpg.create_pool(
         dsn,
         min_size=min_size,
         max_size=max_size,
-        **connect_kwargs,
+        init=install_orjson_codecs,
     ) as pool:
         yield pool
 

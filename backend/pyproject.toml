@@ -69,7 +69,27 @@ exclude_also = [
 
 [tool.mypy]
 strict = true
+disallow_any_explicit = true
 packages = ["stafett"]
+
+# Pydantic's own stubs type BaseModel/BaseSettings internals (__init__, etc.)
+# with Any, which trips disallow_any_explicit on every subclass regardless of
+# what the subclass itself declares. Scoped off only where that's the sole
+# source of the error (ADR 0006 mandates BaseModel at the API boundary).
+[[tool.mypy.overrides]]
+module = [
+    "stafett.config",
+    "stafett.adapters.api.schemas",
+    "stafett.adapters.events",
+    "stafett.adapters.queue.envelope",
+]
+disallow_any_explicit = false
+
+# FastAPI's own APIRoute.endpoint is typed Callable[..., Any]; matching it here
+# forces the same Callable[...] ellipsis, which mypy treats as an explicit Any.
+[[tool.mypy.overrides]]
+module = ["tests.test_security_invariants"]
+disallow_any_explicit = false
 
 [tool.ruff]
 target-version = "py314"

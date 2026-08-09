@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 import pytest
 from fastapi.testclient import TestClient
 
@@ -133,11 +131,11 @@ async def test_delivery_marks_unsafe_url_dead_without_posting(
     posts: list[str] = []
 
     class _Client:
-        async def post(self, url: str, **_: Any) -> object:
+        async def post(self, url: str, **_: object) -> object:
             posts.append(url)
             raise AssertionError("must not post to an unsafe url")
 
-    async def reject(_url: str, **_: Any) -> str:
+    async def reject(_url: str, **_: object) -> str:
         raise UnsafeUrlError("url targets a private or unsafe network")
 
     monkeypatch.setattr(

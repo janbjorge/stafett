@@ -14,7 +14,7 @@ import re
 import secrets
 from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass
-from typing import Annotated, Any
+from typing import Annotated
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, status
@@ -62,7 +62,7 @@ from stafett.domain.jobs.models import (
     TenantId,
     utcnow,
 )
-from stafett.domain.jobs.views import JobState
+from stafett.domain.jobs.views import JobState, StatusCounts
 from stafett.domain.ratelimit import AttemptScope, TooManyAttemptsError
 from stafett.domain.schedules.errors import (
     InvalidCronExpressionError,
@@ -167,7 +167,7 @@ async def _render(
     /,
     *,
     with_csrf: bool = True,
-    **context: Any,
+    **context: object,
 ) -> HTMLResponse:
     # Minting a CSRF token writes to the session, so the public landing page
     # opts out and stays cookie-free.
@@ -193,7 +193,7 @@ def _live_updates_available(request: Request) -> bool:
     return getattr(plane, "broker", None) is not None
 
 
-async def _fragment(template: str, /, **context: Any) -> HTMLResponse:
+async def _fragment(template: str, /, **context: object) -> HTMLResponse:
     body = await _environment.get_template(template).render_async(
         static=static, **context
     )
@@ -224,7 +224,9 @@ class Chip:
     value: str | None
 
 
-def _chips(counts: Any, selected: JobStatus | None, search: str | None) -> list[Chip]:
+def _chips(
+    counts: StatusCounts, selected: JobStatus | None, search: str | None
+) -> list[Chip]:
     def href(status: JobStatus | None) -> str:
         params: dict[str, str] = {}
         if status is not None:

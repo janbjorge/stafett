@@ -196,6 +196,14 @@ fetch-later) — don't break that shape.
 
 - Type hints required on every function, mypy strict, modern syntax: `int | None`,
   `list[str]`, unquoted self-referential return types.
+- `typing.Any` is banned; mypy enforces it (`disallow_any_explicit`). When a value
+  is genuinely heterogeneous, type it `object` and narrow with `isinstance` —
+  `object` is allowed and used deliberately (e.g. `Job.payload`, asyncpg query
+  `*args`). `[[tool.mypy.overrides]]` in `backend/pyproject.toml` turns the check
+  off only for modules where a third-party library's own stubs force an `Any`
+  (Pydantic's `BaseModel`/`BaseSettings` internals, FastAPI's
+  `APIRoute.endpoint: Callable[..., Any]`) — that's a stub artifact, not license
+  to add `Any` to new code.
 - Prefer dataclasses whenever possible — `@dataclass(frozen=True, slots=True)` for
   domain and internal types. Pydantic models only for request/response bodies
   (ADR 0006); don't reach for a plain class or a Pydantic model where a dataclass

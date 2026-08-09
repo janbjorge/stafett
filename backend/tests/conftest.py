@@ -5,7 +5,6 @@ from __future__ import annotations
 import os
 import uuid
 from collections.abc import AsyncIterator
-from typing import Any
 from urllib.parse import quote, urlparse, urlunparse
 
 import asyncpg
@@ -27,9 +26,8 @@ class StafettPostgresContainer(DockerContainer):
         username: str | None = None,
         password: str | None = None,
         dbname: str | None = None,
-        **kwargs: Any,
     ) -> None:
-        super().__init__(image=image, **kwargs)
+        super().__init__(image=image)
         self.port = port
         self.username = username or "test"
         self.password = password or "test"

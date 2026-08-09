@@ -13,7 +13,9 @@ helper mirrors one transition in ``pgqueuer.core.qm``:
 
 from __future__ import annotations
 
-from typing import Any, Protocol
+from typing import Protocol
+
+import asyncpg
 
 from stafett.adapters.persistence import JobQueries
 from stafett.adapters.queue.envelope import DeliveryEnvelope
@@ -24,7 +26,7 @@ from stafett.domain.jobs.models import Job, JobStatus
 class SupportsSql(Protocol):
     async def execute(self, query: str, *args: object) -> object: ...
 
-    async def fetchrow(self, query: str, *args: object) -> Any: ...
+    async def fetchrow(self, query: str, *args: object) -> asyncpg.Record | None: ...
 
     async def fetchval(self, query: str, *args: object) -> object: ...
 
@@ -114,7 +116,7 @@ async def _log(
 ) -> None:
     # The connection routes jsonb through orjson (ADR 0015), so this goes in as
     # a dict; pre-encoding it would land a JSON string in the column.
-    traceback: dict[str, Any] | None = (
+    traceback: dict[str, object] | None = (
         None
         if error is None
         else {
