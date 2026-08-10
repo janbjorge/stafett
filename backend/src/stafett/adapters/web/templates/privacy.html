@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+
+{% block title %}Privacy Policy{% endblock %}
+
+{% block body %}
+{% include "public_header.html" %}
+<div class="landing">
+  <h1>Privacy Policy</h1>
+  <p>
+    Stafett is pre-alpha. This policy describes current practice, including
+    where that practice still has gaps, rather than promising more than the
+    system does today.
+  </p>
+
+  <section class="landing-section">
+    <div class="eyebrow">Roles</div>
+    <p>
+      For payload content you send through Stafett, you are the controller
+      and Stafett is your processor (GDPR Art 28). For account data (your
+      email, login sessions, billing status), Stafett is the controller.
+    </p>
+  </section>
+
+  <section class="landing-section">
+    <div class="eyebrow">What we collect</div>
+    <ul class="landing-list">
+      <li>account: email address, session cookie, API tokens you create;</li>
+      <li>
+        delivery metadata: destination host, timestamps, response codes,
+        retry counts, the opaque <span class="mono">stafett-tenant</span>
+        token attached to your deliveries;
+      </li>
+      <li>
+        payload content you submit for delivery, held only as long as
+        needed to attempt and retry delivery.
+      </li>
+    </ul>
+  </section>
+
+  <section class="landing-section">
+    <div class="eyebrow">Cookies</div>
+    <p>
+      One cookie: a <span class="mono">__Host-</span>-prefixed session
+      cookie, strictly necessary to keep you logged into the control plane.
+      No analytics, advertising, or third-party tracking cookies. This
+      cookie is exempt from consent under ekomloven § 2-7b; we disclose it
+      here rather than asking you to opt in.
+    </p>
+  </section>
+
+  <section class="landing-section">
+    <div class="eyebrow">Subprocessors</div>
+    <p>
+      Fly.io (hosting, Postgres) and Resend (transactional email for login
+      links). Our subprocessor register and each provider's data protection
+      terms are still being finalised; do not treat this list as complete.
+    </p>
+  </section>
+
+  <section class="landing-section">
+    <div class="eyebrow">Retention and deletion</div>
+    <p>
+      Cancelling a job stops delivery but does not yet hard-delete it, and
+      there is no self-serve tenant purge today. We will update this
+      section the day that changes.
+    </p>
+  </section>
+
+  <section class="landing-section">
+    <div class="eyebrow">Your rights</div>
+    <p>
+      You can request access to or deletion of your account data by writing
+      to <span class="mono">abuse [at] stafett.dev</span>. Deletion requests
+      are currently handled manually.
+    </p>
+  </section>
+
+  <section class="landing-section">
+    <div class="eyebrow">International transfers</div>
+    <p>
+      Our hosting region and its transfer mechanism status are still being
+      confirmed. We will publish specifics here once verified rather than
+      claim a mechanism ahead of that review.
+    </p>
+  </section>
+
+  <div class="landing-foot">
+    <span>Contact: <span class="mono">abuse [at] stafett.dev</span></span>
+    <a href="/terms">Terms of Service</a>
+    <a href="/abuse">Report abuse &rarr;</a>
+  </div>
+</div>
+{% include "public_footer.html" %}
+{% endblock %}

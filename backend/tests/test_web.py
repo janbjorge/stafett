@@ -172,7 +172,11 @@ def test_public_pages_share_the_compact_docs_header() -> None:
 
 
 def test_public_header_leads_with_the_docs() -> None:
-    """Order is deliberate: docs, then commercial pages, then the duty page."""
+    """Order is deliberate: docs, then commercial pages, then account access.
+
+    Duty pages (abuse/terms/privacy) live in the footer, not this nav — see
+    public_footer.html.
+    """
     body = _client().get("/").text
     nav = body.split('<nav class="site-nav"', 1)[1].split("</nav>", 1)[0]
     positions = [
@@ -182,7 +186,6 @@ def test_public_header_leads_with_the_docs() -> None:
             "/docs/api-reference",
             "/pricing",
             "/about",
-            "/abuse",
             "/app",
         )
     ]
@@ -190,6 +193,7 @@ def test_public_header_leads_with_the_docs() -> None:
 
     # The explorer is reached from the docs pages, not from the header.
     assert 'href="/api-docs"' not in nav
+    assert 'href="/abuse"' not in nav
 
 
 def test_docs_index_is_stafett_documentation_not_swagger() -> None:

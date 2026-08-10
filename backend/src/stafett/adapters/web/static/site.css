@@ -171,6 +171,23 @@ input:focus-visible {
   text-decoration: underline;
 }
 
+.site-footer {
+  display: flex;
+  justify-content: center;
+  gap: 18px;
+  padding: 20px 24px 32px;
+  font: 500 11px/1 var(--font-sans);
+}
+
+.site-footer a {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.site-footer a:hover {
+  text-decoration: underline;
+}
+
 /* ------------------------------------------------------------------- shell */
 
 .shell {

@@ -140,12 +140,12 @@ Different for Stafett:
 | # | Control | Status |
 |---|---|---|
 | 1 | **Destination ownership verification** (DNS TXT or `/.well-known` challenge per destination host) — removes the bouncer use case outright and is the concrete § 28 answer | not built |
-| 2 | **Abuse pipeline**: published contact, identifying `User-Agent`, per-account token on every delivery, documented suspension SLA, logged reports and actions | headers and the public `/abuse` page shipped in ADR 0034; the mailboxes it names (`abuse@`, `security@`, `legal@`, `privacy@`) must be live before public traffic, and no response-time commitment is published yet |
+| 2 | **Abuse pipeline**: published contact, identifying `User-Agent`, per-account token on every delivery, documented suspension SLA, logged reports and actions | headers and the public `/abuse` page shipped in ADR 0034, which routes four categories (abuse reports, security vulnerabilities, legal/law-enforcement, data-protection) to one live address, `abuse@stafett.dev` — ADR 0034 never defined four separate mailboxes, see `tier1-legal-drafts.md` for the correction; no response-time commitment is published yet |
 | 3 | **Per-destination-host rate cap**, separate from per-tenant caps — an attack needs concurrency at one target, which tenant caps alone do not bound | not built |
 | 4 | **No client-IP header forwarding**, so we cannot be used to forge request origin | shipped, ADR 0034 |
 | 5 | **SSRF / private-network blocking**, re-checked at delivery time against DNS rebinding | already present (`assert_safe_url`, ADR 0029) |
 | 6 | **Loop guard** on delivery chains | already present (`stafett-hops`, ADR 0032) |
-| 7 | **AUP + indemnity + unilateral suspension** in the ToS; explicit ban on delivering to hosts the customer does not control | not written |
+| 7 | **AUP + indemnity + unilateral suspension** in the ToS; explicit ban on delivering to hosts the customer does not control | drafted in `tier1-legal-drafts.md`, not yet a page, not lawyer-reviewed |
 | 8 | **Payment-verified identity** above a trivial free tier — attribution and churn cost | not built |
 | 9 | **Liability / cyber insurance** before GA | not arranged |
 

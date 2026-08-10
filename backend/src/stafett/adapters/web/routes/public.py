@@ -38,6 +38,16 @@ async def abuse(request: Request) -> HTMLResponse:
     return await _render(request, "abuse.html", with_csrf=False)
 
 
+@public_router.get("/terms")
+async def terms(request: Request) -> HTMLResponse:
+    return await _render(request, "terms.html", with_csrf=False)
+
+
+@public_router.get("/privacy")
+async def privacy(request: Request) -> HTMLResponse:
+    return await _render(request, "privacy.html", with_csrf=False)
+
+
 @public_router.get("/docs")
 async def docs_index(request: Request) -> Response:
     pages = docs_source.available()

@@ -10,6 +10,8 @@ linked from the public README.
 - `abuse-and-liability.md` — can we be held accountable for what customers
   push through us: ehandelsloven safe harbours, straffeloven § 206/§ 15
   complicity, DSA and NIS2 status, and the ranked control list
+- `tier1-legal-drafts.md` — draft ToS/Privacy Policy text for the pre-signup
+  minimum, contact-mailbox bundling decision, cookie-consent assessment
 - `roadmap.md` — phased build plan, plus the **Session handoff** section at the
   top that tracks current state, the open blocker, and the next action
 - `decisions/` — ADRs, numbered and append-only
