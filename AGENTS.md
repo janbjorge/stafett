@@ -76,6 +76,8 @@ documentation shell, so the OpenAPI explorer lives at `/api-docs`.
   Templates and assets live here (not `frontend/`) so they package with the app
   that serves them.
 - `backend/src/stafett/adapters/events.py` — LISTEN/NOTIFY fan-out to SSE subscribers.
+- `backend/src/stafett/adapters/observability.py` — Logfire wiring for both
+  processes (ADR 0044). Off unless `LOGFIRE_TOKEN` is set.
 - `backend/src/stafett/app.py` — composition root; wires adapters to domain ports.
 - `backend/migrations/` — pre-alpha: **one** SQL file (`0001_schema.sql`), in two
   halves. The first is pgqueuer's own schema, vendored verbatim from
@@ -155,6 +157,16 @@ is configured), and never take its origin from the request —
 `STAFETT_PUBLIC_BASE_URL` decides.
 
 **Never log payloads, destination URLs with secrets, or signing keys.**
+
+**Telemetry is one-way and carries no customer data (ADR 0044).** Logfire is
+wired in `adapters/observability.py`, gated on `LOGFIRE_TOKEN`, and silent
+without it. Never call `logfire.instrument_httpx()`: it injects `traceparent`
+into every delivery, handing our trace ids to a customer-chosen endpoint, and
+it records the destination URL with its query string in an attribute scrubbing
+is documented never to touch. Endpoint arguments are dropped wholesale, and
+`/login/verify` is excluded because a login link is a credential. Never run
+gunicorn with `--preload`: workers would import the app before configuring and
+export nothing.
 
 **Dashboard CSP is strict.** `default-src 'self'`, no `unsafe-inline`, no CDN. That
 rules out inline `style` attributes as well as inline scripts — `style-src` covers

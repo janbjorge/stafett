@@ -26,7 +26,31 @@ that Postgres: accounts in the in-memory preview die with the process, so
 do not advertise sign-up until gate 4 lands. Verify the Resend sending
 domain at the same time.
 
-**Just landed:** AGENTS.md compliance pass, part 2 — a full docstring audit
+**Just landed:** ADR 0044 — observability is Logfire, in both processes, and
+it carries no customer data. `adapters/observability.py` is gated on
+`LOGFIRE_TOKEN`, so tests, `create_app()`, a laptop and the in-memory preview
+stay silent and pay nothing. pgqueuer 1.3 ships its own Logfire tracing
+adapter (`set_tracing_class(LogfireTracing())`), which writes trace context
+into the job's headers on enqueue and attaches it on dequeue: that is what
+finally joins `POST /enqueue` in the API to the delivery attempt in the
+worker. FastAPI instrumentation drops endpoint arguments wholesale (they are
+the destination, the forward headers and the payload) and excludes
+`/login/verify`, whose query string is a live login token. httpx is
+deliberately **not** instrumented: measured, it injects `traceparent` into
+every delivery — our trace ids, sent to a customer-chosen endpoint — and it
+records the destination URL with query string in an attribute Logfire's
+scrubbing is documented never to touch. Nothing replaces it: the delivery path
+has no telemetry code at all, so a trace shows pgqueuer's `Processing job`
+span and its duration, and the attempt history stays the record of what
+actually happened. Known gap, written up in the ADR — pgqueuer catches
+`RetryRequested` inside its own span (`core/qm.py:494`), so a failed delivery
+looks like a successful one in a trace; closing it means `record_exception`
+in the worker entrypoint, which holds the classified outcome. asyncpg is
+instrumented with parameters off. Six tests in `tests/test_observability.py`,
+ruff/mypy clean. Supersedes the "OpenTelemetry
+deferred" line in Phase 3.
+
+**Before that:** AGENTS.md compliance pass, part 2 — a full docstring audit
 against the style rule ("no docstrings unless they carry the *why*"). Every
 docstring in `domain/` and `adapters/` was catalogued and judged KEEP (ADR
 references, concurrency traps, security invariants, `Protocol` contracts) or
@@ -278,8 +302,9 @@ Requires `STAFETT_OPERATOR_PASSWORD` **and** `STAFETT_SESSION_SECRET` — config
 rejects one without the other, and the secret must be identical across gunicorn
 workers.
 
-**Open (deferred):** rate limits; OpenTelemetry / Prometheus;
-`worker_factory` / `production_lifespan` still lightly covered. Dark mode is
+**Open (deferred):** rate limits; pgqueuer's Prometheus router (queue depth,
+which traces do not give); `worker_factory` / `production_lifespan` still
+lightly covered. Dark mode is
 explicitly out of scope for the dashboard.
 
 **Repo:** tip on `main` includes SSRF blocklist and job cancel; rate limits
@@ -491,7 +516,8 @@ Postgres in `tests/test_replay_history.py`; signing verifies.
 - [x] Delayed delivery (`execute_after`)
 - [x] Cron → HTTP
 - [x] Priority + dedupe key
-- [ ] ~~OpenTelemetry / Prometheus export~~ — deferred (not in Phase 3 exit)
+- [x] ~~OpenTelemetry / Prometheus export~~ — replaced by Logfire (ADR 0044);
+      Prometheus queue-depth metrics still open
 - [x] Footgun docs: pgbouncer listener + concrete autovacuum settings
 
 **Exit:** met — cron fires enqueue a delivery job; delayed job waits;

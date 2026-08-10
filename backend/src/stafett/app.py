@@ -21,6 +21,11 @@ from stafett.adapters.email.local import (
 )
 from stafett.adapters.email.resend import ResendEmailSender
 from stafett.adapters.events import JobEventBroker, open_broker
+from stafett.adapters.observability import (
+    API_SERVICE_NAME,
+    configure_observability,
+    instrument_app,
+)
 from stafett.adapters.persistence import (
     InMemoryScheduleRepository,
     MemoryBillingRepository,
@@ -504,3 +509,12 @@ site_app = create_site_app()
 # until a real queue + worker are attached. Default limits apply: the preview
 # is public, and in-process state makes flooding cheap.
 memory_app = create_app(require_api_token=True, limits=EnqueueLimits())
+
+# Import time is the right moment for a gunicorn deployment: workers import
+# this module after they fork (ADR 0044). Only the apps this module serves get
+# instrumented — an app built by create_app() elsewhere is a test or a demo,
+# and instrumenting it would export from a process that never asked for it.
+if configure_observability(service_name=API_SERVICE_NAME):
+    instrument_app(app)
+    instrument_app(site_app)
+    instrument_app(memory_app)

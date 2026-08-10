@@ -13,6 +13,10 @@ from stafett.adapters.http import (
     HttpxCallbackClient,
     StandardWebhooksSigner,
 )
+from stafett.adapters.observability import (
+    WORKER_SERVICE_NAME,
+    configure_observability,
+)
 from stafett.adapters.persistence import (
     PgBillingRepository,
     PgScheduleRepository,
@@ -96,6 +100,10 @@ def register_schedule_ticker(
 @asynccontextmanager
 async def worker_factory() -> AsyncIterator[PgQueuer]:
     settings = get_settings()
+    # Before the pool and the delivery client exist: instrumentation patches
+    # the classes, and the tracer has to be installed before the first dequeue
+    # for a delivery to land under the enqueue that caused it (ADR 0044).
+    configure_observability(service_name=WORKER_SERVICE_NAME)
     async with AsyncExitStack() as stack:
         pool = await stack.enter_async_context(open_pool(str(settings.database_url)))
         listener = await stack.enter_async_context(
