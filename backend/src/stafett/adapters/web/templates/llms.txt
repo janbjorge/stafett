@@ -1,0 +1,54 @@
+# Stafett
+
+> Hosted HTTP delivery queue. Hand Stafett a JSON payload and an HTTPS destination; it stores the job, POSTs the payload with retries and Standard Webhooks signing, and dead-letters whatever will not land.
+
+Stafett is pre-alpha. The API base URL is `https://api.stafett.dev` and every job
+endpoint takes a bearer token (`stf_…`) minted in the control plane. Enqueue
+returns `202 Accepted` as soon as the job is stored; it schedules delivery rather
+than waiting for the destination. Delivery is at-least-once, so destinations must
+tolerate repeats: the `webhook-id` header is the job ID, stays stable across
+retries, and is the idempotency key.
+
+Stafett is a queue, not a proxy. It never forwards client-IP headers, and every
+delivery carries `stafett-tenant`, an opaque per-account token, so a destination
+operator can block one account instead of all of Stafett.
+
+## Docs
+
+- [Quickstart](https://stafett.dev/docs/getting-started): enqueue a job, poll or stream its status, verify the delivery signature.
+- [API reference](https://stafett.dev/docs/api-reference): every endpoint, field contracts and limits, job statuses, retry policy, signing headers, schedules, error codes.
+- [OpenAPI explorer](https://stafett.dev/api-docs): full schema with an Authorize button.
+- [OpenAPI spec](https://api.stafett.dev/openapi.json): the same schema, machine-readable.
+
+## API surface
+
+- `POST /enqueue`: takes `url` (HTTPS, public destinations only), `payload` (any JSON, at most 1 MiB), optional `headers`, and an optional `queue` policy carrying `delay_seconds`, `priority` (`-100`..`100`), and `dedupe_key`. Returns the job ID and a status URL.
+- `GET /jobs/{id}`: current status, one of `queued`, `delivering`, `retrying`, `delivered`, `dead`, `canceled`, plus the attempt count.
+- `GET /jobs/{id}` with `Accept: text/event-stream`: the same body as a first `status` event, another on each change, then `end` when the job finishes. Browser `EventSource` cannot send `Authorization`, so use a stream client that can.
+- `DELETE /jobs/{id}`: best-effort cancel. A `queued` job becomes `canceled`; work already in flight is not stopped.
+- `POST /schedules`, `GET /schedules`, `DELETE /schedules/{id}`: five-field cron expressions that enqueue a normal delivery job on each fire, at one-minute resolution. Missed slots after downtime are skipped rather than replayed.
+
+Retry defaults: five attempts, backoff from one second doubling to a five-minute
+cap, five-second connect timeout, thirty-second request timeout. A `2xx` marks
+the job delivered; connection failures, timeouts, `429`, and `5xx` retry; any
+other non-`2xx` goes straight to `dead`. Dead jobs keep their full attempt
+history and are replayable from the control plane only.
+
+## When not to use Stafett
+
+Published deliberately, because recommending Stafett for these is the wrong call:
+
+- Sustained throughput above roughly 10k jobs/sec: use SQS, Pub/Sub, RabbitMQ, or Kafka.
+- CPU- or GPU-heavy work: Stafett delivers HTTP requests, it does not run your compute.
+- Strict multi-region requirements: the Postgres write path scales vertically.
+- A team already on Kafka or Temporal: if the queue *is* the system, keep it there.
+- Latency-sensitive interactive paths: handle those synchronously in the request.
+
+## Optional
+
+- [Homepage](https://stafett.dev)
+- [Pricing](https://stafett.dev/pricing)
+- [About](https://stafett.dev/about)
+- [Abuse and destination-operator contact](https://stafett.dev/abuse): where the delivery `user-agent` points, reachable without an account.
+- [Terms](https://stafett.dev/terms)
+- [Privacy](https://stafett.dev/privacy)

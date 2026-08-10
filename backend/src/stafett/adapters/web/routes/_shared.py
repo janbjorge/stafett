@@ -6,7 +6,7 @@ from typing import Annotated
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse
 
 from stafett.adapters.web.csrf import csrf_token, csrf_valid
 from stafett.adapters.web.deps import (
@@ -109,6 +109,16 @@ def _live_updates_available(request: Request) -> bool:
     """
     plane = getattr(request.app.state, "control_plane", None)
     return getattr(plane, "broker", None) is not None
+
+
+async def _render_text(template: str, /, **context: object) -> PlainTextResponse:
+    """Render a plain-text artefact from the same template directory.
+
+    Takes no request: these files are the same bytes for every caller, so there
+    is no session to read and no CSRF token to mint.
+    """
+    body = await _environment.get_template(template).render_async(**context)
+    return PlainTextResponse(body)
 
 
 async def _fragment(template: str, /, **context: object) -> HTMLResponse:

@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 from fastapi import HTTPException, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, PlainTextResponse, Response
 from markdown_it import MarkdownIt
 
 from stafett.adapters.web import docs as docs_source
-from stafett.adapters.web.routes._shared import _render, public_router, router
+from stafett.adapters.web.routes._shared import (
+    _render,
+    _render_text,
+    public_router,
+    router,
+)
 
 _markdown = MarkdownIt("commonmark", {"html": False, "linkify": True}).enable("table")
 
@@ -46,6 +51,17 @@ async def terms(request: Request) -> HTMLResponse:
 @public_router.get("/privacy")
 async def privacy(request: Request) -> HTMLResponse:
     return await _render(request, "privacy.html", with_csrf=False)
+
+
+@public_router.get("/llms.txt")
+async def llms_txt() -> PlainTextResponse:
+    """Index for agents reading the site, per the llmstxt.org convention.
+
+    Deliberately small: an H1, a one-line summary, and link lists, so an agent
+    can afford to read the whole thing before deciding what to fetch. The
+    `## Optional` section is the part it can skip under context pressure.
+    """
+    return await _render_text("llms.txt")
 
 
 @public_router.get("/docs")
