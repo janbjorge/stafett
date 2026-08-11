@@ -15,7 +15,15 @@ remains research context but its self-host-first thesis is superseded.
 Rolling state for whoever (human or agent) picks this up next. Update this
 section at the end of a working session; keep it short and factual.
 
-**Last updated:** 2026-08-09
+**Last updated:** 2026-08-11
+
+**Issue tracker:** GitHub Issues is the tracker as of 2026-08-11 (see
+AGENTS.md "Issue tracking"). A beta-gap audit of the code, ADRs, and notes
+landed as issues #5-#29 across three milestones: `beta` (#5-14, the MVP gates
+plus must-fixes like the false "never stored" copy and the ungated CI deploy),
+`beta-hardening` (#15-24), `paid-ga` (#25-29). Views: the "Stafett — beta
+launch" project, https://github.com/users/janbjorge/projects/1. New gaps get
+an issue, not a bullet here.
 
 **Next action:** prep gates 5-6 so they can land the same day Postgres does
 (worker Machine config, smoke script), then attach Fly Postgres (gate 4,

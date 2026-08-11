@@ -17,6 +17,17 @@ Read `notes/roadmap.md` first — the **Session handoff** block at the top holds
 current state, the open blocker, and the next action. Update the handoff block
 before you finish.
 
+## Issue tracking
+
+GitHub Issues on this repo is the issue tracker (since 2026-08-11). New bugs,
+gaps, and follow-ups get an issue, not a roadmap bullet; the roadmap keeps
+narrative state and the MVP gates, issues carry the actionable backlog.
+Milestones: `beta` (blocks inviting users), `beta-hardening` (users will hit
+these during beta), `paid-ga` (gates paid tenants / GA). Views over the backlog
+live in the "Stafett — beta launch" project
+(https://github.com/users/janbjorge/projects/1). Close an issue in the commit
+that resolves it (`Closes #N`).
+
 ## Quick Reference
 
 Python 3.14, `uv`, `ruff`, `mypy` (strict), FastAPI, pgqueuer (queue engine),
