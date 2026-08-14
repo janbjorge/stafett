@@ -1,18 +1,24 @@
-# Stafett domain model
+# Stafett — design
 
-Top-down. The landing page is the product contract, so the model starts
-there and descends into mechanics; `data-model.md` covers storage and the
-ADRs say why. When this doc and an ADR disagree, the ADR wins and this doc
-has a bug.
+The landing page (`adapters/web/templates/landing.html`) is the product
+contract; the model starts there and descends into mechanics.
+`data-model.md` covers storage and the ADRs say why. When this doc and an
+ADR disagree, the ADR wins and this doc has a bug.
 
 All code anchors relative to `backend/src/stafett/`.
 
-## The product in one model
+## Overview
 
-Three parties, from the landing page
-(`adapters/web/templates/landing.html`): **you** (the integrator, any
-language), **we** (Stafett), and **the endpoint** (the HTTPS destination,
-yours or a third party's).
+Three parties, with clear active/passive roles that flip between the two
+halves of the product:
+
+- **Integrator** — active on the control plane. Makes, inspects, withdraws,
+  and replays promises via the API and dashboard.
+- **Stafett API** — reactive. Validates, admits, records. Never delivers.
+- **Stafett worker** — the active party of delivery. Drives the retry loop
+  against the endpoint until a terminal verdict.
+- **Endpoint** — passive. Receives the signed POST and renders a verdict
+  through its status code.
 
 One central object: a **job is a delivery promise**. Enqueue hands us a
 payload owed to a URL; everything the product does is keeping, reporting on,
@@ -21,236 +27,334 @@ or refusing that promise. Four concepts cover it:
 | Concept | Meaning | Code name |
 | --- | --- | --- |
 | **Promise** | one accepted enqueue, a payload owed to a URL | `Job` (`domain/jobs/models.py:99`) |
-| **Verdict** | what one delivery attempt concluded: delivered, retry, or dead | `CallbackResult` → `DeliveryOutcome` / disposition (`domain/jobs/delivery.py`) |
+| **Verdict** | what one delivery attempt concluded: delivered, retry, or dead | disposition (`domain/jobs/delivery.py:21`) |
 | **Contract** | which failures deserve a retry, and on what schedule | `RetryPolicy` + `is_retryable` (`delivery.py:28,70`) |
 | **Ledger** | every attempt recorded; derived status is read off it | `DeliveryAttempt` + `stafett_job_state` view |
 
-The delivery guarantee is a stance, not a mechanism: when an attempt fails in
-a way we cannot verify, we retry rather than risk losing the job
-("typically once", at-least-once, ADR 0031). The stable `webhook-id`
-(= job id, unchanged across retries) is the compensation: it is the
-destination's idempotency key, so identity is part of the contract.
+The delivery guarantee is a stance: when an attempt fails in a way we cannot
+verify, we retry rather than risk losing the job (at-least-once, ADR 0031).
+The stable `webhook-id` (= job id, unchanged across retries) is the
+compensation: it is the destination's idempotency key.
 
-## Use cases (what the homepage promises)
+## Use cases
 
-1. **Enqueue.** POST `/enqueue` returns 202 with a job id and a status URL.
-   Optional `queue.delay_seconds` defers the first attempt. Creates a
-   Promise.
-2. **Deliver.** We POST the payload to the named HTTPS URL with your headers
-   and a Standard Webhooks signature. A 2xx is the Verdict "delivered".
-3. **Retry what deserves it.** Connection failures, timeouts, 429 and 5xx
-   back off exponentially (one second, doubling, capped at five minutes).
-   Any other response is a rejection and goes straight to the dead-letter
-   queue. This is the Contract, and it is two separable ideas: a
-   *classification* of failures and a *schedule*.
-4. **Nothing disappears.** A job that exhausts its attempts lands in the
-   dead-letter queue with every attempt logged. Fix the endpoint, replay,
-   and the same Promise gets a fresh retry budget (hence `attempts`
-   cumulative vs `cycle_attempts` per cycle, ADR 0021).
-5. **Poll status.** GET `/jobs/{id}` reports `queued`, `delivering`,
-   `delivered`, `retrying`, or `dead`. Read off the Ledger.
-6. **Verify a delivery.** The destination checks the Standard Webhooks HMAC
-   and uses `webhook-id` as its idempotency key.
-
-Out of scope by the page's own "when not to use" section: long-running
-handlers, active-active multi-region, DAGs, fan-out, orchestration,
-latency-sensitive inline paths. A job is a delivery obligation, not work.
-
-## Public lifecycle
-
-```mermaid
-stateDiagram-v2
-    [*] --> queued: enqueue
-    queued --> delivering: worker picks
-    delivering --> delivered: 2xx
-    delivering --> retrying: retryable failure, budget left
-    delivering --> dead: exhausted / non-retryable
-    retrying --> delivering: backoff elapsed
-    queued --> canceled: DELETE /jobs/id
-    dead --> retrying: replay
-    delivered --> [*]
-    canceled --> [*]
+```
+Make a promise ──includes──► Delivery loop
 ```
 
-`delivered` and `canceled` are terminal. `dead` is terminal except via
-explicit replay, and a replayed job derives as `retrying`, not `queued`:
-Postgres replay reuses the engine job id, so the surviving log rows keep
-`attempts > 0` (the in-memory backend disagrees and shows `queued`; that
-discrepancy is "Known blur" item 1).
+### UC1: Make a promise (user-goal)
 
-## Scope decisions (2026-08-14)
+| Aspect | Description |
+| --- | --- |
+| Primary Actor | Integrator |
+| Input | HTTPS URL, payload, headers, optional queue options (delay, dedupe key) |
+| Output | **Job** (promise id) + status URL |
 
-The code carries more than the homepage promises. Deliberate calls, made
-while modeling:
+1. `POST /enqueue` with a bearer `stf_` token
+2. API validates (URL safety, hop depth, size limits, admission) and writes
+   ledger row + queue row in one transaction
+3. Returns 202 with the job id; **Delivery loop** (UC2) begins
 
-- **Cancel: kept.** The sixth status, `canceled`, is the integrator
-  *withdrawing* the promise before delivery. Unadvertised today; it belongs
-  in the story because it is the one lifecycle exit the caller controls.
-- **Dedupe keys: kept.** The enqueue-side half of the idempotency story the
-  homepage tells only for the delivery side (stable `webhook-id`). Candidate
-  for advertising, not cutting.
-- **Cron schedules: removed (ADR 0045).** A whole vertical slice with zero
-  homepage presence, deleted to shrink the model to what the contract
-  promises. pgqueuer's own scheduling stays available as engine
-  infrastructure for adapters; it never enters the domain. Revival path:
-  git history plus ADR 0027.
-- **Priority: deferred.** In code, not on the page, and the page's own
-  scope section disclaims orchestration. Weakest claim to existence; not
-  part of the model for now.
-- **Open item: "five attempts by default".** The page's wording implies a
-  per-job configurable policy; `RetryPolicy` is fixed. Either the copy
-  over-promises or the roadmap leaked into it. Unresolved.
+### UC2: Delivery loop (subfunction)
 
-Everything below is how today's code realizes the model.
+| Aspect | Description |
+| --- | --- |
+| Primary Actor | Stafett worker |
+| Input | queued **Job**, **Contract** |
+| Output | one **Verdict** + **Ledger** entry per attempt, then a terminal status |
+
+1. Dequeue the job (engine picks)
+2. POST payload to the URL with the integrator's headers and a Standard
+   Webhooks HMAC signature
+3. 2xx → verdict `delivered`, done
+4. Retryable failure (connection error, timeout, 429, 5xx) with budget left
+   → back off exponentially (1 s, doubling, cap 5 min), go to 1
+5. Anything else, or budget exhausted → verdict `dead`, job lands in the DLQ
+   with every attempt logged
+
+**Alternative:** the destination verifies the HMAC and dedupes on
+`webhook-id`.
+
+### UC3: Inspect a promise (user-goal)
+
+| Aspect | Description |
+| --- | --- |
+| Primary Actor | Integrator |
+| Input | job id |
+| Output | derived status (`queued/delivering/delivered/retrying/dead/canceled`) + attempt history |
+
+`GET /jobs/{id}`, or the dashboard (SSE keeps it live). Read off the Ledger.
+
+### UC4: Replay a dead promise (user-goal)
+
+| Aspect | Description |
+| --- | --- |
+| Primary Actor | Integrator |
+| Input | dead **Job** |
+| Output | the same promise re-queued with a fresh retry budget |
+
+Same job id, so the destination's idempotency key survives. `attempts`
+keeps climbing across replays; `cycle_attempts` resets (ADR 0021).
+
+### UC5: Withdraw a promise (user-goal)
+
+| Aspect | Description |
+| --- | --- |
+| Primary Actor | Integrator |
+| Input | queued **Job** |
+| Output | canceled Job |
+
+`DELETE /jobs/{id}`. Unadvertised today; kept in the model because it is the
+one lifecycle exit the caller controls.
+
+Out of scope by the page's own "when not to use" section: long-running
+handlers, DAGs, fan-out, orchestration, latency-sensitive inline paths. A
+job is a delivery obligation, not work.
+
+## Runtime flow
+
+```
+Integrator             Stafett API             Worker               Endpoint
+    │  POST /enqueue        │                     │                     │
+    │──────────────────────►│                     │                     │
+    │                       │ ledger + queue row  │                     │
+    │                       │ (one transaction)   │                     │
+    │  202 {id, status_url} │                     │                     │
+    │◄──────────────────────│                     │                     │
+    │                       │   (Postgres: worker dequeues)             │
+    │                       │                     │  signed HTTPS POST  │
+    │                       │                     │────────────────────►│
+    │                       │                     │    verdict (2xx)    │
+    │                       │                     │◄────────────────────│
+    │                       │                     │ log 'successful',   │
+    │                       │                     │ delete queue row    │
+    │  GET /jobs/{id}       │                     │                     │
+    │──────────────────────►│                     │                     │
+    │  "delivered"          │                     │                     │
+    │◄──────────────────────│                     │                     │
+```
+
+Failures loop inside the worker column (retry with backoff) until the
+Contract is exhausted; replay re-enters from the DLQ. Both are edges in the
+state machine below.
+
+## Lifecycle
+
+```
+   [*]
+    │ enqueue
+    ▼
+┌────────┐  DELETE /jobs/{id}
+│ queued │────────────────────────────► canceled  (terminal)
+└───┬────┘
+    │ worker picks
+    ▼
+┌────────────┐            2xx
+│ delivering │────────────────────────► delivered (terminal)
+└─┬───┬──────┘
+  │   │      ▲
+  │   │      │ backoff elapsed
+  │   │      │
+  │   │  ┌───┴──────┐     replay     ┌──────┐
+  │   └─►│ retrying │◄───────────────│ dead │
+  │      └──────────┘                └──────┘
+  │      retryable failure,             ▲
+  │      budget left                    │
+  └─────────────────────────────────────┘
+      non-retryable / exhausted
+```
+
+### Events (transitions)
+
+| Event | Transition | Trigger | Action |
+| --- | --- | --- | --- |
+| `enqueue` | ∅ → `queued` | Integrator: `POST /enqueue` | ledger row + queue row, one transaction |
+| `pick` | `queued`/`retrying` → `delivering` | engine dequeue | worker rebuilds the request from the Envelope, re-asserts URL safety |
+| `delivered` | `delivering` → `delivered` | endpoint 2xx | log `successful`, delete queue row, write `last_status_code`/`last_latency_ms` |
+| `retry` | `delivering` → `retrying` | retryable verdict, budget left | log the attempt, requeue with backoff (`execute_after`) |
+| `dead` | `delivering` → `dead` | non-retryable verdict, or `cycle_attempts` = max | engine row marked `failed`; kept for the DLQ |
+| `cancel` | `queued` → `canceled` | Integrator: `DELETE /jobs/{id}` | queue row removed, log `canceled` |
+| `replay` | `dead` → `retrying` | Integrator, from the DLQ | requeue the same engine row; surviving log rows keep `attempts > 0` |
+
+`delivered` and `canceled` are terminal; `dead` only exits via explicit
+replay. A replayed job derives as `retrying`, not `queued`, because Postgres
+replay reuses the engine job id (the in-memory backend disagrees and shows
+`queued`; Known blur item 1).
+
+The enum is `domain/jobs/models.py:50`; the authoritative derivation is the
+SQL view `stafett_job_state` (`migrations/0001_schema.sql:260`, precedence
+table in data-model.md). Per attempt, `DeliveryService.deliver`
+(`domain/jobs/service.py:116`) turns a `CallbackResult` into a disposition
+via the Contract (ADR 0012).
 
 ## System views (C4)
 
 ### Context
 
-```mermaid
-flowchart LR
-    client["Client app<br/>(any language)"] -->|"POST /jobs, bearer stf_ token"| stafett
-    customer["Customer<br/>(browser)"] -->|"magic-link login,<br/>dashboard"| stafett
-    subgraph stafett["Stafett"]
-        direction TB
-        s["hosted HTTP delivery queue"]
-    end
-    stafett -->|"signed HTTPS POST,<br/>retries, DLQ"| dest["Destination endpoint<br/>(customer's server)"]
-    stafett -->|"login emails"| resend["Resend"]
-    stafett -->|"traces"| logfire["Logfire"]
-    stafett <-->|"all state"| pg[("PostgreSQL")]
+```
+┌────────────┐                     ┌────────────┐
+│ Client app │                     │  Customer  │
+│ (any lang) │                     │ (browser)  │
+└─────┬──────┘                     └─────┬──────┘
+      │ POST /enqueue                    │ magic-link login,
+      │ bearer stf_ token                │ dashboard
+      ▼                                  ▼
+┌───────────────────────────────────────────────────┐
+│  Stafett — hosted HTTP delivery queue             │
+│                                                   │
+│  all state ◄──► PostgreSQL                        │
+│  login emails ──► Resend    traces ──► Logfire    │
+└────────────────────────┬──────────────────────────┘
+                         │ signed HTTPS POST,
+                         │ retries, DLQ
+                         ▼
+              ┌───────────────────────┐
+              │ Destination endpoint  │
+              │ (customer's server)   │
+              └───────────────────────┘
 ```
 
 ### Containers
 
 One image, two processes, one database (ADR 0033: shared Postgres only).
 
-```mermaid
-flowchart TB
-    subgraph image["deploy/Dockerfile image"]
-        api["API + control plane<br/>gunicorn stafett.app:app<br/>(app.py:505)"]
-        worker["Delivery worker<br/>pgq run → worker_factory<br/>(adapters/queue/pgqueuer_worker.py:101)"]
-    end
-    api -->|"enqueue: ledger row + queue row"| pg[("PostgreSQL<br/>pgqueuer_* + stafett_*")]
-    worker -->|"dequeue, POST, log attempt"| pg
-    pg -.->|"LISTEN/NOTIFY stafett_jobs"| api
-    api -->|"SSE"| browser["dashboard"]
-    worker -->|"HTTPS + Standard Webhooks HMAC"| dest["destination"]
+```
+            deploy/Dockerfile image (one image, two processes)
+┌──────────────────────────────┐  ┌──────────────────────────────────┐
+│ API + control plane          │  │ Delivery worker                  │
+│ gunicorn stafett.app:app     │  │ pgq run → worker_factory         │
+│ (app.py:505)                 │  │ (adapters/queue/                 │
+│                              │  │  pgqueuer_worker.py:101)         │
+└─────┬──────────▲─────────────┘  └───────┬────────────────┬─────────┘
+      │          │                        │                │
+      │ enqueue: │ LISTEN/NOTIFY          │ dequeue, POST, │ HTTPS +
+      │ ledger + │ stafett_jobs           │ log attempt    │ Standard
+      │ queue row│                        │                │ Webhooks HMAC
+      ▼          │                        ▼                ▼
+┌───────────────────────────────────────────────┐  ┌───────────────┐
+│ PostgreSQL — pgqueuer_* + stafett_*           │  │  destination  │
+└───────────────────────────────────────────────┘  └───────────────┘
+
+API ──SSE──► dashboard (browser)
 ```
 
-The API process never delivers and the worker process never serves HTTP. They
-share nothing but Postgres; the queue table is the only coordination point
-(ADR 0009, ADR 0036). `memory_app` (`app.py:511`) runs the same FastAPI app on
-in-memory fakes. It has no Postgres and no worker, so it accepts jobs but
-never delivers them. It exists for previews and demos.
+The API process never delivers and the worker never serves HTTP; the queue
+table is the only coordination point (ADR 0009, 0036). `memory_app`
+(`app.py:511`) runs the same FastAPI app on in-memory fakes — no Postgres,
+no worker — for previews and demos.
 
 ### Components (backend)
 
 Hexagonal (ADR 0007): domain modules in the middle, ports at the edge,
-adapters outside. `domain/jobs` is the shared kernel: every other domain
-module imports from it (except `email`, which imports nothing), and nothing
-imports back.
+adapters outside. `domain/jobs` is the shared kernel.
 
-```mermaid
-flowchart TB
-    subgraph adapters_in["driving adapters"]
-        apiA["adapters/api<br/>JSON, bearer auth"]
-        webA["adapters/web<br/>server-rendered control plane, sessions"]
-        workerA["adapters/queue/pgqueuer_worker<br/>delivery loop"]
-    end
-    subgraph domain["domain/"]
-        jobs["jobs (kernel)<br/>Job, EnqueueJob, JobStatus,<br/>DeliveryService, RetryPolicy,<br/>url_safety, headers, limits"]
-        accounts["accounts"] --> jobs
-        auth["auth"] --> jobs
-        billing["billing"] --> jobs
-        ratelimit["ratelimit"] --> auth
-        email["email"]
-        accounts --> email
-        accounts --> auth
-    end
-    subgraph adapters_out["driven adapters"]
-        pgA["adapters/persistence (Postgres)"]
-        qA["adapters/queue (pgqueuer / in-memory)"]
-        httpA["adapters/http (httpx2 callbacks, signing)"]
-        emailA["adapters/email (Resend / local)"]
-    end
-    adapters_in --> domain
-    domain -.->|ports| adapters_out
+```
+                        driving adapters
+ ┌────────────────┐ ┌───────────────────┐ ┌────────────────────────┐
+ │ adapters/api   │ │ adapters/web      │ │ adapters/queue/        │
+ │ JSON, bearer   │ │ control plane,    │ │ pgqueuer_worker        │
+ │ auth           │ │ sessions          │ │ delivery loop          │
+ └───────┬────────┘ └────────┬──────────┘ └───────────┬────────────┘
+         └───────────────────┼────────────────────────┘
+                             ▼
+ ┌─────────────────────────────────────────────────────────────────┐
+ │ domain/                                                         │
+ │                                                                 │
+ │   jobs (kernel): Job, EnqueueJob, JobStatus, DeliveryService,   │
+ │                  RetryPolicy, url_safety, headers, limits       │
+ │                                                                 │
+ │   accounts, auth, billing ──► jobs      ratelimit ──► auth      │
+ │   accounts ──► auth, email              email imports nothing   │
+ └────────────────────────────┬────────────────────────────────────┘
+                              │ output ports
+                              ▼
+ ┌──────────────┐ ┌───────────────┐ ┌───────────────┐ ┌────────────┐
+ │ persistence  │ │ queue         │ │ http          │ │ email      │
+ │ (Postgres)   │ │ (pgqueuer /   │ │ (httpx2,      │ │ (Resend /  │
+ │              │ │  in-memory)   │ │  signing)     │ │  local)    │
+ └──────────────┘ └───────────────┘ └───────────────┘ └────────────┘
+                        driven adapters
 ```
 
-Every output port has a Postgres implementation and an in-memory one. The
-composition roots are `create_app()` (`app.py:158`, in-memory) and
+Composition roots: `create_app()` (`app.py:158`, in-memory) and
 `production_lifespan()` (`app.py:439`, Postgres). `tests/test_architecture.py`
 enforces the direction: domain imports no adapters or frameworks, and
 `adapters/api` touches input ports only.
 
-## Principals: who acts
+## Model
 
-| Principal | Identity | Credential | Acts as tenant |
-| --- | --- | --- | --- |
-| API client | machine | `ApiToken` (`stf_…`), digest-stored | the token's tenant (`adapters/api/deps.py:53`) |
-| Customer | `Account` (email) | magic-link `LoginToken` (`stl_…`), then session cookie | the account's one tenant |
-| Staff operator | operator password | session with `is_staff` | `DEFAULT_TENANT_ID` (`adapters/web/routes/_shared.py:39`) |
-| Destination | third party | none (receive-only) | sees `stafett-tenant` header only (ADR 0035) |
+| Name | Type | Description |
+| --- | --- | --- |
+| `Job` | Entity | the Promise; `status` and `attempts` derived, never stored (`domain/jobs/models.py:99`, ADR 0036) |
+| `DeliveryAttempt` | Entity | one Ledger row: one outbound POST and its result (`delivery.py:59`) |
+| `Account` | Entity | email login owning exactly one tenant; soft delete (`domain/accounts.py:64`) |
+| `ApiToken` | Entity | machine bearer credential (`stf_`), digest at rest (`domain/auth.py:73`) |
+| `LoginToken` | Entity | one-shot magic link (`stl_`), digest at rest |
+| `EnqueueJob` | Command | creates a Job (`models.py:81`) |
+| `JobStatus` | Value Object | per-job derived view of the lifecycle (`models.py:50`) |
+| disposition | Value Object | the Verdict: `delivered / retry / dead` (`delivery.py:21`) |
+| `CallbackResult` | Value Object | what the transport returned (`delivery.py:11`) |
+| `DeliveryOutcome` | Value Object | what one attempt concluded (`delivery.py:44`) |
+| `RetryPolicy` | Value Object | the Contract's schedule half (`delivery.py:28`) |
+| `TenantId` | Value Object | unit of isolation, quota, billing, abuse attribution (`models.py:26`) |
+| `Envelope` | Value Object (adapter) | serialized HTTP request in the queue payload (`adapters/queue/envelope.py:29`) |
+| `DeliveryService` | Service | attempt → disposition via the Contract (`domain/jobs/service.py:116`) |
 
-One account owns exactly one tenant (`domain/accounts.py:64`). A tenant is the
-unit of isolation, quota, billing, and abuse attribution. "Tenant" is the
-system's word and "account" is the human's login; never use one for the other.
-
-## Ubiquitous language
-
-The job side (write path, `domain/jobs/models.py`):
-
-- **Job**: the Promise. One accepted enqueue, a payload owed to a URL. The
-  write-side aggregate (`models.py:99`). Its `status` and `attempts` are
-  *derived*, never stored by us (ADR 0036; see data-model.md).
-- **EnqueueJob**: the command that creates a Job (`models.py:81`).
-- **Envelope**: the serialized HTTP request as stored in the queue payload
-  (`adapters/queue/envelope.py:29`). An adapter concept, not a domain one.
-- **Delivery attempt**: one outbound HTTPS POST. `DeliveryAttempt`
-  (`delivery.py:59`) is the Ledger row, `DeliveryOutcome` (`delivery.py:44`)
-  is what one attempt produced, and `CallbackResult` (`delivery.py:11`) is
-  what the transport returned.
-- **Disposition**: the Verdict, `delivered / retry / dead` (`delivery.py:21`).
-  Distinct from JobStatus, which is the per-job view.
-- **Replay**: an operator re-enqueues a dead job. `attempts` keeps climbing
-  across replays; `cycle_attempts` resets and feeds the retry budget
-  (`models.py:110,115`, ADR 0021).
-
-The account side:
-
-- **Account**: email login owning one tenant. Deletion is soft, and
-  `sessions_valid_from` is the sign-out-everywhere stamp
-  (`domain/accounts.py:64`).
-- **ApiToken** (`stf_`) is the machine bearer credential; **LoginToken**
-  (`stl_`) is the one-shot magic link. Both are stored as digests with a
-  prefix kept for display, so a leaked value is identifiable. The session
-  cookie and CSRF token are web-adapter concerns, not domain objects.
-
-There are two rate limiters on purpose, and they limit different subjects:
+Vocabulary rules: "tenant" is the system's isolation word, "account" is the
+human's login; never use one for the other. Disposition is per-attempt,
+`JobStatus` is per-job. There are two rate limiters on purpose:
 
 | | keyed by | vocabulary | anchor |
 | --- | --- | --- | --- |
 | enqueue admission | tenant | `EnqueueLimits`, `RecentEnqueues` | `domain/jobs/limits.py` |
 | auth throttling | subject digest (email/IP) | `AttemptLimit`, `AttemptScope` | `domain/ratelimit.py` |
 
-Deferred concepts (see Scope decisions): per-job priority exists in code but
-is outside the core model for now.
+### Principals: who acts
 
-## State machine details
+| Principal | Identity | Credential | Acts as tenant |
+| --- | --- | --- | --- |
+| API client | machine | `ApiToken` (`stf_…`) | the token's tenant (`adapters/api/deps.py:53`) |
+| Customer | `Account` (email) | magic-link `LoginToken`, then session cookie | the account's one tenant |
+| Staff operator | operator password | session with `is_staff` | `DEFAULT_TENANT_ID` (`adapters/web/routes/_shared.py:39`) |
+| Destination | third party | none (receive-only) | sees `stafett-tenant` header only (ADR 0035) |
 
-The lifecycle diagram above is the model. Implementation notes:
+## Key design decisions
 
-The enum is `domain/jobs/models.py:50`. The authoritative derivation is the
-SQL view `stafett_job_state` (`migrations/0001_schema.sql:260`, precedence
-table in data-model.md), and the in-memory backend mirrors it
-(`adapters/queue/memory.py`). That makes three definitions of one machine;
-see "Known blur".
+Distilled from the ADRs; the ADRs remain the record.
 
-Per-attempt: `DeliveryService.deliver` (`domain/jobs/service.py:116`) turns a
-`CallbackResult` into a disposition via `RetryPolicy` and `is_retryable`
-(`delivery.py:28,70`): 2xx → `delivered`; retryable and `cycle_attempts <
-max` → `retry` with exponential backoff; else → `dead` (ADR 0012).
+**1. Status is derived, never stored** (ADR 0036).
+One SQL view (`stafett_job_state`) that API, dashboard, and DLQ all read.
+*Alternative:* a status column maintained by application code.
+*Tradeoff:* every status read joins engine tables and the view's precedence
+must be understood, but read models cannot disagree.
+
+**2. No foreign keys — soft references only.**
+pgqueuer deletes the queue row on successful delivery while the ledger row
+outlives it, so an FK cannot hold.
+*Tradeoff:* referential integrity by convention, policed by tests.
+
+**3. Queue engine bought, not built** (pgqueuer, ADR 0009).
+Dequeue, locking, backoff scheduling, and the attempt log are the engine's;
+Stafett owns only promise semantics (tenant, destination, contract).
+*Tradeoff:* the engine's vocabulary leaks into the status derivation; the
+boundary is policed by `test_architecture.py` (no `pgqueuer` in `domain/`).
+
+**4. At-least-once, compensated by a stable `webhook-id`** (ADR 0031).
+When failure is unverifiable, retry rather than risk loss.
+*Alternative:* at-most-once.
+*Tradeoff:* duplicates are possible; the receiver dedupes on `webhook-id`.
+
+**5. The homepage is the contract** (ADR 0045).
+Features with no homepage presence get cut (cron schedules) or deferred
+(priority). pgqueuer-side cron stays as engine infrastructure for adapters,
+banned from the domain.
+*Alternative:* keep dormant code for optionality.
+*Tradeoff:* revival means git archaeology, but the model stays walkable.
+
+**6. Every output port has two implementations** (ADR 0007): Postgres and
+in-memory, so `memory_app` and fast tests exist.
+*Tradeoff:* two backends to keep honest — the lifecycle already drifted
+between them (Known blur 1).
 
 ## Invariants
 
@@ -278,14 +382,27 @@ cache, not a second authority.
    processes (ADR 0043).
 9. **Deleting an account revokes its tokens.** Currently enforced only by
    route orchestration (`adapters/web/routes/tokens_billing.py:149`);
-   flagged below as having no domain owner.
+   flagged in Known blur as having no domain owner.
 10. **Money is integer cents** (`domain/billing.py:14`), and the free plan
     gates enqueue, not delivery (ADR 0039).
 
+## Future enhancements
+
+Considered and deferred, in rough order of pull:
+
+1. **Advertise dedupe keys.** The enqueue-side half of the idempotency story
+   already works; the homepage tells only the delivery-side half.
+2. **Per-job retry policy.** The page's "five attempts by default" wording
+   already implies it; `RetryPolicy` is fixed today.
+3. **Priority.** In code, unused by the model; the page's scope section
+   disclaims orchestration.
+4. **Cron schedules.** Removed by ADR 0045; revival path is git history plus
+   ADR 0027.
+
 ## Known blur
 
-Where the model has two names for one thing, or one name for two things. Kept
-here so the doc describes the code, not the aspiration. Each item is
+Where the model has two names for one thing, or one name for two things.
+Kept so the doc describes the code, not the aspiration. Each item is
 refactor-plan material and is not silently fixed.
 
 1. **JobStatus machine defined three times**: the enum (`models.py:50`), the
@@ -323,3 +440,12 @@ refactor-plan material and is not silently fixed.
     check is a denylist rather than an allowlist, and the output-port check
     covers `adapters/api` but not `adapters/web`, where `web/deps.py:19`
     does import output ports.
+
+## Questions for discussion
+
+1. "Five attempts by default" on the homepage implies a configurable policy;
+   `RetryPolicy` is fixed. Fix the copy, or build per-job policy?
+2. A replayed job derives as `retrying` on Postgres and `queued` in memory
+   (blur 1). Which is intended? Align the in-memory backend?
+3. Dedupe keys: advertise on the homepage, or cut like cron?
+4. Priority: delete now (same argument as ADR 0045), or leave dormant?

@@ -18,9 +18,11 @@ linked from the public README.
   minimum, contact-mailbox bundling decision, cookie-consent assessment
 - `data-model.md` — the storage layer: schema ER diagram, ownership split
   with pgqueuer, derived status, triggers, indexes
-- `domain-model.md` — the concept layer, top-down: the promise model and
-  homepage use cases first, then C4 views, principals, ubiquitous language,
-  invariants, and the known-blur list
+- `domain-model.md` — the system design doc: participants and the promise
+  model, use-case tables, lifecycle with per-transition triggers, C4 views,
+  key design decisions, invariants, known blur, open questions. Its section
+  skeleton is the template for future design docs (participants → use cases
+  → runtime flow → model → state machine → decisions → questions)
 - `roadmap.md` — phased build plan, plus the **Session handoff** section at the
   top that tracks current state, the open blocker, and the next action
 - `decisions/` — ADRs, numbered and append-only
