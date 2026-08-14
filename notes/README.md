@@ -3,6 +3,10 @@ linked from the public README.
 
 - `stafett-product-brief.md` — product scope, personas, MVP, launch
 - `pgqueuer-strategy-dossier.md` — market research / competitive map
+- `stafett-vs-brokers.md` — positioning vs RabbitMQ/Kafka/QStash: where
+  transactional enqueue wins, where brokers genuinely do
+- `dedicated-pg-scaling.md` — finding: ADR 0004's dedicated-Postgres paid
+  tier does not scale; superseding ADR pending
 - `hosted-pivot-risks.md` — risks of the ADR 0024 hosted pivot; lost
   differentiators, surviving use-cases, BYO-database hybrid idea
 - `gdpr.md` — Stafett as a processor: what personal data the schema holds,
@@ -12,6 +16,11 @@ linked from the public README.
   complicity, DSA and NIS2 status, and the ranked control list
 - `tier1-legal-drafts.md` — draft ToS/Privacy Policy text for the pre-signup
   minimum, contact-mailbox bundling decision, cookie-consent assessment
+- `data-model.md` — the storage layer: schema ER diagram, ownership split
+  with pgqueuer, derived status, triggers, indexes
+- `domain-model.md` — the concept layer, top-down: the promise model and
+  homepage use cases first, then C4 views, principals, ubiquitous language,
+  invariants, and the known-blur list
 - `roadmap.md` — phased build plan, plus the **Session handoff** section at the
   top that tracks current state, the open blocker, and the next action
 - `decisions/` — ADRs, numbered and append-only

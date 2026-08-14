@@ -212,45 +212,10 @@ trusts `x-forwarded-for` from a proxy would otherwise be reading a value the
 enqueuing account chose. Those names are rejected at enqueue and stripped
 before delivery.
 
-## Schedules (cron → HTTP)
-
-`POST /schedules`
-
-```json
-{
-  "name": "nightly-cleanup",
-  "cron_expression": "0 3 * * *",
-  "url": "https://api.example.com/hooks/cleanup",
-  "payload": {"task": "cleanup"},
-  "queue": { "priority": 0 }
-}
-```
-
-| Field | Required | Contract |
-|---|---:|---|
-| `name` | yes | 1–128 characters |
-| `cron_expression` | yes | Five-field cron (minute hour day month weekday) |
-| `url` | yes | Same HTTPS and safety rules as enqueue |
-| `payload` | no | Same limits as enqueue |
-| `headers` | no | Same limits as enqueue |
-| `queue` | no | Queue policy object; omit or pass `{}` for defaults |
-| `queue.priority` | no | Applied to each enqueued job; `-100`..`100` |
-
-Each fire enqueues a normal delivery job (retries, signing, DLQ unchanged).
-Resolution is one minute. Missed slots after downtime are skipped — only the
-next upcoming fire is scheduled.
-
-Also available:
-
-- `GET /schedules` — list for the authenticated tenant
-- `DELETE /schedules/{id}` — stop future fires
-
-The control plane at `/app/schedules` manages the same resources.
-
 ## Common errors
 
 - `401`: bearer token missing, invalid, or revoked
-- `404`: job or schedule not found for the authenticated account
+- `404`: job not found for the authenticated account
 - `409`: a job with this `queue.dedupe_key` is already queued or in flight
 - `413`: the whole request body is over 2 MiB. The `payload` field itself is
   capped at 1 MiB (`422`); this coarser limit covers everything else in the
@@ -259,4 +224,4 @@ The control plane at `/app/schedules` manages the same resources.
 - `429`: enqueue admission control. Either the per-minute rate limit was
   exceeded — the response carries a `Retry-After` header in seconds — or the
   account is at its cap of undelivered jobs, which clears as jobs deliver,
-  die, or are canceled. Cron schedule fires are never rate limited.
+  die, or are canceled.

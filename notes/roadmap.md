@@ -15,7 +15,14 @@ remains research context but its self-host-first thesis is superseded.
 Rolling state for whoever (human or agent) picks this up next. Update this
 section at the end of a working session; keep it short and factual.
 
-**Last updated:** 2026-08-11
+**Last updated:** 2026-08-14
+
+**Just landed (2026-08-14):** ADR 0045 — cron schedules removed to shrink the
+model to the homepage contract (`domain/schedules/`, `/schedules` API,
+`/app/schedules` UI, `stafett_schedules` table, minute ticker: all gone;
+per-job `delay_seconds` stays). New `notes/domain-model.md` models the
+product top-down as a delivery promise. Historical entries below that
+describe cron behaviour are records of their time, not current state.
 
 **Issue tracker:** GitHub Issues is the tracker as of 2026-08-11 (see
 AGENTS.md "Issue tracking"). A beta-gap audit of the code, ADRs, and notes
@@ -303,8 +310,8 @@ OpenAPI explorer moved to `/api-docs`.
 **Auth:** operator login via Starlette `SessionMiddleware` (itsdangerous, no
 hand-rolled crypto) with a session CSRF token on every POST, plus API bearer
 tokens (`stf_` prefix, only the SHA-256 digest stored, revocable,
-`last_used_at` stamped). Enforcement on `/enqueue`, `/jobs/{id}`, and
-`/schedules` is decided by the composition root: on for every Postgres
+`last_used_at` stamped). Enforcement on `/enqueue` and `/jobs/{id}`
+is decided by the composition root: on for every Postgres
 deployment, off for the fully in-memory `create_app()` used by tests and demos.
 Requires `STAFETT_OPERATOR_PASSWORD` **and** `STAFETT_SESSION_SECRET` — config
 rejects one without the other, and the secret must be identical across gunicorn

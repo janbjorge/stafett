@@ -7,7 +7,6 @@ from datetime import timedelta
 import httpx2
 from pgqueuer import Job as PgQueuerJob
 from pgqueuer import PgQueuer, RetryRequested
-from pgqueuer.models import Schedule as PgQueuerSchedule
 
 from stafett.adapters.http import (
     HttpxCallbackClient,
@@ -19,7 +18,6 @@ from stafett.adapters.observability import (
 )
 from stafett.adapters.persistence import (
     PgBillingRepository,
-    PgScheduleRepository,
     open_connection,
     open_pool,
 )
@@ -33,11 +31,7 @@ from stafett.domain.jobs.delivery import DeliveryDisposition, RetryPolicy
 from stafett.domain.jobs.errors import DeliveryExhaustedError
 from stafett.domain.jobs.models import Job, JobStatus
 from stafett.domain.jobs.ports.input import DeliveryServicePort
-from stafett.domain.jobs.service import DeliveryService, JobService
-from stafett.domain.schedules.ports import ScheduleServicePort
-from stafett.domain.schedules.service import ScheduleService
-
-SCHEDULE_TICK_ENTRYPOINT = "stafett.tick_schedules"
+from stafett.domain.jobs.service import DeliveryService
 
 
 def register_delivery_entrypoint(
@@ -86,17 +80,6 @@ def register_delivery_entrypoint(
             raise DeliveryExhaustedError(reason)
 
 
-def register_schedule_ticker(
-    pgqueuer: PgQueuer,
-    schedules: ScheduleServicePort,
-) -> None:
-    """Register the minute ticker that turns due schedules into jobs (ADR 0027)."""
-
-    @pgqueuer.schedule(SCHEDULE_TICK_ENTRYPOINT, "* * * * *")
-    async def tick_schedules(_schedule: PgQueuerSchedule) -> None:
-        await schedules.tick()
-
-
 @asynccontextmanager
 async def worker_factory() -> AsyncIterator[PgQueuer]:
     settings = get_settings()
@@ -135,11 +118,6 @@ async def worker_factory() -> AsyncIterator[PgQueuer]:
             # written (ADR 0039). The API process only ever reads it.
             meter=PgBillingRepository(pool),
         )
-        schedules = ScheduleService(
-            PgScheduleRepository(pool),
-            JobService(backend),
-        )
         pgqueuer = PgQueuer.from_asyncpg_connection(listener)
         register_delivery_entrypoint(pgqueuer, backend, delivery)
-        register_schedule_ticker(pgqueuer, schedules)
         yield pgqueuer

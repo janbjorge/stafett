@@ -119,7 +119,7 @@ async def delete_account(
 
     Revokes every API token and signs the account out everywhere, then blocks
     its email from logging in or signing up again for 30 days before the row
-    is dropped for good. The tenant's jobs, schedules, and billing history are
+    is dropped for good. The tenant's jobs and billing history are
     untouched: deleting them outright is not built yet (notes/gdpr.md), and
     keeping the tenant alive is also what stops a delete-then-recreate loop
     from resetting the free plan's monthly allowance.

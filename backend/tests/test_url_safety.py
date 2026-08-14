@@ -111,20 +111,6 @@ def test_enqueue_rejects_localhost_hostname() -> None:
     assert resp.status_code == 422
 
 
-def test_schedules_api_rejects_private_url() -> None:
-    client = TestClient(create_app())
-    resp = client.post(
-        "/schedules",
-        json={
-            "name": "ssrf",
-            "cron_expression": "0 * * * *",
-            "url": "https://127.0.0.1/cron",
-        },
-    )
-    assert resp.status_code == 422
-    assert "private or unsafe" in resp.json()["detail"]
-
-
 async def test_delivery_marks_unsafe_url_dead_without_posting(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

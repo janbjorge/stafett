@@ -2,15 +2,11 @@
 
 from __future__ import annotations
 
-import asyncio
-
 import httpx2
 from fastapi.testclient import TestClient
 
 from stafett.app import create_app
 from stafett.domain.jobs.limits import EnqueueLimits
-from stafett.domain.jobs.models import DEFAULT_TENANT_ID
-from stafett.domain.schedules.models import CreateSchedule
 
 
 def _enqueue(client: TestClient) -> httpx2.Response:
@@ -57,28 +53,6 @@ def test_canceled_job_frees_a_backlog_slot() -> None:
 
     assert client.delete(f"/jobs/{first}").status_code == 204
     assert _enqueue(client).status_code == 202
-
-
-def test_schedule_tick_bypasses_enqueue_limits() -> None:
-    app = create_app(limits=EnqueueLimits(rate_per_minute=1, max_active=1))
-    client = TestClient(app)
-    assert _enqueue(client).status_code == 202
-    assert _enqueue(client).status_code == 429
-
-    async def fire_due_schedule() -> int:
-        service = app.state.schedule_service
-        schedule = await service.create(
-            DEFAULT_TENANT_ID,
-            CreateSchedule(
-                name="nightly",
-                cron_expression="* * * * *",
-                url="https://example.com/hook",
-            ),
-        )
-        return len(await service.tick(now=schedule.next_run_at))
-
-    # The tenant is fully throttled, yet the cron fire still enqueues.
-    assert asyncio.run(fire_due_schedule()) == 1
 
 
 def test_default_app_has_no_limits() -> None:

@@ -72,7 +72,7 @@ documentation shell, so the OpenAPI explorer lives at `/api-docs`.
 
 - `backend/src/stafett/domain/` — pure core: frozen dataclasses, services, ports.
   `jobs/` (models, service, delivery, limits, headers, url_safety, views, errors,
-  `ports/`) and `schedules/` (cron), plus `auth.py`, `accounts.py`, `billing.py`,
+  `ports/`), plus `auth.py`, `accounts.py`, `billing.py`,
   `email.py`. Never import FastAPI, Pydantic, httpx2, pgqueuer, or adapters here.
 - `backend/src/stafett/adapters/api/` — FastAPI + Pydantic input adapter. Keep thin.
 - `backend/src/stafett/adapters/queue/` — queue-engine output adapters and worker
@@ -81,7 +81,7 @@ documentation shell, so the OpenAPI explorer lives at `/api-docs`.
 - `backend/src/stafett/adapters/email/` — transactional email output adapters
   (Resend, plus stand-ins for tests and a laptop) and the message copy.
 - `backend/src/stafett/adapters/persistence/` — Stafett-owned query classes
-  (jobs, accounts, tokens, billing, usage, schedules, read models) and the schema runner.
+  (jobs, accounts, tokens, billing, usage, read models) and the schema runner.
 - `backend/src/stafett/adapters/web/` — server-rendered control plane: Jinja2 + htmx
   input adapter, `templates/`, `static/`, session guard, and the SSE change feed.
   Templates and assets live here (not `frontend/`) so they package with the app

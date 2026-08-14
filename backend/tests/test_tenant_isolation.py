@@ -3,8 +3,8 @@
 Soft tenancy means the boundary is a `tenant_id` predicate and a session claim
 rather than a separate database, so the boundary is only as good as its worst
 handler. These tests are the adversarial half: two real accounts on one queue,
-one account store, one schedule repository, and one billing store, where the
-second tenant tries to reach the first tenant's data by id.
+one account store, and one billing store, where the second tenant tries to
+reach the first tenant's data by id.
 
 Every id used here is a *real* id belonging to the other tenant, obtained the
 way an attacker would obtain it — by having it. Guessing is not the threat
@@ -39,7 +39,6 @@ from stafett.domain.jobs.models import (
 from tests.dashboard import (
     SESSION_SECRET,
     TwoTenants,
-    create_schedule,
     csrf_from,
     enqueue,
     log_in_with_password,
@@ -263,43 +262,6 @@ def test_a_tenant_can_revoke_its_own_token(tenants: TwoTenants) -> None:
         headers={"authorization": f"Bearer {tenants.first.token}"},
     )
     assert response.status_code == 401
-
-
-# --------------------------------------------------------------- schedules
-
-
-def test_another_tenants_schedule_is_not_listed(tenants: TwoTenants) -> None:
-    schedule_id = create_schedule(tenants.first.session, "first-nightly", FIRST_URL)
-
-    page = tenants.second.session.get("/app/schedules").text
-
-    # The table renders the name and the id, not the URL (schedules.html).
-    assert "first-nightly" not in page
-    assert schedule_id not in page
-
-
-def test_deleting_another_tenants_schedule_leaves_it_in_place(
-    tenants: TwoTenants,
-) -> None:
-    schedule_id = create_schedule(tenants.first.session, "first-nightly", FIRST_URL)
-    session = tenants.second.session
-    csrf = csrf_from(session.get("/app/schedules").text)
-
-    session.post(f"/app/schedules/{schedule_id}/delete", data={"csrf": csrf})
-
-    owner_page = tenants.first.session.get("/app/schedules").text
-    assert schedule_id in owner_page
-    assert "first-nightly" in owner_page
-
-
-def test_a_tenant_can_delete_its_own_schedule(tenants: TwoTenants) -> None:
-    session = tenants.first.session
-    schedule_id = create_schedule(session, "first-nightly", FIRST_URL)
-    csrf = csrf_from(session.get("/app/schedules").text)
-
-    session.post(f"/app/schedules/{schedule_id}/delete", data={"csrf": csrf})
-
-    assert schedule_id not in session.get("/app/schedules").text
 
 
 # ----------------------------------------------------------------- billing

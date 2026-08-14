@@ -2,7 +2,7 @@
 
 `test_security_invariants.py` proves each statement *mentions* the tenant;
 this proves the predicate is the right one. Both tenants hold a full set of
-rows — jobs, a dead job, an API token, a schedule, usage — so a query that
+rows — jobs, a dead job, an API token, usage — so a query that
 forgets its filter, or filters on the wrong column, returns the neighbour's row
 and fails here rather than in production.
 
@@ -25,7 +25,6 @@ from stafett.adapters.persistence import (
     ApiTokenQueries,
     JobQueries,
     JobReadQueries,
-    ScheduleQueries,
     open_pool,
 )
 from stafett.adapters.persistence.accounts import AccountQueries
@@ -47,7 +46,6 @@ from stafett.domain.jobs.models import (
     new_tenant_id,
     utcnow,
 )
-from stafett.domain.schedules.models import Schedule, ScheduleId, new_schedule_id
 from tests.engine_state import seed_job
 
 if TYPE_CHECKING:
@@ -71,7 +69,6 @@ class Seeded:
     dead_job_id: JobId
     token_id: ApiTokenId
     token_secret: str
-    schedule_id: ScheduleId
 
 
 async def _seed_tenant(connection: DbConnection, url: str) -> Seeded:
@@ -93,17 +90,6 @@ async def _seed_tenant(connection: DbConnection, url: str) -> Seeded:
     )
     await ApiTokenQueries(connection).insert(token)
 
-    schedule = Schedule(
-        id=new_schedule_id(),
-        tenant_id=tenant,
-        name=f"nightly-{tenant}",
-        cron_expression="0 3 * * *",
-        url=url,
-        next_run_at=utcnow(),
-        created_at=utcnow(),
-    )
-    await ScheduleQueries(connection).insert(schedule)
-
     await AccountQueries(connection).ensure(
         Account(
             id=new_account_id(),
@@ -124,7 +110,6 @@ async def _seed_tenant(connection: DbConnection, url: str) -> Seeded:
         dead_job_id=dead.id,
         token_id=token.id,
         token_secret=secret,
-        schedule_id=schedule.id,
     )
 
 
@@ -281,29 +266,6 @@ async def test_a_tenant_can_revoke_its_own_token(
 
     assert await queries.revoke(mine.tenant_id, mine.token_id, utcnow()) is True
     assert await queries.find_active(digest_secret(mine.token_secret)) is None
-
-
-# --------------------------------------------------------------- schedules
-
-
-async def test_schedule_lookup_and_listing_are_per_tenant(
-    connection: DbConnection, mine: Seeded, theirs: Seeded
-) -> None:
-    queries = ScheduleQueries(connection)
-
-    assert await queries.get(mine.tenant_id, theirs.schedule_id) is None
-    listed = await queries.list_for_tenant(mine.tenant_id)
-    assert [schedule.tenant_id for schedule in listed] == [mine.tenant_id]
-
-
-async def test_deleting_another_tenants_schedule_changes_nothing(
-    connection: DbConnection, mine: Seeded, theirs: Seeded
-) -> None:
-    queries = ScheduleQueries(connection)
-
-    assert await queries.delete(mine.tenant_id, theirs.schedule_id) is False
-    assert await queries.get(theirs.tenant_id, theirs.schedule_id) is not None
-    assert await queries.delete(mine.tenant_id, mine.schedule_id) is True
 
 
 # ------------------------------------------------------ admission and usage

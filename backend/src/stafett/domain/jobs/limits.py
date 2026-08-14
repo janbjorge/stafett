@@ -1,9 +1,6 @@
 """Enqueue admission control (ADR 0030): rate limit plus backlog cap.
 
-Wired only in front of the public API path by the composition root. Cron
-fires from ``ScheduleService.tick`` go straight to the inner service: a
-throttled tick would silently drop occurrences, and the fire-key dedupe
-already bounds their volume.
+Wired only in front of the public API path by the composition root.
 """
 
 from __future__ import annotations

@@ -6,8 +6,8 @@ inherit it.
 
 ``two_tenants`` is the important one. Tenant isolation cannot be tested with a
 single account — the property is "A cannot see B", so both have to exist, on the
-same queue, the same account store, and the same schedule repository. Anything
-less proves only that separate processes are separate.
+same queue and the same account store. Anything less proves only that separate
+processes are separate.
 """
 
 from __future__ import annotations
@@ -21,7 +21,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from stafett.adapters.email.local import MemoryEmailSender
-from stafett.adapters.persistence import InMemoryScheduleRepository
 from stafett.adapters.persistence.accounts import (
     MemoryAccountRepository,
     MemoryLoginTokenRepository,
@@ -145,25 +144,6 @@ def enqueue(session: TestClient, token: str, url: str) -> str:
     return job_id
 
 
-def create_schedule(session: TestClient, name: str, url: str) -> str:
-    """Create a schedule through the dashboard, returning its id."""
-    csrf = csrf_from(session.get("/app/schedules").text)
-    response = session.post(
-        "/app/schedules",
-        data={
-            "name": name,
-            "cron_expression": "*/5 * * * *",
-            "url": url,
-            "csrf": csrf,
-        },
-    )
-    assert response.status_code == 303, response.text
-    listing = session.get("/app/schedules").text
-    match = re.search(r"/app/schedules/([0-9a-f-]{36})/delete", listing)
-    assert match is not None, "no schedule id rendered"
-    return match.group(1)
-
-
 @dataclass(frozen=True, slots=True)
 class Tenant:
     """One logged-in customer and the handles needed to act as them."""
@@ -176,12 +156,11 @@ class Tenant:
 
 @dataclass(frozen=True, slots=True)
 class TwoTenants:
-    """Two accounts sharing one queue, one account store, one schedule store."""
+    """Two accounts sharing one queue and one account store."""
 
     first: Tenant
     second: Tenant
     backend: InMemoryBackend
-    schedules: InMemoryScheduleRepository
     billing: MemoryBillingRepository
     email: MemoryEmailSender
 
@@ -205,7 +184,6 @@ def two_tenants(
     backend = InMemoryBackend()
     accounts = MemoryAccountRepository()
     logins = MemoryLoginTokenRepository()
-    schedules = InMemoryScheduleRepository()
     billing = MemoryBillingRepository()
 
     def session_for(address: str) -> Tenant:
@@ -213,7 +191,6 @@ def two_tenants(
             queue=backend,
             accounts=accounts,
             login_tokens=logins,
-            schedules=schedules,
             billing=billing,
             email=email,
             require_api_token=True,
@@ -232,7 +209,6 @@ def two_tenants(
         first=session_for(first),
         second=session_for(second),
         backend=backend,
-        schedules=schedules,
         billing=billing,
         email=email,
     )

@@ -64,7 +64,6 @@ TENANT_SCOPED_TABLES = frozenset(
         "stafett_jobs",
         "stafett_job_state",
         "stafett_api_tokens",
-        "stafett_schedules",
         "stafett_accounts",
         "stafett_tenant_usage",
         "stafett_tenant_billing",
@@ -91,10 +90,6 @@ UNSCOPED_BY_DESIGN: Mapping[str, str] = {
         "resolves the tenant, so it cannot take one"
     ),
     "tokens.ApiTokenQueries.touch": "keyed by a token id that just authenticated",
-    "schedules.ScheduleQueries.claim_due": (
-        "the cron tick is deliberately cross-tenant; each fire carries the "
-        "tenant stored on its own row"
-    ),
     "accounts.AccountQueries.find_by_email": (
         "the address is the identity being resolved: this query is what produces "
         "a tenant, so it cannot filter on one"
@@ -427,7 +422,6 @@ def test_the_collector_sees_the_queries_it_is_supposed_to_guard(
         "read_models.JobReadQueries.metrics",
         "jobs.JobQueries.get",
         "tokens.ApiTokenQueries.list_active",
-        "schedules.ScheduleQueries.delete",
         "accounts.AccountQueries.find_by_email",
     ):
         assert expected in names, f"the SQL collector missed {expected}"

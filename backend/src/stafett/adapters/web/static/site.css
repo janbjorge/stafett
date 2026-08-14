@@ -889,50 +889,6 @@ td.mono {
   padding: 10px 12px;
 }
 
-.schedule-form {
-  width: 100%;
-  max-width: 900px;
-  padding: 20px;
-  border: 1px solid var(--ink);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 120px;
-  gap: 12px 16px;
-}
-
-.schedule-form .input {
-  width: 100%;
-}
-
-.cron-help,
-.schedule-url,
-.schedule-actions {
-  grid-column: 1 / -1;
-}
-
-.cron-help {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-}
-
-.schedule-actions {
-  display: flex;
-  justify-content: flex-start;
-}
-
-.cron-presets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.cron-presets .chip {
-  padding: 4px 8px;
-  font-size: 10px;
-  cursor: pointer;
-}
-
 .field-hint {
   margin: 0;
   font-size: 11px;
@@ -1282,10 +1238,6 @@ td.mono {
     padding: 24px 20px 40px;
   }
 
-  .schedule-form {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-
   .metrics,
   .facts {
     grid-template-columns: repeat(2, 1fr);
@@ -1321,8 +1273,3 @@ td.mono {
   }
 }
 
-@media (max-width: 600px) {
-  .schedule-form {
-    grid-template-columns: 1fr;
-  }
-}

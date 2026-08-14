@@ -95,4 +95,4 @@ occasionally arrive more than once (at-least-once). Make the destination
 tolerate repeats; the `webhook-id` header is a stable idempotency key.
 
 See the [API reference](/docs/api-reference) for fields, limits, retries,
-cancel, and schedules, or try the [OpenAPI explorer](/api-docs).
+and cancel, or try the [OpenAPI explorer](/api-docs).

@@ -16,7 +16,7 @@ operator can block one account instead of all of Stafett.
 ## Docs
 
 - [Quickstart](https://stafett.dev/docs/getting-started): enqueue a job, poll or stream its status, verify the delivery signature.
-- [API reference](https://stafett.dev/docs/api-reference): every endpoint, field contracts and limits, job statuses, retry policy, signing headers, schedules, error codes.
+- [API reference](https://stafett.dev/docs/api-reference): every endpoint, field contracts and limits, job statuses, retry policy, signing headers, error codes.
 - [OpenAPI explorer](https://stafett.dev/api-docs): full schema with an Authorize button.
 - [OpenAPI spec](https://api.stafett.dev/openapi.json): the same schema, machine-readable.
 
@@ -26,7 +26,6 @@ operator can block one account instead of all of Stafett.
 - `GET /jobs/{id}`: current status, one of `queued`, `delivering`, `retrying`, `delivered`, `dead`, `canceled`, plus the attempt count.
 - `GET /jobs/{id}` with `Accept: text/event-stream`: the same body as a first `status` event, another on each change, then `end` when the job finishes. Browser `EventSource` cannot send `Authorization`, so use a stream client that can.
 - `DELETE /jobs/{id}`: best-effort cancel. A `queued` job becomes `canceled`; work already in flight is not stopped.
-- `POST /schedules`, `GET /schedules`, `DELETE /schedules/{id}`: five-field cron expressions that enqueue a normal delivery job on each fire, at one-minute resolution. Missed slots after downtime are skipped rather than replayed.
 
 Retry defaults: five attempts, backoff from one second doubling to a five-minute
 cap, five-second connect timeout, thirty-second request timeout. A `2xx` marks

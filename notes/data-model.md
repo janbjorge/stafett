@@ -5,7 +5,7 @@ Source of truth: `backend/migrations/0001_schema.sql`. Applied once by
 `stafett_schema_migrations`.
 
 The schema is two halves. The first is pgqueuer's own schema, vendored verbatim
-from `pgq sql install` — the queue engine owns all queue state. The second half
+from `pgq sql install`; the queue engine owns all queue state. The second half
 is Stafett's own tables, which own only what pgqueuer has nowhere to put: who
 owns a job, and where it was going.
 
@@ -86,21 +86,6 @@ erDiagram
         timestamptz last_used_at
     }
 
-    stafett_schedules {
-        uuid id PK
-        text tenant_id
-        text name
-        text cron_expression
-        text url
-        jsonb payload
-        jsonb headers
-        int priority "CHECK -100..100"
-        bool enabled
-        timestamptz next_run_at
-        timestamptz last_enqueued_at
-        timestamptz created_at
-    }
-
     stafett_schema_migrations {
         text name PK
         timestamptz applied_at
@@ -112,11 +97,14 @@ erDiagram
     stafett_jobs ||--|| stafett_job_state : "view over"
     pgqueuer ||--o| stafett_job_state : "LEFT JOIN"
     pgqueuer_log ||--o{ stafett_job_state : "LATERAL newest + count"
-    stafett_schedules ||--o{ stafett_jobs : "enqueues when due (no FK)"
-    pgqueuer_schedules ||--o{ stafett_schedules : "one tick entrypoint scans due rows"
 ```
 
-Every relationship above is **soft** — there is not a single foreign key in the
+`pgqueuer_schedules` is engine-side cron, vendored with the rest of
+pgqueuer's schema. Nothing writes to it since ADR 0045 removed Stafett's
+recurring schedules; it stays available to adapters for internal periodic
+work and is never modeled in the stafett domain.
+
+Every relationship above is **soft**: there is not a single foreign key in the
 schema. `stafett_jobs.engine_job_id` points at `pgqueuer.id` but has no FK
 because pgqueuer deletes the queue row on successful delivery while the ledger
 row outlives it.
@@ -131,7 +119,6 @@ row outlives it.
 | tenant, destination URL, enqueue time | `stafett_jobs` |
 | last delivered attempt's HTTP code + latency | `stafett_jobs` |
 | auth tokens | `stafett_api_tokens` |
-| per-tenant cron rules | `stafett_schedules` |
 
 Nothing in `stafett_jobs` may duplicate queue state. The three columns that do
 restate something pgqueuer knows (`url`, `created_at`, `tenant_id`-adjacent
@@ -142,7 +129,7 @@ facts) exist only because the queue row disappears on success and
 
 ```mermaid
 flowchart TD
-    A["POST /jobs<br/>or schedule tick"] --> B["INSERT stafett_jobs<br/>+ enqueue pgqueuer row"]
+    A["POST /jobs"] --> B["INSERT stafett_jobs<br/>+ enqueue pgqueuer row"]
     B --> C{"pgqueuer.status"}
     C -->|queued, attempts=0| Q["queued"]
     C -->|picked| D["delivering"]
@@ -163,8 +150,8 @@ flowchart TD
 
 One view definition so read models, API, and DLQ cannot disagree.
 
-Precedence — a live queue row wins; once gone the newest log row decides; a job
-with neither has only just been inserted:
+Precedence: a live queue row wins; once it is gone the newest log row decides;
+a job with neither has only just been inserted:
 
 | Condition | status |
 | --- | --- |
@@ -177,8 +164,8 @@ with neither has only just been inserted:
 | no queue row, newest log `canceled`/`deleted` | `canceled` |
 | neither | `queued` |
 
-`attempts` is counted from `pgqueuer_log`, not read off the queue row —
-pgqueuer resets its counter on requeue, and an operator replaying a job expects
+`attempts` is counted from `pgqueuer_log`, not read off the queue row, because
+pgqueuer resets its counter on requeue and an operator replaying a job expects
 the count to keep climbing. Counted rows: `successful`, `exception`, `failed`,
 plus `queued` rows that carry a traceback (a retry, as opposed to a plain
 enqueue/requeue which has none).
@@ -187,13 +174,13 @@ enqueue/requeue which has none).
 
 | Trigger | Table | Timing | Effect |
 | --- | --- | --- | --- |
-| `tg_pgqueuer_changed` | `pgqueuer` | AFTER I/U/D/TRUNCATE, statement-level | `NOTIFY ch_pgqueuer` — upstream's dequeue wake-up |
+| `tg_pgqueuer_changed` | `pgqueuer` | AFTER I/U/D/TRUNCATE, statement-level | `NOTIFY ch_pgqueuer` (upstream's dequeue wake-up) |
 | `stafett_jobs_touch_updated_at` | `stafett_jobs` | BEFORE INSERT/UPDATE, row | sets `updated_at = now()` |
 | `stafett_jobs_notify` | `stafett_jobs` | AFTER INSERT/UPDATE, row | `NOTIFY stafett_jobs` with `{job_id, tenant_id}` |
 
 The change feed sits on the ledger, not on `pgqueuer`: the ledger takes one
 write per job per attempt, while pgqueuer's table is the dequeue hot path.
-Payload is identifiers only — subscribers use it as a wake-up and re-read
+Payload is identifiers only: subscribers use it as a wake-up and re-read
 committed state, so nothing can leak a body, destination, or header (and NOTIFY
 caps at 8000 bytes).
 
@@ -201,25 +188,16 @@ caps at 8000 bytes).
 
 **pgqueuer (all partial, all serving the dequeue path):**
 - `(priority ASC, id DESC) WHERE status='queued'`
-- `(updated ASC, id DESC) WHERE status='picked'` — stuck-job reclaim
+- `(updated ASC, id DESC) WHERE status='picked'` (stuck-job reclaim)
 - `(entrypoint, priority DESC, id ASC) WHERE status='queued'`
 - `(entrypoint, execute_after) WHERE status='queued'`
 - unique `(dedupe_key) WHERE status IN ('queued','picked') AND dedupe_key IS NOT NULL`
 
 **Stafett:**
-- `stafett_jobs (engine_job_id)` unique — enforces the 1:1 mapping
-- `stafett_jobs (tenant_id, created_at DESC)` — job list
-- `stafett_jobs (tenant_id, updated_at DESC)` — change-feed catch-up
-- `stafett_api_tokens (digest)` unique — auth lookup
-- `stafett_schedules (next_run_at) WHERE enabled` — the due-scan
-
-## Why `stafett_schedules` is not `pgqueuer_schedules`
-
-`pgqueuer_schedules` is unique on `(expression, entrypoint)`, carries no
-payload, and its entrypoints are registered statically by a decorator.
-Stafett's rows are per-tenant, created at runtime, and each holds its own
-destination and body. One pgqueuer schedule ticks `stafett_schedules` every
-minute and enqueues whatever is due.
+- `stafett_jobs (engine_job_id)` unique (enforces the 1:1 mapping)
+- `stafett_jobs (tenant_id, created_at DESC)` (job list)
+- `stafett_jobs (tenant_id, updated_at DESC)` (change-feed catch-up)
+- `stafett_api_tokens (digest)` unique (auth lookup)
 
 ## Migration policy
 

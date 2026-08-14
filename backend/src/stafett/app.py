@@ -14,7 +14,6 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from stafett import __version__
 from stafett.adapters.api import health, jobs
-from stafett.adapters.api import schedules as schedules_api
 from stafett.adapters.email.local import (
     LoggingEmailSender,
     UnconfiguredEmailSender,
@@ -27,7 +26,6 @@ from stafett.adapters.observability import (
     instrument_app,
 )
 from stafett.adapters.persistence import (
-    InMemoryScheduleRepository,
     MemoryBillingRepository,
     PgAccountRepository,
     PgApiTokenRepository,
@@ -35,7 +33,6 @@ from stafett.adapters.persistence import (
     PgBillingRepository,
     PgJobReadModel,
     PgLoginTokenRepository,
-    PgScheduleRepository,
     PgTenantUsage,
     open_pool,
 )
@@ -84,8 +81,6 @@ from stafett.domain.jobs.ports.output import (
 )
 from stafett.domain.jobs.service import JobService, ReplayService
 from stafett.domain.ratelimit import AuthAttemptPort, AuthThrottle
-from stafett.domain.schedules.ports import ScheduleRepository
-from stafett.domain.schedules.service import ScheduleService
 
 _log = logging.getLogger(__name__)
 
@@ -145,10 +140,6 @@ OPENAPI_TAGS = [
         "description": "Enqueue jobs and poll their delivery status.",
     },
     {
-        "name": "schedules",
-        "description": "Cron → HTTP schedules that enqueue delivery jobs on fire.",
-    },
-    {
         "name": "ops",
         "description": "Operational probes. No authentication required.",
     },
@@ -166,7 +157,6 @@ def create_app(
     email: EmailSender | None = None,
     auth_attempts: AuthAttemptPort | None = None,
     billing: BillingPort | None = None,
-    schedules: ScheduleRepository | None = None,
     broker: JobEventBroker | None = None,
     lifespan: Lifespan | None = None,
     session_secret: str | None = None,
@@ -209,9 +199,6 @@ def create_app(
     backend = queue if queue is not None else InMemoryBackend()
 
     token_repository = tokens if tokens is not None else MemoryApiTokenRepository()
-    schedule_repository = (
-        schedules if schedules is not None else InMemoryScheduleRepository()
-    )
     account_repository = accounts if accounts is not None else MemoryAccountRepository()
     login_token_repository = (
         login_tokens if login_tokens is not None else MemoryLoginTokenRepository()
@@ -253,11 +240,7 @@ def create_app(
         # Outside the billing gate, so a flooding tenant is turned away by the
         # cheap counter before the billing lookup runs.
         api_job_service = LimitedJobService(api_job_service, usage, limits)
-    # Cron fires bypass admission control (ADR 0030): a throttled tick would
-    # silently drop occurrences, so schedules use the unlimited service.
-    schedule_service = ScheduleService(schedule_repository, job_service)
     app.state.job_service = api_job_service
-    app.state.schedule_service = schedule_service
     account_service = build_account_service(account_repository, login_token_repository)
     app.state.api_tokens = ApiTokenService(token_repository)
     app.state.login_services = LoginServices(
@@ -271,7 +254,6 @@ def create_app(
     app.state.job_events = broker
     app.state.control_plane = ControlPlane(
         jobs=job_service,
-        schedules=schedule_service,
         reads=read_model,
         attempts=attempt_log,
         replay=ReplayService(backend),
@@ -283,7 +265,6 @@ def create_app(
 
     app.include_router(health.router)
     app.include_router(jobs.router)
-    app.include_router(schedules_api.router)
     app.include_router(web_routes.public_router)
     app.include_router(web_routes.router)
     app.mount("/static", ImmutableStaticFiles(directory=STATIC), name="static")
@@ -448,8 +429,7 @@ async def production_lifespan(app: FastAPI) -> AsyncIterator[None]:
         backend = PgQueuerBackend(pool)
         job_service = JobService(backend)
         billing_repository = PgBillingRepository(pool)
-        # Admission control (ADR 0030) is always on for Postgres deployments;
-        # schedules keep the unlimited service so cron fires cannot be dropped.
+        # Admission control (ADR 0030) is always on for Postgres deployments.
         # The billing gate (ADR 0039) sits inside it, so the cheap counters
         # refuse a flood before the billing lookup runs.
         api_job_service = LimitedJobService(
@@ -460,7 +440,6 @@ async def production_lifespan(app: FastAPI) -> AsyncIterator[None]:
                 max_active=settings.max_active_jobs_per_tenant,
             ),
         )
-        schedule_service = ScheduleService(PgScheduleRepository(pool), job_service)
         token_service = ApiTokenService(PgApiTokenRepository(pool))
 
         # One pooled client for the provider, like callback delivery: never one
@@ -482,7 +461,6 @@ async def production_lifespan(app: FastAPI) -> AsyncIterator[None]:
 
         app.state.login_services = login
         app.state.job_service = api_job_service
-        app.state.schedule_service = schedule_service
         app.state.api_tokens = token_service
         # Postgres deployments are the ones that can be reached from the
         # internet, so the API is credentialed there.
@@ -490,7 +468,6 @@ async def production_lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.job_events = broker
         app.state.control_plane = ControlPlane(
             jobs=job_service,
-            schedules=schedule_service,
             reads=PgJobReadModel(pool),
             attempts=PgAttemptHistory(pool),
             replay=ReplayService(backend),

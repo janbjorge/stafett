@@ -168,9 +168,8 @@ class Settings(BaseSettings):
     )
 
     # Enqueue admission control (ADR 0030), applied per tenant on
-    # POST /enqueue. Cron fires bypass it: the composition root wires
-    # ScheduleService to the unlimited service. Protects the shared queue
-    # from a flooding tenant; not billing-grade accounting.
+    # POST /enqueue. Protects the shared queue from a flooding tenant; not
+    # billing-grade accounting.
     enqueue_rate_per_minute: int = Field(
         default=60,
         ge=1,

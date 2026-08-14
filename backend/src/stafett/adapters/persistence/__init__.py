@@ -22,9 +22,7 @@ from stafett.adapters.persistence.delivery_log import (
     PgAttemptHistory,
 )
 from stafett.adapters.persistence.jobs import JobQueries
-from stafett.adapters.persistence.memory_schedules import InMemoryScheduleRepository
 from stafett.adapters.persistence.read_models import JobReadQueries, PgJobReadModel
-from stafett.adapters.persistence.schedules import PgScheduleRepository, ScheduleQueries
 from stafett.adapters.persistence.tokens import (
     ApiTokenQueries,
     MemoryApiTokenRepository,
@@ -38,7 +36,6 @@ __all__ = [
     "AttemptQueries",
     "AuthAttemptQueries",
     "BillingQueries",
-    "InMemoryScheduleRepository",
     "JobQueries",
     "JobReadQueries",
     "LoginTokenQueries",
@@ -54,9 +51,7 @@ __all__ = [
     "PgAttemptHistory",
     "PgAuthAttempts",
     "PgJobReadModel",
-    "PgScheduleRepository",
     "PgTenantUsage",
-    "ScheduleQueries",
     "open_connection",
     "open_pool",
 ]

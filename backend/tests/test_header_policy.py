@@ -18,14 +18,7 @@ from stafett.domain.jobs.headers import DENIED_HEADER_NAMES
 Body = dict[str, str]
 
 ENQUEUE_BODY: Body = {"url": "https://example.com/hook"}
-SCHEDULE_BODY: Body = {
-    "name": "spoofy",
-    "cron_expression": "0 3 * * *",
-    "url": "https://example.com/hook",
-}
-# Both endpoints share ``_validated_forward_headers``; running every case
-# through both is what keeps the two schemas from drifting apart.
-ENDPOINTS = (("/enqueue", ENQUEUE_BODY), ("/schedules", SCHEDULE_BODY))
+ENDPOINTS = (("/enqueue", ENQUEUE_BODY),)
 
 
 def _post(

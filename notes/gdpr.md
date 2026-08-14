@@ -46,7 +46,6 @@ Verified against the schema and delivery path, not assumed.
 | Callback headers | `pgqueuer.payload` (delivery envelope) | routinely holds the customer's own bearer tokens — this makes us a secret store; same lifetime as the payload |
 | Destination URL | `stafett_jobs.url` | identifiers and PII often sit in path or query; **retained for the life of the job row**, including after delivery |
 | Error strings | `pgqueuer_log.traceback` | can embed the destination URL; append-only and retained indefinitely |
-| Recurring payload/headers | `stafett_schedules` | lives indefinitely by design |
 
 All of it sits in one shared Postgres across every tenant (ADR 0033), with soft
 tenancy only and RLS still unimplemented.
@@ -184,7 +183,7 @@ exactly a default-setting failure, and it is a one-line fix.
 ## 9. Order of work
 
 1. Retention, real hard-delete, tenant purge — covers findings 1, 2, and the
-   pgqueuer/schedules copies
+   pgqueuer copies
 2. Fix the false UI and docs copy (4)
 3. RLS, per-operator auth, admin audit log (6, 7)
 4. Encrypt payload and headers at rest; default `response_snippet` off (3, 5)

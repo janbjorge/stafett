@@ -13,8 +13,8 @@ from stafett.domain.jobs.models import utcnow
 SESSION_OPERATOR_KEY = "operator"
 SESSION_CSRF_KEY = "csrf"
 # The tenant this session acts as. Written at login and never derived from a
-# request parameter: it is the only thing separating one customer's jobs,
-# tokens, and schedules from another's.
+# request parameter: it is the only thing separating one customer's jobs
+# and tokens from another's.
 SESSION_TENANT_KEY = "tenant"
 # Set for the operator-password login (ADR 0022), which is internal staff
 # access rather than a customer account.

@@ -10,7 +10,7 @@ import time; importing them here is what mounts the control plane.
 
 from __future__ import annotations
 
-from stafett.adapters.web.routes import auth, jobs, public, schedules, tokens_billing
+from stafett.adapters.web.routes import auth, jobs, public, tokens_billing
 from stafett.adapters.web.routes._shared import public_router, router, static
 from stafett.adapters.web.routes.jobs import job_event_stream
 
@@ -21,7 +21,6 @@ __all__ = [
     "public",
     "public_router",
     "router",
-    "schedules",
     "static",
     "tokens_billing",
 ]

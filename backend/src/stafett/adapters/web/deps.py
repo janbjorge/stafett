@@ -19,7 +19,6 @@ from stafett.domain.jobs.ports.input import JobServicePort
 from stafett.domain.jobs.ports.output import AttemptHistoryPort, JobReadPort
 from stafett.domain.jobs.service import ReplayService
 from stafett.domain.ratelimit import AuthThrottle
-from stafett.domain.schedules.ports import ScheduleServicePort
 
 
 class ControlPlaneUnavailableError(HTTPException):
@@ -33,7 +32,6 @@ class ControlPlaneUnavailableError(HTTPException):
 @dataclass(frozen=True, slots=True)
 class ControlPlane:
     jobs: JobServicePort
-    schedules: ScheduleServicePort
     reads: JobReadPort
     attempts: AttemptHistoryPort
     replay: ReplayService

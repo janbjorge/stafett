@@ -9,6 +9,9 @@ DOMAIN = Path(__file__).parents[1] / "src" / "stafett" / "domain"
 API_ADAPTER = Path(__file__).parents[1] / "src" / "stafett" / "adapters" / "api"
 FORBIDDEN_DOMAIN_IMPORTS = (
     "stafett.adapters",
+    # Installed transitively by pgqueuer; engine-side cron is adapter
+    # territory and must not reach the domain (ADR 0045).
+    "croniter",
     "fastapi",
     "httpx",
     "httpx2",
