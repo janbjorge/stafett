@@ -9,94 +9,31 @@ from `pgq sql install`; the queue engine owns all queue state. The second half
 is Stafett's own tables, which own only what pgqueuer has nowhere to put: who
 owns a job, and where it was going.
 
-## Entity diagram
+## Tables and relationships
 
-```mermaid
-erDiagram
-    pgqueuer {
-        bigserial id PK
-        int priority
-        uuid queue_manager_id
-        timestamptz created
-        timestamptz updated
-        timestamptz heartbeat
-        timestamptz execute_after
-        enum status "pgqueuer_status"
-        text entrypoint
-        text dedupe_key "unique while queued/picked"
-        bytea payload "request body"
-        jsonb headers
-        int attempts
-    }
+```
+┌──────────────┐ 1    engine_job_id    0..1 ┌──────────┐
+│ stafett_jobs │────────────────────────────│ pgqueuer │
+└──┬────────┬──┘  soft 1:1; queue row       └──┬────┬──┘
+   │        │     deleted on success           │    │
+   │        │ 1                              1 │    │
+   │        │      one log row per             │    │
+   │        │      attempt (soft:              │    │
+   │        │      engine_job_id = job_id)     │    │
+   │        ▼ 0..*                        0..* ▼    │
+   │      ┌──────────────────────────────────┐      │
+   │      │           pgqueuer_log           │      │
+   │      └─────────────────┬────────────────┘      │
+   │                        │                       │
+   │ view over              │ LATERAL:              │ LEFT JOIN
+   │ (1:1)                  │ newest row + count    │ (0..1)
+   ▼                        ▼                       ▼
+┌────────────────────────────────────────────────────┐
+│              stafett_job_state (VIEW)              │
+└────────────────────────────────────────────────────┘
 
-    pgqueuer_log {
-        bigint id PK
-        timestamptz created
-        bigint job_id "= pgqueuer.id, no FK"
-        enum status
-        int priority
-        text entrypoint
-        jsonb traceback "attempt detail"
-        bool aggregated
-    }
-
-    pgqueuer_statistics {
-        bigserial id PK
-        timestamptz created
-        bigint count
-        int priority
-        enum status
-        text entrypoint
-    }
-
-    pgqueuer_schedules {
-        bigserial id PK
-        text expression "cron"
-        text entrypoint
-        timestamptz next_run
-        timestamptz last_run
-        enum status
-    }
-
-    stafett_jobs {
-        uuid id PK
-        bigint engine_job_id UK "= pgqueuer.id, no FK"
-        text tenant_id
-        text url
-        timestamptz created_at
-        int last_status_code
-        int last_latency_ms "CHECK >= 0"
-        timestamptz updated_at "trigger-touched"
-    }
-
-    stafett_job_state {
-        uuid id "VIEW"
-        text status "derived"
-        bigint attempts "counted from log"
-    }
-
-    stafett_api_tokens {
-        uuid id PK
-        text tenant_id
-        text name "1..80 chars"
-        text prefix "masked fragment"
-        bytea digest UK "sha256"
-        timestamptz created_at
-        timestamptz revoked_at
-        timestamptz last_used_at
-    }
-
-    stafett_schema_migrations {
-        text name PK
-        timestamptz applied_at
-    }
-
-    stafett_jobs ||--o| pgqueuer : "engine_job_id (soft, 1:1, queue row deleted on success)"
-    stafett_jobs ||--o{ pgqueuer_log : "engine_job_id = job_id (soft, one row per attempt)"
-    pgqueuer ||--o{ pgqueuer_log : "id = job_id (soft)"
-    stafett_jobs ||--|| stafett_job_state : "view over"
-    pgqueuer ||--o| stafett_job_state : "LEFT JOIN"
-    pgqueuer_log ||--o{ stafett_job_state : "LATERAL newest + count"
+standalone: stafett_api_tokens, stafett_schema_migrations,
+            pgqueuer_statistics, pgqueuer_schedules
 ```
 
 `pgqueuer_schedules` is engine-side cron, vendored with the rest of
@@ -108,6 +45,72 @@ Every relationship above is **soft**: there is not a single foreign key in the
 schema. `stafett_jobs.engine_job_id` points at `pgqueuer.id` but has no FK
 because pgqueuer deletes the queue row on successful delivery while the ledger
 row outlives it.
+
+### Columns
+
+**`pgqueuer`** — the queue row, one per active delivery:
+
+| column | type | notes |
+| --- | --- | --- |
+| `id` | bigserial PK | `stafett_jobs.engine_job_id` points here |
+| `priority` | int | |
+| `queue_manager_id` | uuid | |
+| `created`, `updated`, `heartbeat`, `execute_after` | timestamptz | `execute_after` carries delay and backoff |
+| `status` | `pgqueuer_status` enum | |
+| `entrypoint` | text | |
+| `dedupe_key` | text | unique while queued/picked |
+| `payload` | bytea | the request body (Envelope) |
+| `headers` | jsonb | |
+| `attempts` | int | resets on requeue; not what we report |
+
+**`pgqueuer_log`** — one row per attempt:
+
+| column | type | notes |
+| --- | --- | --- |
+| `id` | bigint PK | |
+| `created` | timestamptz | |
+| `job_id` | bigint | = `pgqueuer.id`, no FK |
+| `status` | enum | |
+| `priority` | int | |
+| `entrypoint` | text | |
+| `traceback` | jsonb | attempt detail |
+| `aggregated` | bool | |
+
+**`stafett_jobs`** — the ledger: ownership and destination:
+
+| column | type | notes |
+| --- | --- | --- |
+| `id` | uuid PK | the public job id |
+| `engine_job_id` | bigint, unique | = `pgqueuer.id`, no FK |
+| `tenant_id` | text | |
+| `url` | text | |
+| `created_at` | timestamptz | |
+| `last_status_code` | int | last delivered attempt |
+| `last_latency_ms` | int | CHECK >= 0 |
+| `updated_at` | timestamptz | trigger-touched |
+
+**`stafett_job_state`** — a view, not a table:
+
+| column | type | notes |
+| --- | --- | --- |
+| `id` | uuid | = `stafett_jobs.id` |
+| `status` | text | derived; precedence table below |
+| `attempts` | bigint | counted from `pgqueuer_log` |
+
+**`stafett_api_tokens`**:
+
+| column | type | notes |
+| --- | --- | --- |
+| `id` | uuid PK | |
+| `tenant_id` | text | |
+| `name` | text | 1..80 chars |
+| `prefix` | text | masked fragment for display |
+| `digest` | bytea, unique | sha256 |
+| `created_at`, `revoked_at`, `last_used_at` | timestamptz | |
+
+`stafett_schema_migrations` (`name` PK, `applied_at`) records applied
+migration files. `pgqueuer_statistics` and `pgqueuer_schedules` are vendored
+engine bookkeeping; the schedules note above covers the latter.
 
 ## Ownership split
 
@@ -125,26 +128,36 @@ restate something pgqueuer knows (`url`, `created_at`, `tenant_id`-adjacent
 facts) exist only because the queue row disappears on success and
 `pgqueuer_log` has no tenant, url, or payload.
 
-## Job lifecycle
+## Job lifecycle (what gets written when)
 
-```mermaid
-flowchart TD
-    A["POST /jobs"] --> B["INSERT stafett_jobs<br/>+ enqueue pgqueuer row"]
-    B --> C{"pgqueuer.status"}
-    C -->|queued, attempts=0| Q["queued"]
-    C -->|picked| D["delivering"]
-    C -->|queued, attempts>0| R["retrying"]
-    C -->|failed| X["dead"]
-    D --> E{"HTTP result"}
-    E -->|2xx| S["queue row DELETED<br/>log row 'successful'<br/>stafett_jobs.last_* written"]
-    E -->|error| L["log row 'exception'<br/>retry or exhaust"]
-    L --> R
-    L --> X
-    S --> DEL["delivered"]
-    B -.-> N["trigger: pg_notify('stafett_jobs')<br/>{job_id, tenant_id} only"]
-    S -.-> N
-    N --> SSE["API / dashboard SSE<br/>wakes and re-reads"]
 ```
+POST /enqueue
+      │
+      ▼
+┌────────────────────────────────┐
+│ INSERT stafett_jobs            │
+│ + enqueue pgqueuer row         │
+└───────────────┬────────────────┘
+                │ worker dequeues
+                ▼
+        ┌───────────────┐
+        │  HTTPS POST   │
+        └───┬───────┬───┘
+       2xx  │       │  failure
+            ▼       ▼
+┌────────────────────┐ ┌───────────────────────────────┐
+│ queue row DELETED, │ │ log row 'exception';          │
+│ log row            │ │ requeue with backoff, or mark │
+│ 'successful',      │ │ the engine row 'failed' when  │
+│ stafett_jobs.last_*│ │ the budget is exhausted       │
+│ written            │ └───────────────────────────────┘
+└────────────────────┘
+```
+
+Both the insert and the success write fire the `stafett_jobs` notify trigger
+(`{job_id, tenant_id}` only); API and dashboard SSE wake and re-read. The
+status at any instant is not stored anywhere in this flow — it is read from
+`stafett_job_state`, next section.
 
 ## Derived status (`stafett_job_state`)
 

@@ -16,8 +16,8 @@ linked from the public README.
   complicity, DSA and NIS2 status, and the ranked control list
 - `tier1-legal-drafts.md` — draft ToS/Privacy Policy text for the pre-signup
   minimum, contact-mailbox bundling decision, cookie-consent assessment
-- `data-model.md` — the storage layer: schema ER diagram, ownership split
-  with pgqueuer, derived status, triggers, indexes
+- `data-model.md` — the storage layer: tables and relationships, ownership
+  split with pgqueuer, derived status, triggers, indexes
 - `domain-model.md` — the system design doc: participants and the promise
   model, use-case tables, lifecycle with per-transition triggers, C4 views,
   key design decisions, invariants, known blur, open questions. Its section
