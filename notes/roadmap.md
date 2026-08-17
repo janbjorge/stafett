@@ -27,6 +27,11 @@ configurable ("five attempts by default" → "five attempts").
 (participants → use-case tables → lifecycle triggers → decisions →
 questions) and all notes diagrams are ASCII, no mermaid. Historical entries
 below that mention priority are records of their time, not current state.
+Same day: the in-memory backend now clones the engine's requeue mechanics —
+retry and replay store `queued` (retry with a backoff `execute_after`) and
+`retrying` is derived at read time like `stafett_job_state`, so both
+backends report the same status for the same history and `acquire_due` can
+reclaim retries. Closes the replay half of known-blur 1.
 
 **Before that (2026-08-14):** ADR 0045 — cron schedules removed to shrink the
 model to the homepage contract (`domain/schedules/`, `/schedules` API,

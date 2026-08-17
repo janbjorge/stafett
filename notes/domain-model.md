@@ -178,8 +178,10 @@ state machine below.
 
 `delivered` and `canceled` are terminal; `dead` only exits via explicit
 replay. A replayed job derives as `retrying`, not `queued`, because Postgres
-replay reuses the engine job id (the in-memory backend disagrees and shows
-`queued`; Known blur item 1).
+replay reuses the engine job id and the surviving log rows keep
+`attempts > 0`. The in-memory backend clones the same mechanics (retry and
+replay are requeued as `queued`; `retrying` is derived at read time), so
+both backends report the same status for the same history.
 
 The enum is `domain/jobs/models.py:50`; the authoritative derivation is the
 SQL view `stafett_job_state` (`migrations/0001_schema.sql:260`, precedence
@@ -408,7 +410,9 @@ refactor-plan material and is not silently fixed.
 1. **JobStatus machine defined three times**: the enum (`models.py:50`), the
    SQL view (`0001_schema.sql:260`), and the in-memory transitions
    (`adapters/queue/memory.py`). The SQL carries the load; the other two
-   chase it by hand.
+   chase it by hand. Softened 2026-08-17: the in-memory backend now clones
+   the engine's requeue mechanics and derives `retrying` the way the view
+   does, so the definitions agree — but there are still three of them.
 2. **"Active" (still owed a delivery) defined three times**: a docstring
    (`jobs/ports/output.py:83`), a frozenset (`queue/memory.py:31`), and a
    string tuple (`persistence/usage.py:14`).
@@ -443,9 +447,9 @@ refactor-plan material and is not silently fixed.
 
 ## Questions for discussion
 
-1. A replayed job derives as `retrying` on Postgres and `queued` in memory
-   (blur 1). Which is intended? Align the in-memory backend?
-2. Dedupe keys: advertise on the homepage, or cut like cron?
+1. Dedupe keys: advertise on the homepage, or cut like cron?
 
 Closed 2026-08-17 (ADR 0046): priority deleted; "five attempts by default"
-copy fixed to state the fixed policy.
+copy fixed to state the fixed policy. Also closed 2026-08-17: the in-memory
+backend now clones the engine's requeue mechanics, so replay derives
+`retrying` on both backends.

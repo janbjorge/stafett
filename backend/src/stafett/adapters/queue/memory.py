@@ -3,6 +3,13 @@
 Against Postgres the engine owns status, attempts, and the attempt history, and
 Stafett keeps only a ledger row. There is no engine here, so this adapter plays
 both parts: it stores whole ``Job`` values and the attempts made against them.
+
+Statuses are stored engine-style, cloning pgqueuer's retry mechanics: a retry
+is requeued as ``queued`` with a backoff ``execute_after``, and ``retrying`` is
+never stored — it is derived at the read boundary exactly like the
+``stafett_job_state`` view derives it (a queued row with attempts behind it).
+That keeps ``acquire_due`` able to reclaim retries and replays, and keeps the
+two backends reporting the same status for the same history.
 """
 
 from __future__ import annotations
@@ -10,7 +17,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from stafett.domain.jobs.delivery import DeliveryAttempt, DeliveryOutcome
 from stafett.domain.jobs.errors import (
@@ -47,10 +54,14 @@ class InMemoryBackend(QueueBackend):
         job = self._jobs.get(job_id)
         if job is None or job.tenant_id != tenant_id:
             return None
-        return self._state(job)
+        return self._state(self._presented(job))
 
     def snapshot(self, tenant_id: TenantId) -> list[Job]:
-        return [job for job in self._jobs.values() if job.tenant_id == tenant_id]
+        return [
+            self._presented(job)
+            for job in self._jobs.values()
+            if job.tenant_id == tenant_id
+        ]
 
     def updated_at(self, job_id: JobId) -> datetime | None:
         return self._updated.get(job_id)
@@ -86,7 +97,19 @@ class InMemoryBackend(QueueBackend):
         async with self._lock:
             stored = self._jobs.get(job.id)
             if stored is not None:
-                self._store(replace(stored, status=status, attempts=job.attempts))
+                if status is JobStatus.retrying:
+                    # Clone the engine: a retry is requeued as ``queued`` with
+                    # its backoff ETA, so ``acquire_due`` reclaims it when due.
+                    updated = replace(
+                        stored,
+                        status=JobStatus.queued,
+                        attempts=job.attempts,
+                        execute_after=datetime.now(UTC)
+                        + (outcome.retry_delay or timedelta()),
+                    )
+                else:
+                    updated = replace(stored, status=status, attempts=job.attempts)
+                self._store(updated)
             self.attempts.append(
                 DeliveryAttempt(
                     job_id=job.id,
@@ -105,7 +128,9 @@ class InMemoryBackend(QueueBackend):
             if stored is None or stored.status is not JobStatus.dead:
                 raise JobNotReplayableError(job_id)
             # A replay is a fresh delivery cycle, so the retry budget resets
-            # while the lifetime attempt count keeps climbing.
+            # while the lifetime attempt count keeps climbing. Stored as
+            # ``queued`` like the engine's requeue; with attempts behind it,
+            # the derived status reads ``retrying``, matching the SQL view.
             self._store(
                 replace(
                     stored,
@@ -120,7 +145,10 @@ class InMemoryBackend(QueueBackend):
             job = self._jobs.get(job_id)
             if job is None or job.tenant_id != tenant_id:
                 raise JobNotFoundError(job_id)
-            if job.status is not JobStatus.queued:
+            # The derived status, so a retrying job (stored ``queued`` with
+            # attempts) is refused here just as the Postgres path refuses it
+            # after reading the view.
+            if self._presented(job).status is not JobStatus.queued:
                 return False
             self._store(replace(job, status=JobStatus.canceled))
             return True
@@ -128,6 +156,13 @@ class InMemoryBackend(QueueBackend):
     def _store(self, job: Job) -> None:
         self._jobs[job.id] = job
         self._updated[job.id] = datetime.now(UTC)
+
+    @staticmethod
+    def _presented(job: Job) -> Job:
+        """Mirror ``stafett_job_state``: queued with attempts is ``retrying``."""
+        if job.status is JobStatus.queued and job.attempts > 0:
+            return replace(job, status=JobStatus.retrying)
+        return job
 
     def _state(self, job: Job) -> JobState:
         last = max(

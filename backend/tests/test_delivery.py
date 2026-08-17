@@ -277,3 +277,70 @@ async def test_attribution_does_not_displace_existing_headers() -> None:
     assert headers["webhook-id"]
     assert headers["webhook-timestamp"]
     assert headers["webhook-signature"].startswith("v1,")
+
+
+async def test_replayed_job_derives_retrying_and_redelivers() -> None:
+    """Memory mirrors the SQL view: a replayed job reads ``retrying``.
+
+    Same shape as the Postgres end-to-end in ``test_replay_history.py``:
+    fail into the DLQ, replay, succeed, with the attempt count climbing
+    across the replay.
+    """
+    backend = InMemoryBackend()
+    responses = [500, 204]
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(responses.pop(0))
+
+    job = Job(tenant_id=TENANT, url="https://example.com/hook")
+    await backend.enqueue(job)
+
+    async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as client:
+        delivery = DeliveryService(
+            backend, _client(client), RetryPolicy(max_attempts=1)
+        )
+        worker = PollingWorker(backend, delivery)
+        assert await worker.poll_once() == 1
+
+        dead = await backend.get(TENANT, job.id)
+        assert dead is not None
+        assert dead.status is JobStatus.dead
+
+        await backend.requeue(job.id)
+        replayed = await backend.get(TENANT, job.id)
+        assert replayed is not None
+        # Queued with attempts behind it derives retrying, never queued —
+        # the stafett_job_state precedence, not a fresh start.
+        assert replayed.status is JobStatus.retrying
+        assert replayed.attempts == 1
+
+        assert await worker.poll_once() == 1
+        delivered = await backend.get(TENANT, job.id)
+        assert delivered is not None
+        assert delivered.status is JobStatus.delivered
+        assert delivered.attempts == 2
+
+
+async def test_retry_waits_for_backoff_and_refuses_cancel() -> None:
+    """A retry is requeued engine-style: queued row, backoff ETA."""
+    backend = InMemoryBackend()
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(500)
+
+    job = Job(tenant_id=TENANT, url="https://example.com/x")
+    await backend.enqueue(job)
+
+    async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as client:
+        delivery = DeliveryService(backend, _client(client), RetryPolicy())
+        worker = PollingWorker(backend, delivery)
+        assert await worker.poll_once() == 1
+        # The backoff (one second) has not elapsed, so nothing is due.
+        assert await worker.poll_once() == 0
+
+    got = await backend.get(TENANT, job.id)
+    assert got is not None
+    assert got.status is JobStatus.retrying
+    # Postgres refuses to cancel a retrying job because it reads the view
+    # first; the memory backend must refuse the same way.
+    assert await backend.cancel(TENANT, job.id) is False

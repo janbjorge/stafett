@@ -576,7 +576,9 @@ def test_operator_can_replay_dead_job() -> None:
     assert replayed.status_code == 303
 
     status = client.get(f"/jobs/{job.id}").json()
-    assert status["status"] == "queued"
+    # Not "queued": with attempts behind it the job derives "retrying",
+    # matching the stafett_job_state precedence on Postgres.
+    assert status["status"] == "retrying"
     # History is preserved: the attempt counter does not reset.
     assert status["attempts"] == 3
 
