@@ -42,7 +42,6 @@ class PgQueuerBackend(QueueBackend):
                     engine_ids = await _engine(connection).enqueue(
                         DELIVERY_ENTRYPOINT,
                         DeliveryEnvelope.from_job(job).encode(),
-                        priority=job.priority,
                         execute_after=delay,
                         dedupe_key=job.engine_dedupe_key,
                     )

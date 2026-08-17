@@ -345,9 +345,9 @@ When failure is unverifiable, retry rather than risk loss.
 *Tradeoff:* duplicates are possible; the receiver dedupes on `webhook-id`.
 
 **5. The homepage is the contract** (ADR 0045).
-Features with no homepage presence get cut (cron schedules) or deferred
-(priority). pgqueuer-side cron stays as engine infrastructure for adapters,
-banned from the domain.
+Features with no homepage presence get cut: cron schedules (ADR 0045),
+per-job priority (ADR 0046). pgqueuer-side cron and priority stay as engine
+infrastructure, banned from the domain.
 *Alternative:* keep dormant code for optionality.
 *Tradeoff:* revival means git archaeology, but the model stays walkable.
 
@@ -392,10 +392,10 @@ Considered and deferred, in rough order of pull:
 
 1. **Advertise dedupe keys.** The enqueue-side half of the idempotency story
    already works; the homepage tells only the delivery-side half.
-2. **Per-job retry policy.** The page's "five attempts by default" wording
-   already implies it; `RetryPolicy` is fixed today.
-3. **Priority.** In code, unused by the model; the page's scope section
-   disclaims orchestration.
+2. **Per-job retry policy.** `RetryPolicy` is fixed today and the copy says
+   so; if built, it gets advertised first.
+3. **Priority.** Removed by ADR 0046 (was write-only); revival path is git
+   history plus ADR 0028.
 4. **Cron schedules.** Removed by ADR 0045; revival path is git history plus
    ADR 0027.
 
@@ -443,9 +443,9 @@ refactor-plan material and is not silently fixed.
 
 ## Questions for discussion
 
-1. "Five attempts by default" on the homepage implies a configurable policy;
-   `RetryPolicy` is fixed. Fix the copy, or build per-job policy?
-2. A replayed job derives as `retrying` on Postgres and `queued` in memory
+1. A replayed job derives as `retrying` on Postgres and `queued` in memory
    (blur 1). Which is intended? Align the in-memory backend?
-3. Dedupe keys: advertise on the homepage, or cut like cron?
-4. Priority: delete now (same argument as ADR 0045), or leave dormant?
+2. Dedupe keys: advertise on the homepage, or cut like cron?
+
+Closed 2026-08-17 (ADR 0046): priority deleted; "five attempts by default"
+copy fixed to state the fixed policy.

@@ -171,7 +171,6 @@ async def enqueue(
                 payload=body.payload,
                 headers=body.headers,
                 delay_seconds=body.queue.delay_seconds,
-                priority=body.queue.priority,
                 dedupe_key=body.queue.dedupe_key,
                 hop=hop,
             ),

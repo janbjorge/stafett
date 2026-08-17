@@ -15,9 +15,20 @@ remains research context but its self-host-first thesis is superseded.
 Rolling state for whoever (human or agent) picks this up next. Update this
 section at the end of a working session; keep it short and factual.
 
-**Last updated:** 2026-08-14
+**Last updated:** 2026-08-17
 
-**Just landed (2026-08-14):** ADR 0045 — cron schedules removed to shrink the
+**Just landed (2026-08-17):** ADR 0046 — per-job priority removed
+(`queue.priority`, the `MIN/MAX_PRIORITY` band, the engine pass-through; the
+scout confirmed it was write-only: nothing read it back and replay already
+dropped it). The in-memory backend claims FIFO now. The `queue` object is
+down to `delay_seconds` + `dedupe_key`. Copy no longer says retry policy is
+configurable ("five attempts by default" → "five attempts").
+`notes/domain-model.md` was also reshaped into the RPP-style design doc
+(participants → use-case tables → lifecycle triggers → decisions →
+questions) and all notes diagrams are ASCII, no mermaid. Historical entries
+below that mention priority are records of their time, not current state.
+
+**Before that (2026-08-14):** ADR 0045 — cron schedules removed to shrink the
 model to the homepage contract (`domain/schedules/`, `/schedules` API,
 `/app/schedules` UI, `stafett_schedules` table, minute ticker: all gone;
 per-job `delay_seconds` stays). New `notes/domain-model.md` models the

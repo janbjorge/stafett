@@ -56,10 +56,6 @@ class JobStatus(enum.StrEnum):
     canceled = "canceled"
 
 
-# Matches pgqueuer's claim order (higher first). Keep the band narrow so a
-# misconfigured client cannot park forever ahead of everyone else.
-MIN_PRIORITY = -100
-MAX_PRIORITY = 100
 MAX_DEDUPE_KEY_LENGTH = 256
 
 # Delivery chain depth (ADR 0032). Every outbound delivery carries
@@ -83,7 +79,6 @@ class EnqueueJob:
     payload: object = None
     headers: Mapping[str, str] = field(default_factory=dict)
     delay_seconds: int = 0
-    priority: int = 0
     dedupe_key: str | None = None
     # Chain depth (ADR 0032): 0 when enqueued from outside Stafett.
     hop: int = 0
@@ -115,7 +110,6 @@ class Job:
     cycle_attempts: int = 0
     created_at: datetime = field(default_factory=utcnow)
     execute_after: datetime = field(default_factory=utcnow)
-    priority: int = 0
     # Client-supplied uniqueness key while the job is queued/delivering.
     # When unset the engine dedupes on ``str(id)`` so a replay can still
     # re-enqueue with a qualified key.

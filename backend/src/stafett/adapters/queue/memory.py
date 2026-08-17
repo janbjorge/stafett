@@ -65,7 +65,7 @@ class InMemoryBackend(QueueBackend):
                     for job in self._jobs.values()
                     if job.status is JobStatus.queued and job.execute_after <= now
                 ),
-                key=lambda job: (-job.priority, job.created_at, str(job.id)),
+                key=lambda job: (job.created_at, str(job.id)),
             )
             for job in candidates:
                 if len(claimed) >= limit:

@@ -17,8 +17,6 @@ from stafett.domain.jobs.errors import (
 from stafett.domain.jobs.limits import EnqueueLimits, LimitedJobService
 from stafett.domain.jobs.models import (
     MAX_DEDUPE_KEY_LENGTH,
-    MAX_PRIORITY,
-    MIN_PRIORITY,
     EnqueueJob,
     Job,
     JobId,
@@ -48,8 +46,6 @@ __all__ = [
     "JobStatus",
     "LimitedJobService",
     "MAX_DEDUPE_KEY_LENGTH",
-    "MAX_PRIORITY",
-    "MIN_PRIORITY",
     "RecentEnqueues",
     "RetryPolicy",
     "TenantId",

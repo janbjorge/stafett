@@ -21,8 +21,6 @@ from stafett.domain.jobs.headers import (
 )
 from stafett.domain.jobs.models import (
     MAX_DEDUPE_KEY_LENGTH,
-    MAX_PRIORITY,
-    MIN_PRIORITY,
     Job,
     JobId,
     JobStatus,
@@ -74,15 +72,6 @@ class QueueOptions(BaseModel):
         ge=0,
         description="Seconds to wait before the first delivery attempt.",
     )
-    priority: int = Field(
-        default=0,
-        ge=MIN_PRIORITY,
-        le=MAX_PRIORITY,
-        description=(
-            "Higher values are claimed before lower ones. Defaults to 0; "
-            f"allowed range is {MIN_PRIORITY}..{MAX_PRIORITY}."
-        ),
-    )
     dedupe_key: str | None = Field(
         default=None,
         min_length=1,
@@ -105,7 +94,6 @@ class EnqueueRequest(BaseModel):
                     "headers": {"x-source": "checkout"},
                     "queue": {
                         "delay_seconds": 0,
-                        "priority": 0,
                     },
                 }
             ]
@@ -128,7 +116,7 @@ class EnqueueRequest(BaseModel):
     )
     queue: QueueOptions = Field(
         default_factory=QueueOptions,
-        description="Queue policy: delay, priority, and dedupe.",
+        description="Queue policy: delay and dedupe.",
     )
 
     @field_validator("payload")

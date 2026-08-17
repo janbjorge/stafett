@@ -22,7 +22,6 @@ button. Raw spec: [`/openapi.json`](/openapi.json).
   "headers": {"x-source": "checkout"},
   "queue": {
     "delay_seconds": 0,
-    "priority": 0,
     "dedupe_key": null
   }
 }
@@ -35,7 +34,6 @@ button. Raw spec: [`/openapi.json`](/openapi.json).
 | `headers` | no | Up to 50 string headers; each value at most 4,096 characters. Names must not start with `stafett-` or `webhook-` (reserved), and origin-describing names are refused: `x-forwarded-*`, `forwarded`, `x-real-ip`, `x-client-ip`, `x-originating-ip`, `x-cluster-client-ip`, `cf-connecting-ip`, `true-client-ip`, `fastly-client-ip`, `host`, `user-agent` |
 | `queue` | no | Queue policy object; omit or pass `{}` for defaults |
 | `queue.delay_seconds` | no | Non-negative integer; defaults to `0` |
-| `queue.priority` | no | Integer from `-100` to `100`; higher values are claimed first; defaults to `0` |
 | `queue.dedupe_key` | no | 1–256 character uniqueness key; while a job with this key is queued or in flight, a second enqueue returns `409` |
 
 Returns `202 Accepted`:
@@ -133,7 +131,7 @@ An unknown job ID returns `404`.
 
 Stafett POSTs the exact JSON payload bytes to `url`.
 
-Defaults: five attempts per cycle; backoff starts at one second, doubles each
+Five attempts per cycle; backoff starts at one second, doubles each
 retry, capped at five minutes; connect timeout five seconds; overall request
 timeout thirty seconds.
 
@@ -141,7 +139,7 @@ timeout thirty seconds.
 - Connection failures, timeouts, `429`, and `5xx` responses retry with
   exponential backoff while attempts remain.
 - Other non-`2xx` responses move the job directly to `dead`.
-- A retryable failure on the final configured attempt also moves to `dead`.
+- A retryable failure on the final attempt also moves to `dead`.
 
 Delivery is typically exactly once. An attempt that cannot be verified (a
 timeout, or a dropped connection after the request went out) is retried

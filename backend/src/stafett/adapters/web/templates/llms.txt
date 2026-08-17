@@ -22,12 +22,12 @@ operator can block one account instead of all of Stafett.
 
 ## API surface
 
-- `POST /enqueue`: takes `url` (HTTPS, public destinations only), `payload` (any JSON, at most 1 MiB), optional `headers`, and an optional `queue` policy carrying `delay_seconds`, `priority` (`-100`..`100`), and `dedupe_key`. Returns the job ID and a status URL.
+- `POST /enqueue`: takes `url` (HTTPS, public destinations only), `payload` (any JSON, at most 1 MiB), optional `headers`, and an optional `queue` policy carrying `delay_seconds` and `dedupe_key`. Returns the job ID and a status URL.
 - `GET /jobs/{id}`: current status, one of `queued`, `delivering`, `retrying`, `delivered`, `dead`, `canceled`, plus the attempt count.
 - `GET /jobs/{id}` with `Accept: text/event-stream`: the same body as a first `status` event, another on each change, then `end` when the job finishes. Browser `EventSource` cannot send `Authorization`, so use a stream client that can.
 - `DELETE /jobs/{id}`: best-effort cancel. A `queued` job becomes `canceled`; work already in flight is not stopped.
 
-Retry defaults: five attempts, backoff from one second doubling to a five-minute
+Retry policy: five attempts, backoff from one second doubling to a five-minute
 cap, five-second connect timeout, thirty-second request timeout. A `2xx` marks
 the job delivered; connection failures, timeouts, `429`, and `5xx` retry; any
 other non-`2xx` goes straight to `dead`. Dead jobs keep their full attempt
