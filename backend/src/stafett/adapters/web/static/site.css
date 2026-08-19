@@ -14,14 +14,16 @@
  */
 
 :root {
-  --ink: #11110f;
-  --paper: #f4f1e8;
-  --muted: #68675f;
-  --line: #cfcbc0;
-  --signal: #ff4d00;
-  --green: #16794b;
-  --amber: #a76000;
-  --red: #b42318;
+  /* Palette lifted from Linear's light theme (linear.app/data): white
+   * surface, cool gray ink, indigo accent. Token roles are unchanged. */
+  --ink: #282a30;
+  --paper: #fff;
+  --muted: #6f6e77;
+  --line: #e9e8ea;
+  --signal: #7170ff;
+  --green: #27a644;
+  --amber: #fc7840;
+  --red: #eb5757;
 
   --font-sans: Inter, "Inter var", system-ui, -apple-system, "Segoe UI",
     sans-serif;
@@ -857,7 +859,7 @@ td.mono {
 
 .reveal {
   border: 1px solid var(--signal);
-  background: rgba(255, 77, 0, 0.06);
+  background: rgba(113, 112, 255, 0.08);
   padding: 14px 16px;
 }
 
