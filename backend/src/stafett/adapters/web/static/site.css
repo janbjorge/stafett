@@ -1249,15 +1249,6 @@ td.mono {
 
 /* ---------------------------------------------------------------- motion */
 
-/* htmx swaps ride the View Transitions API where the browser supports it. */
-@media (prefers-reduced-motion: reduce) {
-  ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*) {
-    animation: none !important;
-  }
-}
-
 .htmx-indicator {
   opacity: 0;
   transition: opacity 120ms linear;

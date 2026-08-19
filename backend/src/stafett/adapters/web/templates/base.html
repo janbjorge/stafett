@@ -10,7 +10,7 @@
   injected copy is redundant as well as blocked. htmx reads this meta at load;
   it is configuration data, not an inline script.
 #}
-<meta name="htmx-config" content='{"includeIndicatorStyles":false,"globalViewTransitions":true}'>
+<meta name="htmx-config" content='{"includeIndicatorStyles":false}'>
 {#
   Deliberately synchronous (no defer): it must set data-theme on <html> before
   first paint or dark-mode visitors get a white flash. The CSP forbids inline
