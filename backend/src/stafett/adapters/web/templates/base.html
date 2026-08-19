@@ -11,6 +11,12 @@
   it is configuration data, not an inline script.
 #}
 <meta name="htmx-config" content='{"includeIndicatorStyles":false,"globalViewTransitions":true}'>
+{#
+  Deliberately synchronous (no defer): it must set data-theme on <html> before
+  first paint or dark-mode visitors get a white flash. The CSP forbids inline
+  script, so this cannot be a <script> block here. The file is tiny.
+#}
+<script src="{{ static('theme.js') }}"></script>
 <link rel="icon" href="{{ static('favicon.svg') }}" type="image/svg+xml">
 {#
   Inter carries the design, including the 850 display weight behind the wordmark,

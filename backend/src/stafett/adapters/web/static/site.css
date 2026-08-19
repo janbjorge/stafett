@@ -25,12 +25,35 @@
   --amber: #fc7840;
   --red: #eb5757;
 
+  /* Near-transparent washes for hover/active/notice surfaces. Tokenised so
+   * the dark theme can flip them from black-based to white-based. */
+  --tint-faint: rgba(0, 0, 0, 0.02);
+  --tint-soft: rgba(0, 0, 0, 0.03);
+  --tint-strong: rgba(0, 0, 0, 0.04);
+
   --font-sans: Inter, "Inter var", system-ui, -apple-system, "Segoe UI",
     sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
     monospace;
 
   --sidebar-width: 220px;
+}
+
+/* Linear's dark theme. theme.js sets data-theme on <html> before first paint:
+ * the OS preference by default, a localStorage override once the operator has
+ * clicked a [data-theme-toggle] button. Only surfaces change; the accent and
+ * status colors are shared across both themes, as in Linear's own palette. */
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --ink: #f7f8f8;
+  --paper: #08090a;
+  --muted: #8a8f98;
+  --line: #23252a;
+
+  --tint-faint: rgba(255, 255, 255, 0.03);
+  --tint-soft: rgba(255, 255, 255, 0.04);
+  --tint-strong: rgba(255, 255, 255, 0.06);
 }
 
 *,
@@ -241,12 +264,12 @@ input:focus-visible {
 
 .navitem.active {
   border-left-color: var(--signal);
-  background: rgba(0, 0, 0, 0.04);
+  background: var(--tint-strong);
   font-weight: 700;
 }
 
 .navitem:hover {
-  background: rgba(0, 0, 0, 0.03);
+  background: var(--tint-soft);
 }
 
 .nav-badge {
@@ -669,7 +692,7 @@ input:focus-visible {
 
 .notice {
   border: 1px solid var(--line);
-  background: rgba(0, 0, 0, 0.02);
+  background: var(--tint-faint);
   padding: 10px 14px;
   font-size: 11px;
   color: var(--muted);
@@ -908,6 +931,36 @@ td.mono {
   border: none;
   padding: 0;
   text-decoration: underline;
+}
+
+/* Theme toggles. theme.js flips data-theme on click; the labels are painted
+ * here so no script has to rewrite button text. Both buttons carry an
+ * aria-label because generated content is their only visible text.
+ *
+ * .theme-icon is the public header's bordered glyph button; .theme-toggle is
+ * the control-plane sidebar's labelled row, sitting on its own line above the
+ * operator/log-out foot. */
+.theme-icon::after {
+  content: "◐";
+}
+
+.theme-toggle {
+  display: block;
+  margin-bottom: 8px;
+  text-decoration: none;
+  color: var(--muted);
+}
+
+.theme-toggle:hover {
+  color: var(--ink);
+}
+
+.theme-toggle::after {
+  content: "◐ dark mode";
+}
+
+[data-theme="dark"] .theme-toggle::after {
+  content: "◐ light mode";
 }
 
 .revoke {

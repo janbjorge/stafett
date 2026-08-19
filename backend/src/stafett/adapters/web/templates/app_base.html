@@ -51,6 +51,8 @@
       <a class="navitem{{ ' active' if active == 'profile' }}" href="/app/profile">Profile</a>
     </div>
     <div class="sidebar-foot">
+      <button class="linkbtn theme-toggle" type="button" data-theme-toggle
+              aria-label="Switch color theme"></button>
       {{ operator }} ·
       <form class="inline-form" method="post" action="/logout">
         <input type="hidden" name="csrf" value="{{ csrf }}">
