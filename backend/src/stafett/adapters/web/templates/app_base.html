@@ -22,7 +22,7 @@
   'inline-speculation-rules' and nothing more.
 #}
 <script type="speculationrules">
-{"prefetch":[{"where":{"href_matches":"/app/jobs/*"},"eagerness":"moderate"}]}
+{"prefetch":[{"where":{"href_matches":"/jobs/*"},"eagerness":"moderate"}]}
 </script>
 {% endblock %}
 
@@ -37,18 +37,18 @@
 {% block body %}
 <div class="shell">
   <nav class="sidebar">
-    <a class="brand" href="/app">STAFETT</a>
+    <a class="brand" href="/">STAFETT</a>
     <div class="navgroup">
-      <a class="navitem{{ ' active' if active == 'overview' }}" href="/app">Overview</a>
-      <a class="navitem{{ ' active' if active == 'jobs' }}" href="/app/jobs">Jobs</a>
+      <a class="navitem{{ ' active' if active == 'overview' }}" href="/">Overview</a>
+      <a class="navitem{{ ' active' if active == 'jobs' }}" href="/jobs">Jobs</a>
       {# The badge fragment is the swap target itself, so it must not be
          wrapped: a wrapper would leave two elements sharing one id. #}
-      <a class="navitem{{ ' active' if active == 'dlq' }}" href="/app/dlq">
+      <a class="navitem{{ ' active' if active == 'dlq' }}" href="/dlq">
         DLQ
         {% include "fragments/dlq_badge.html" %}
       </a>
-      <a class="navitem{{ ' active' if active == 'tokens' }}" href="/app/tokens">Tokens</a>
-      <a class="navitem{{ ' active' if active == 'profile' }}" href="/app/profile">Profile</a>
+      <a class="navitem{{ ' active' if active == 'tokens' }}" href="/tokens">Tokens</a>
+      <a class="navitem{{ ' active' if active == 'profile' }}" href="/profile">Profile</a>
     </div>
     <div class="sidebar-foot">
       <button class="linkbtn theme-toggle" type="button" data-theme-toggle

@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from stafett.adapters.queue.memory import InMemoryBackend
-from stafett.app import create_app
+from stafett.app import create_api_app
 from stafett.domain.jobs.delivery import DeliveryDisposition, RetryPolicy
 from stafett.domain.jobs.errors import UnsafeUrlError
 from stafett.domain.jobs.models import Job, JobStatus, TenantId
@@ -99,14 +99,14 @@ async def test_assert_safe_url_rejects_resolve_failures() -> None:
 
 
 def test_enqueue_rejects_private_url() -> None:
-    client = TestClient(create_app())
+    client = TestClient(create_api_app())
     resp = client.post("/enqueue", json={"url": "https://127.0.0.1/hook"})
     assert resp.status_code == 422
     assert "private or unsafe" in resp.json()["detail"]
 
 
 def test_enqueue_rejects_localhost_hostname() -> None:
-    client = TestClient(create_app())
+    client = TestClient(create_api_app())
     resp = client.post("/enqueue", json={"url": "https://localhost/hook"})
     assert resp.status_code == 422
 

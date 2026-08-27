@@ -2,7 +2,7 @@
 {% import "macros.html" as ui %}
 
 {% block main %}
-<a class="backlink" href="/app/jobs">&larr; Jobs</a>
+<a class="backlink" href="/jobs">&larr; Jobs</a>
 
 <div class="pagehead">
   <div>
@@ -45,7 +45,7 @@
 </div>
 
 {% if job.status == 'dead' %}
-<form method="post" action="/app/jobs/{{ job.id }}/replay"
+<form method="post" action="/jobs/{{ job.id }}/replay"
       data-confirm="Replay this job? Delivery is at-least-once, so the consumer may see it again.">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <button class="btn danger" type="submit">Replay job</button>

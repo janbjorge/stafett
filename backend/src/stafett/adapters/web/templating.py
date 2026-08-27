@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import date, datetime
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -23,7 +23,9 @@ from jinja2 import (
     FileSystemLoader,
     select_autoescape,
 )
+from pydantic import ValidationError
 
+from stafett.config import Settings, get_settings
 from stafett.domain.jobs.models import utcnow
 
 TEMPLATES = Path(__file__).parent / "templates"
@@ -60,6 +62,31 @@ ASSET_DIGESTS = _digests(STATIC)
 def asset_url(path: str) -> str:
     digest = ASSET_DIGESTS.get(path)
     return f"/static/{path}?v={digest}" if digest else f"/static/{path}"
+
+
+def _origin(pick: Callable[[Settings], str | None]) -> Callable[[str], str]:
+    """Build a template helper that prefixes a path with a configured origin.
+
+    Resolved per call rather than at import: ``get_settings`` is cached, but a
+    template is compiled once and reused by every process, and settings may not
+    validate at all when the environment is empty. An unset origin falls back to
+    the bare path, which is what a single-origin development stack wants and
+    what keeps unconfigured tests working.
+    """
+
+    def build(path: str = "/") -> str:
+        try:
+            base = pick(get_settings())
+        except ValidationError:
+            base = None
+        return f"{base}{path}" if base else path
+
+    return build
+
+
+site_url = _origin(lambda settings: settings.site_origin)
+app_url = _origin(lambda settings: settings.app_base_url)
+api_url = _origin(lambda settings: settings.api_origin)
 
 
 # Status -> CSS modifier. Keeps colour semantics in one place so a template
@@ -207,5 +234,13 @@ def build_environment(*, auto_reload: bool = False) -> Environment:
         latency=latency,
         money=money,
         bytesize=bytesize,
+    )
+    # Cross-origin links: the site, the control plane, and the API each answer
+    # on their own host (ADR 0047), so a template that points at another one
+    # cannot use a root-relative path.
+    environment.globals.update(
+        site_url=site_url,
+        app_url=app_url,
+        api_url=api_url,
     )
     return environment

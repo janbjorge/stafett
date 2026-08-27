@@ -157,7 +157,7 @@ def _required(monkeypatch: pytest.MonkeyPatch) -> None:
         "STAFETT_RESEND_API_KEY",
         "STAFETT_EMAIL_FROM",
         "STAFETT_EMAIL_LOG_LINKS",
-        "STAFETT_PUBLIC_BASE_URL",
+        "STAFETT_APP_BASE_URL",
         "STAFETT_SESSION_COOKIE_SECURE",
         "STAFETT_CLIENT_IP_HEADER",
     ):
@@ -176,7 +176,7 @@ def test_email_login_is_off_until_a_provider_and_an_origin_exist(
     # not taken from the request.
     assert Settings().magic_link_login_enabled is False  # type: ignore[call-arg]
 
-    monkeypatch.setenv("STAFETT_PUBLIC_BASE_URL", "https://stafett.dev")
+    monkeypatch.setenv("STAFETT_APP_BASE_URL", "https://stafett.dev")
     settings = Settings()  # type: ignore[call-arg]
     assert settings.magic_link_login_enabled is True
     assert "re_test" not in repr(settings.resend_api_key)
@@ -204,26 +204,26 @@ def test_logging_links_cannot_be_combined_with_a_provider(
 
 
 @pytest.mark.usefixtures("_required")
-def test_public_base_url_must_be_absolute_and_loses_its_trailing_slash(
+def test_app_base_url_must_be_absolute_and_loses_its_trailing_slash(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("STAFETT_PUBLIC_BASE_URL", "stafett.dev")
+    monkeypatch.setenv("STAFETT_APP_BASE_URL", "stafett.dev")
     with pytest.raises(ValidationError, match="absolute"):
         Settings()  # type: ignore[call-arg]
 
-    monkeypatch.setenv("STAFETT_PUBLIC_BASE_URL", "https://stafett.dev/")
-    assert Settings().public_base_url == "https://stafett.dev"  # type: ignore[call-arg]
+    monkeypatch.setenv("STAFETT_APP_BASE_URL", "https://stafett.dev/")
+    assert Settings().app_base_url == "https://stafett.dev"  # type: ignore[call-arg]
 
 
 # ------------------------------------------------- transport safety (0042)
 
 
 @pytest.mark.usefixtures("_required")
-def test_a_plaintext_public_base_url_is_refused(
+def test_a_plaintext_origin_is_refused(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A login link is a credential; it does not travel in the clear."""
-    monkeypatch.setenv("STAFETT_PUBLIC_BASE_URL", "http://stafett.dev")
+    monkeypatch.setenv("STAFETT_APP_BASE_URL", "http://stafett.dev")
     with pytest.raises(ValidationError, match="https"):
         Settings()  # type: ignore[call-arg]
 
@@ -237,16 +237,16 @@ def test_a_loopback_origin_may_stay_plaintext(
     monkeypatch: pytest.MonkeyPatch, url: str
 ) -> None:
     """A laptop has no certificate, and browsers treat loopback as secure."""
-    monkeypatch.setenv("STAFETT_PUBLIC_BASE_URL", url)
+    monkeypatch.setenv("STAFETT_APP_BASE_URL", url)
 
-    assert Settings().public_base_url == url  # type: ignore[call-arg]
+    assert Settings().app_base_url == url  # type: ignore[call-arg]
 
 
 @pytest.mark.usefixtures("_required")
 def test_the_cookie_is_secure_when_the_origin_is_https(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("STAFETT_PUBLIC_BASE_URL", "https://stafett.dev")
+    monkeypatch.setenv("STAFETT_APP_BASE_URL", "https://stafett.dev")
 
     assert Settings().secure_cookies is True  # type: ignore[call-arg]
 
@@ -255,7 +255,7 @@ def test_the_cookie_is_secure_when_the_origin_is_https(
 def test_the_cookie_is_not_secure_on_a_loopback_origin(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("STAFETT_PUBLIC_BASE_URL", "http://localhost:8000")
+    monkeypatch.setenv("STAFETT_APP_BASE_URL", "http://localhost:8000")
 
     assert Settings().secure_cookies is False  # type: ignore[call-arg]
 
@@ -265,7 +265,7 @@ def test_the_cookie_flag_can_be_set_explicitly(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """For a proxy that terminates TLS where this process cannot see it."""
-    monkeypatch.setenv("STAFETT_PUBLIC_BASE_URL", "http://localhost:8000")
+    monkeypatch.setenv("STAFETT_APP_BASE_URL", "http://localhost:8000")
     monkeypatch.setenv("STAFETT_SESSION_COOKIE_SECURE", "true")
 
     assert Settings().secure_cookies is True  # type: ignore[call-arg]

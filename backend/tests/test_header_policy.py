@@ -12,7 +12,7 @@ import httpx2
 import pytest
 from fastapi.testclient import TestClient
 
-from stafett.app import create_app
+from stafett.app import create_api_app
 from stafett.domain.jobs.headers import DENIED_HEADER_NAMES
 
 Body = dict[str, str]
@@ -29,7 +29,7 @@ def _post(
 
 @pytest.fixture
 def client() -> TestClient:
-    return TestClient(create_app())
+    return TestClient(create_api_app())
 
 
 @pytest.mark.parametrize("name", sorted(DENIED_HEADER_NAMES))

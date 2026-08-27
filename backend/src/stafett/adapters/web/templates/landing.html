@@ -25,9 +25,7 @@
     repeats harmless.
   </p>
   <div class="landing-actions">
-    {% if not public_site_only %}
-    <a class="btn" href="/app">Control plane</a>
-    {% endif %}
+    <a class="btn" href="{{ app_url() }}">Control plane</a>
     <a class="btn ghost" href="/docs">Documentation</a>
     <a class="btn ghost" href="/pricing">Pricing</a>
   </div>

@@ -27,7 +27,7 @@ from stafett.adapters.persistence.accounts import (
 )
 from stafett.adapters.persistence.billing import MemoryBillingRepository
 from stafett.adapters.queue import InMemoryBackend
-from stafett.app import create_app
+from stafett.app import Services, build_services, create_api_app, create_control_app
 from stafett.config import get_settings
 from stafett.domain.email import EmailAddress
 from stafett.domain.jobs.models import Job, JobId, JobStatus, TenantId
@@ -63,7 +63,7 @@ def login_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setenv("STAFETT_SIGNING_SECRET", "whsec_test")
     monkeypatch.setenv("STAFETT_OPERATOR_PASSWORD", OPERATOR_PASSWORD)
     monkeypatch.setenv("STAFETT_SESSION_SECRET", SESSION_SECRET)
-    monkeypatch.setenv("STAFETT_PUBLIC_BASE_URL", BASE_URL)
+    monkeypatch.setenv("STAFETT_APP_BASE_URL", BASE_URL)
     # A MemoryEmailSender is injected into every app built here, so nothing is
     # written anywhere; this only tells the config that email login is on.
     monkeypatch.setenv("STAFETT_EMAIL_LOG_LINKS", "true")
@@ -73,8 +73,27 @@ def login_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 
 
 def client(**kwargs: object) -> TestClient:
+    """A control-plane client. Its routes sit at the root (ADR 0047)."""
+    return control_client(build_services(**kwargs))  # type: ignore[arg-type]
+
+
+def control_client(services: Services) -> TestClient:
     return TestClient(
-        create_app(session_secret=SESSION_SECRET, **kwargs),  # type: ignore[arg-type]
+        create_control_app(services, session_secret=SESSION_SECRET),
+        base_url=CLIENT_ORIGIN,
+        follow_redirects=False,
+    )
+
+
+def api_client(services: Services) -> TestClient:
+    """A job-API client over the same services as the dashboard.
+
+    Two apps, one set of collaborators: that is what production has, one origin
+    per surface over one Postgres, and it is the only shape in which a token
+    minted in the dashboard can authenticate an enqueue.
+    """
+    return TestClient(
+        create_api_app(services),
         base_url=CLIENT_ORIGIN,
         follow_redirects=False,
     )
@@ -96,7 +115,7 @@ def log_in_with_password(session: TestClient) -> TestClient:
     return session
 
 
-def request_link(session: TestClient, address: str, *, next_url: str = "/app") -> None:
+def request_link(session: TestClient, address: str, *, next_url: str = "/") -> None:
     csrf = csrf_from(session.get("/login").text)
     response = session.post(
         "/login", data={"email": address, "csrf": csrf, "next": next_url}
@@ -124,8 +143,8 @@ def log_in_as(session: TestClient, email: MemoryEmailSender, address: str) -> st
 
 def issue_api_token(session: TestClient) -> str:
     """Create an API token through the dashboard, returning its one-time secret."""
-    csrf = csrf_from(session.get("/app/tokens").text)
-    body = session.post("/app/tokens", data={"name": "test", "csrf": csrf}).text
+    csrf = csrf_from(session.get("/tokens").text)
+    body = session.post("/tokens", data={"name": "test", "csrf": csrf}).text
     match = re.search(r"(stf_[A-Za-z0-9_\-]+)", body)
     assert match is not None, "the created secret was not rendered"
     return match.group(1)
@@ -146,9 +165,15 @@ def enqueue(session: TestClient, token: str, url: str) -> str:
 
 @dataclass(frozen=True, slots=True)
 class Tenant:
-    """One logged-in customer and the handles needed to act as them."""
+    """One logged-in customer and the handles needed to act as them.
+
+    Two clients, because the dashboard and the API are separate origins
+    (ADR 0047): ``session`` carries the cookie, ``api`` carries the bearer
+    token. They share one set of services, so what one writes the other sees.
+    """
 
     session: TestClient
+    api: TestClient
     address: str
     token: str
     tenant_id: TenantId
@@ -187,7 +212,7 @@ def two_tenants(
     billing = MemoryBillingRepository()
 
     def session_for(address: str) -> Tenant:
-        session = client(
+        services = build_services(
             queue=backend,
             accounts=accounts,
             login_tokens=logins,
@@ -195,11 +220,13 @@ def two_tenants(
             email=email,
             require_api_token=True,
         )
+        session = control_client(services)
         log_in_as(session, email, address)
         account = asyncio.run(accounts.find_by_email(EmailAddress(address)))
         assert account is not None, "login did not create an account"
         return Tenant(
             session=session,
+            api=api_client(services),
             address=address,
             token=issue_api_token(session),
             tenant_id=account.tenant_id,

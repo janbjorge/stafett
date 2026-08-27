@@ -241,9 +241,11 @@ API ──SSE──► dashboard (browser)
 ```
 
 The API process never delivers and the worker never serves HTTP; the queue
-table is the only coordination point (ADR 0009, 0036). `memory_app`
-(`app.py:511`) runs the same FastAPI app on in-memory fakes — no Postgres,
-no worker — for previews and demos.
+table is the only coordination point (ADR 0009, 0036). HTTP is split across
+three origins and two deployables (ADR 0047): the web service answers
+`stafett.dev` and `app.stafett.dev` from one process, the api service answers
+`api.stafett.dev` and runs the worker. The `memory_*_app` instances in `app.py`
+run the same apps on in-memory fakes — no Postgres, no worker — for the preview.
 
 ### Components (backend)
 
@@ -278,10 +280,12 @@ adapters outside. `domain/jobs` is the shared kernel.
                         driven adapters
 ```
 
-Composition roots: `create_app()` (`app.py:158`, in-memory) and
-`production_lifespan()` (`app.py:439`, Postgres). `tests/test_architecture.py`
-enforces the direction: domain imports no adapters or frameworks, and
-`adapters/api` touches input ports only.
+Composition root: `build_services()` wires adapters to ports and returns a
+`Services`; `create_site_app`, `create_control_app`, `create_api_app`, and
+`create_web_app` build the HTTP surfaces from it, with
+`open_production_services()` supplying the Postgres-backed set (all in
+`app.py`). `tests/test_architecture.py` enforces the direction: domain imports
+no adapters or frameworks, and `adapters/api` touches input ports only.
 
 ## Model
 
@@ -354,7 +358,7 @@ infrastructure, banned from the domain.
 *Tradeoff:* revival means git archaeology, but the model stays walkable.
 
 **6. Every output port has two implementations** (ADR 0007): Postgres and
-in-memory, so `memory_app` and fast tests exist.
+in-memory, so the preview apps and fast tests exist.
 *Tradeoff:* two backends to keep honest — the lifecycle already drifted
 between them (Known blur 1).
 

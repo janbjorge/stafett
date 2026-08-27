@@ -16,7 +16,7 @@ from stafett.adapters.observability import (
     _drop_request_arguments,
     configure_observability,
 )
-from stafett.app import create_app
+from stafett.app import create_api_app
 from stafett.domain.jobs.models import TenantId
 
 # W3C trace context, plus the response-side name OpenTelemetry defines for it.
@@ -109,7 +109,7 @@ async def test_a_delivery_carries_no_trace_headers_to_the_destination() -> None:
 
 def test_an_instrumented_response_carries_no_trace_headers() -> None:
     """Instrumentation must stay one-way: it reads requests, it writes nothing back."""
-    app = create_app()
+    app = create_api_app()
     FastAPIInstrumentor.instrument_app(app, tracer_provider=TracerProvider())
 
     response = TestClient(app).get("/health")

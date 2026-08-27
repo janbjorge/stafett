@@ -19,7 +19,7 @@ from stafett.adapters.persistence.accounts import (
     MemoryLoginTokenRepository,
 )
 from stafett.adapters.queue import InMemoryBackend
-from stafett.app import create_app
+from stafett.app import Services, build_services, create_api_app, create_control_app
 from stafett.config import get_settings
 
 BASE_URL = "https://stafett.test"
@@ -36,7 +36,7 @@ def _login_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setenv("STAFETT_SIGNING_SECRET", "whsec_test")
     monkeypatch.setenv("STAFETT_OPERATOR_PASSWORD", OPERATOR_PASSWORD)
     monkeypatch.setenv("STAFETT_SESSION_SECRET", SESSION_SECRET)
-    monkeypatch.setenv("STAFETT_PUBLIC_BASE_URL", BASE_URL)
+    monkeypatch.setenv("STAFETT_APP_BASE_URL", BASE_URL)
     # A sender is injected below, so nothing is written anywhere; this only
     # tells the config that email login is available.
     monkeypatch.setenv("STAFETT_EMAIL_LOG_LINKS", "true")
@@ -51,13 +51,29 @@ def email() -> MemoryEmailSender:
 
 
 def _client(email: MemoryEmailSender, **kwargs: object) -> TestClient:
+    return _control(build_services(email=email, **kwargs))  # type: ignore[arg-type]
+
+
+def _control(services: Services) -> TestClient:
     return TestClient(
-        create_app(session_secret=SESSION_SECRET, email=email, **kwargs),  # type: ignore[arg-type]
-        # HTTPS: this module configures an https public base URL, so the session
-        # cookie is Secure and a plain-http client would silently drop it.
+        create_control_app(services, session_secret=SESSION_SECRET),
+        # HTTPS: this module configures an https control-plane origin, so the
+        # session cookie is Secure and a plain-http client would drop it.
         base_url="https://testserver",
         follow_redirects=False,
     )
+
+
+def _api(services: Services) -> TestClient:
+    """The API on its own origin, over the same services (ADR 0047)."""
+    return TestClient(
+        create_api_app(services), base_url="https://testserver", follow_redirects=False
+    )
+
+
+def _pair(email: MemoryEmailSender, **kwargs: object) -> tuple[TestClient, TestClient]:
+    services = build_services(email=email, **kwargs)  # type: ignore[arg-type]
+    return _control(services), _api(services)
 
 
 def _csrf_from(html: str) -> str:
@@ -67,7 +83,7 @@ def _csrf_from(html: str) -> str:
 
 
 def _request_link(
-    client: TestClient, address: str = ADDRESS, next_url: str = "/app"
+    client: TestClient, address: str = ADDRESS, next_url: str = "/"
 ) -> None:
     csrf = _csrf_from(client.get("/login").text)
     response = client.post(
@@ -157,7 +173,7 @@ def test_the_sent_page_looks_the_same_for_an_unknown_address(
     unknown = client.post("/login", data={"email": "nobody@example.com", "csrf": csrf})
 
     _log_in(client, email)
-    client.post("/logout", data={"csrf": _csrf_from(client.get("/app").text)})
+    client.post("/logout", data={"csrf": _csrf_from(client.get("/").text)})
     csrf = _csrf_from(client.get("/login").text)
     known = client.post("/login", data={"email": ADDRESS, "csrf": csrf})
 
@@ -240,26 +256,26 @@ def test_redeeming_the_link_signs_the_account_in(email: MemoryEmailSender) -> No
     response = client.get(_link_path(email))
 
     assert response.status_code == 303
-    assert response.headers["location"] == "/app"
-    assert client.get("/app").status_code == 200
+    assert response.headers["location"] == "/"
+    assert client.get("/").status_code == 200
 
 
 def test_the_dashboard_greets_the_account_by_address(email: MemoryEmailSender) -> None:
     client = _client(email)
     _log_in(client, email)
-    assert ADDRESS in client.get("/app").text
+    assert ADDRESS in client.get("/").text
 
 
 def test_a_link_cannot_be_redeemed_twice(email: MemoryEmailSender) -> None:
     client = _client(email)
     path = _log_in(client, email)
 
-    client.post("/logout", data={"csrf": _csrf_from(client.get("/app").text)})
+    client.post("/logout", data={"csrf": _csrf_from(client.get("/").text)})
     response = client.get(path)
 
     assert response.status_code == 200
     assert "expired or was already used" in response.text
-    assert client.get("/app").status_code == 303
+    assert client.get("/").status_code == 303
 
 
 def test_a_forged_token_is_refused(email: MemoryEmailSender) -> None:
@@ -270,7 +286,7 @@ def test_a_forged_token_is_refused(email: MemoryEmailSender) -> None:
 
     assert response.status_code == 200
     assert "expired or was already used" in response.text
-    assert client.get("/app").status_code == 303
+    assert client.get("/").status_code == 303
 
 
 def test_the_next_target_cannot_become_an_open_redirect(
@@ -282,8 +298,8 @@ def test_the_next_target_cannot_become_an_open_redirect(
     link = _link_path(email)
     # The off-site target is dropped when the link is built, not merely when it
     # is followed, so a forwarded email cannot carry it either.
-    assert parse_qs(urlparse(link).query)["next"] == ["/app"]
-    assert client.get(link).headers["location"] == "/app"
+    assert parse_qs(urlparse(link).query)["next"] == ["/"]
+    assert client.get(link).headers["location"] == "/"
 
 
 # -------------------------------------------------------------- tenant scope
@@ -291,17 +307,17 @@ def test_the_next_target_cannot_become_an_open_redirect(
 
 def test_a_new_account_sees_its_own_empty_dashboard(email: MemoryEmailSender) -> None:
     backend = InMemoryBackend()
-    staff = _client(email, queue=backend)
+    staff, staff_api = _pair(email, queue=backend)
     csrf = _csrf_from(staff.get("/login").text)
     staff.post("/login", data={"password": OPERATOR_PASSWORD, "csrf": csrf})
-    staff.post("/enqueue", json={"url": "https://api.acme.dev/webhooks/ship"})
-    assert "api.acme.dev/webhooks/ship" in staff.get("/app").text
+    staff_api.post("/enqueue", json={"url": "https://api.acme.dev/webhooks/ship"})
+    assert "api.acme.dev/webhooks/ship" in staff.get("/").text
 
     customer = _client(email, queue=backend)
     _log_in(customer, email)
 
     # Same backend, different tenant: the staff session's job is not visible.
-    assert "api.acme.dev/webhooks/ship" not in customer.get("/app").text
+    assert "api.acme.dev/webhooks/ship" not in customer.get("/").text
 
 
 def test_an_api_token_enqueues_into_the_account_that_created_it(
@@ -310,18 +326,18 @@ def test_an_api_token_enqueues_into_the_account_that_created_it(
     """The dashboard and the API have to agree on which tenant a session is."""
     # Token enforcement on, as in every Postgres deployment: without it the API
     # resolves to the default tenant no matter what token is presented.
-    client = _client(email, require_api_token=True)
+    client, api = _pair(email, require_api_token=True)
     _log_in(client, email, "one@example.com")
     token = _issue_api_token(client)
 
-    response = client.post(
+    response = api.post(
         "/enqueue",
         json={"url": "https://api.acme.dev/webhooks/one"},
         headers={"authorization": f"Bearer {token}"},
     )
 
     assert response.status_code == 202, response.text
-    assert "api.acme.dev/webhooks/one" in client.get("/app").text
+    assert "api.acme.dev/webhooks/one" in client.get("/").text
 
 
 def test_two_accounts_do_not_see_each_others_jobs(email: MemoryEmailSender) -> None:
@@ -329,8 +345,8 @@ def test_two_accounts_do_not_see_each_others_jobs(email: MemoryEmailSender) -> N
     accounts = MemoryAccountRepository()
     logins = MemoryLoginTokenRepository()
 
-    def customer() -> TestClient:
-        return _client(
+    def customer() -> tuple[TestClient, TestClient]:
+        return _pair(
             email,
             queue=backend,
             accounts=accounts,
@@ -338,27 +354,27 @@ def test_two_accounts_do_not_see_each_others_jobs(email: MemoryEmailSender) -> N
             require_api_token=True,
         )
 
-    first = customer()
+    first, first_api = customer()
     _log_in(first, email, "one@example.com")
-    first.post(
+    first_api.post(
         "/enqueue",
         json={"url": "https://api.acme.dev/webhooks/one"},
         headers={"authorization": f"Bearer {_issue_api_token(first)}"},
     )
-    assert "api.acme.dev/webhooks/one" in first.get("/app").text
+    assert "api.acme.dev/webhooks/one" in first.get("/").text
 
-    second = customer()
+    second, _ = customer()
     _log_in(second, email, "two@example.com")
 
     # One queue, one account store, two tenants: neither sees the other.
-    assert "api.acme.dev/webhooks/one" not in second.get("/app").text
-    assert "api.acme.dev/webhooks/one" in first.get("/app").text
+    assert "api.acme.dev/webhooks/one" not in second.get("/").text
+    assert "api.acme.dev/webhooks/one" in first.get("/").text
 
 
 def _issue_api_token(client: TestClient) -> str:
     """Create an API token through the dashboard and return its one-time secret."""
-    csrf = _csrf_from(client.get("/app/tokens").text)
-    body = client.post("/app/tokens", data={"name": "test", "csrf": csrf}).text
+    csrf = _csrf_from(client.get("/tokens").text)
+    body = client.post("/tokens", data={"name": "test", "csrf": csrf}).text
     match = re.search(r"(stf_[A-Za-z0-9_\-]+)", body)
     assert match is not None, "the created secret was not rendered"
     return match.group(1)
@@ -374,4 +390,4 @@ def test_the_operator_password_still_works(email: MemoryEmailSender) -> None:
     response = client.post("/login", data={"password": OPERATOR_PASSWORD, "csrf": csrf})
 
     assert response.status_code == 303
-    assert client.get("/app").status_code == 200
+    assert client.get("/").status_code == 200

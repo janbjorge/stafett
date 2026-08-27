@@ -23,7 +23,7 @@ from stafett.config import get_settings
 from stafett.domain.auth import MAX_TOKEN_NAME_LENGTH, ApiTokenId
 
 
-@router.get("/app/tokens")
+@router.get("/tokens")
 async def tokens_page(
     request: Request,
     plane: ControlPlaneDependency,
@@ -32,7 +32,7 @@ async def tokens_page(
     return no_store(await _tokens_view(request, plane))
 
 
-@router.post("/app/tokens")
+@router.post("/tokens")
 async def create_token(
     request: Request,
     plane: ControlPlaneDependency,
@@ -52,7 +52,7 @@ async def create_token(
     return no_store(await _tokens_view(request, plane, created_secret=created.secret))
 
 
-@router.post("/app/tokens/{token_id}/revoke")
+@router.post("/tokens/{token_id}/revoke")
 async def revoke_token(
     request: Request,
     plane: ControlPlaneDependency,
@@ -62,7 +62,7 @@ async def revoke_token(
     _require_operator(request)
     _check_csrf(request, csrf)
     await plane.tokens.revoke(current_tenant(request), token_id)
-    return RedirectResponse("/app/tokens", status_code=status.HTTP_303_SEE_OTHER)
+    return RedirectResponse("/tokens", status_code=status.HTTP_303_SEE_OTHER)
 
 
 async def _tokens_view(
@@ -93,7 +93,7 @@ async def _tokens_view(
 # ------------------------------------------------------------------- profile
 
 
-@router.get("/app/profile")
+@router.get("/profile")
 async def profile_page(
     request: Request,
     plane: ControlPlaneDependency,
@@ -108,7 +108,7 @@ async def profile_page(
     return no_store(await _profile_view(request, plane))
 
 
-@router.post("/app/profile/delete")
+@router.post("/profile/delete")
 async def delete_account(
     request: Request,
     plane: ControlPlaneDependency,

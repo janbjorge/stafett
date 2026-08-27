@@ -5,7 +5,7 @@ half: for every way a credential can be wrong — guessed, stale, replayed,
 belonging to somebody else, or the stored digest of a real one — the answer is
 the same page and no session.
 
-"No session" is asserted by following up with a request to `/app`, because a
+"No session" is asserted by following up with a request to the dashboard root, because a
 login page that renders an error while quietly setting a cookie would pass a
 weaker assertion.
 """
@@ -79,7 +79,7 @@ def session(
 
 def _is_signed_in(session: TestClient) -> bool:
     """Whether this client can reach the control plane."""
-    return session.get("/app").status_code == 200
+    return session.get("/").status_code == 200
 
 
 def _submit_password(session: TestClient, password: str) -> TestClient:
@@ -242,8 +242,8 @@ def test_a_link_logs_in_the_address_it_was_issued_for_and_no_other(
     # The first link is redeemed by whoever has it — but it can only ever
     # produce the account it names.
     assert session.get(intended).status_code == 303
-    assert ADDRESS in session.get("/app").text
-    assert OTHER_ADDRESS not in session.get("/app").text
+    assert ADDRESS in session.get("/").text
+    assert OTHER_ADDRESS not in session.get("/").text
 
 
 def test_the_verify_route_never_reflects_the_token_into_the_page(

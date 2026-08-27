@@ -6,11 +6,34 @@ from the public docs.
 Do not expose the service publicly until URL egress blocks private and
 unsafe destinations and API rate limits are in place.
 
+## Origins and services
+
+Stafett answers on three hostnames (ADR 0047):
+
+| Host | Serves |
+| --- | --- |
+| `stafett.dev` | landing, about, pricing, legal, `/docs`, `llms.txt` |
+| `app.stafett.dev` | control plane at the root: `/`, `/jobs`, `/dlq`, `/tokens`, `/profile`, `/login` |
+| `api.stafett.dev` | `/enqueue`, `/jobs/{id}`, `/health`, `/openapi.json`, `/api-docs` |
+
+They are two deployables. The **web** service (`deploy/fly.toml`, Fly app
+`stafett`) serves the site and the control plane from one process, choosing
+between them on the `Host` header. The **api** service (`deploy/fly.api.toml`,
+Fly app `stafett-api`) serves the job API and runs the delivery worker.
+
+The session cookie is `__Host-` prefixed, so it carries no `Domain` and cannot
+cross between these origins. That is the point: `stafett.dev` issues no cookie
+at all, and only `app.stafett.dev` can read or write a session.
+
 ## Current in-memory preview deployment
 
-The current Fly app runs `stafett.app:memory_app`: landing, about, public docs,
-the control plane at `/app`, OpenAPI at `/api-docs`, and the job API — all
-backed by in-process memory. There is no Postgres and no delivery worker.
+The current Fly app runs `stafett.app:memory_web_app`, and **all three hostnames
+point at it**. Two Machines cannot share in-process state — a token minted in
+the dashboard has to be the same object the API authenticates against — so the
+API stays in this process until Postgres exists. `deploy/fly.api.toml` ships
+ready but undeployed.
+
+There is no Postgres and no delivery worker.
 
 Consequences of that shape:
 
@@ -31,26 +54,44 @@ fly secrets set --app stafett \
 fly config validate --config deploy/fly.toml
 fly deploy --config deploy/fly.toml --ha=false
 curl https://stafett.dev/health
+curl https://app.stafett.dev/health
 ```
 
+The three origins are set in `[env]` in `deploy/fly.toml`, not as secrets: they
+are public hostnames, and the host router needs them to route at all.
+
 `--ha=false` prevents Fly's first deploy from creating a second Machine.
-`STAFETT_DATABASE_URL` is set in `fly.toml` to a dummy value that `memory_app`
-never opens.
+`STAFETT_DATABASE_URL` is set in `fly.toml` to a dummy value the in-memory apps
+never open.
 
 ## Future relay deployment
 
-One Fly app uses one image and two process groups:
+Two Fly apps, one image.
 
-- `app`: Gunicorn/FastAPI on port 8000, including the dashboard SSE listener
+`stafett` (web), one process group:
+
+- `web`: Gunicorn/FastAPI serving `stafett.dev` and `app.stafett.dev`, including
+  the dashboard SSE listener
+
+`stafett-api`, two process groups (`deploy/fly.api.toml`):
+
+- `api`: Gunicorn/FastAPI on port 8000 serving `api.stafett.dev`
 - `worker`: pgqueuer delivery worker
 
-A release command applies `backend/migrations/` before either process group
-rolls out (`python -m stafett.adapters.persistence.schema`). That covers
-pgqueuer's schema too — it is vendored into the migration — so there is no
-separate `pgq install` step, and re-running it is a no-op once recorded.
+A release command on the api app applies `backend/migrations/` before either of
+its process groups rolls out (`python -m stafett.adapters.persistence.schema`).
+That covers pgqueuer's schema too — it is vendored into the migration — so there
+is no separate `pgq install` step, and re-running it is a no-op once recorded.
 
-Both process groups stay running. The API owns a Postgres `LISTEN` connection,
-and the worker must be available even when no HTTP traffic reaches the app.
+Every process group stays running. The web and api services each own a Postgres
+`LISTEN` connection, because both stream job changes and a listener cannot be
+shared across processes. The worker must be available even when no HTTP traffic
+reaches either app.
+
+At the cutover, drop `STAFETT_API_BASE_URL` from `deploy/fly.toml`'s `[env]` so
+the web service stops answering for that host, move the `api.stafett.dev`
+certificate to `stafett-api`, and add a second `flyctl deploy` step to
+`.github/workflows/ci.yml`.
 
 ## 1. Choose the app name
 
@@ -112,22 +153,23 @@ fly secrets set --stage --app stafett \
   STAFETT_OPERATOR_PASSWORD='LONG_RANDOM_PASSWORD' \
   STAFETT_SESSION_SECRET='LONG_RANDOM_SESSION_SECRET' \
   STAFETT_RESEND_API_KEY='re_…' \
-  STAFETT_EMAIL_FROM='Stafett <login@stafett.dev>' \
-  STAFETT_PUBLIC_BASE_URL='https://stafett.dev'
+  STAFETT_EMAIL_FROM='Stafett <login@stafett.dev>'
 ```
 
 - `STAFETT_SIGNING_SECRET` signs outbound callbacks.
-- `STAFETT_OPERATOR_PASSWORD` protects `/app` for staff. Customers do not use
-  it; they sign in with an emailed link (ADR 0037).
+- `STAFETT_OPERATOR_PASSWORD` protects the control plane for staff. Customers do
+  not use it; they sign in with an emailed link (ADR 0037).
 - `STAFETT_SESSION_SECRET` signs dashboard sessions and must be identical on
   every app Machine.
 - `STAFETT_RESEND_API_KEY` and `STAFETT_EMAIL_FROM` enable customer login. The
   `From` domain must be verified in the Resend account first, or every send
   fails with a 403 and the login page reports that it could not send.
-- `STAFETT_PUBLIC_BASE_URL` is the origin login links point at. It is read from
+- `STAFETT_APP_BASE_URL` is the origin login links point at. It is read from
   configuration rather than the request, so a spoofed `Host` header cannot
   redirect a credential-bearing link elsewhere. Without it, email login stays
-  off even with a working API key.
+  off even with a working API key. It lives in `[env]` alongside
+  `STAFETT_SITE_BASE_URL` and `STAFETT_API_BASE_URL`; see
+  [configuration.md](configuration.md).
 
 Sign-up is open by default: any address that redeems a link gets an account and
 a freshly minted tenant. Set `STAFETT_SIGNUP_ENABLED=false` to keep login
@@ -135,10 +177,10 @@ working for existing accounts only.
 
 ### Session and rate-limit settings (ADR 0042)
 
-- `STAFETT_PUBLIC_BASE_URL` must be `https://` outside loopback. Config refuses
-  a plaintext origin: the login link it builds is a credential.
-- The session cookie is `Secure` and named `__Host-stafett_session` whenever that
-  origin is https. Override with `STAFETT_SESSION_COOKIE_SECURE` only for a
+- Every configured origin must be `https://` outside loopback. Config refuses a
+  plaintext one: the login link it builds is a credential.
+- The session cookie is `Secure` and named `__Host-stafett_session` whenever
+  `STAFETT_APP_BASE_URL` is https. Override with `STAFETT_SESSION_COOKIE_SECURE` only for a
   proxy that terminates TLS somewhere this process cannot observe.
 - `STAFETT_CLIENT_IP_HEADER` names the header carrying the real client address,
   used for login rate limits. Set it to `Fly-Client-IP` on Fly. Leave it unset
@@ -161,40 +203,57 @@ fly secrets list --app stafett
 ```bash
 fly config validate --config deploy/fly.toml
 fly deploy --config deploy/fly.toml
-fly scale count 1 --app stafett --process-group app
-fly scale count 1 --app stafett --process-group worker
+fly scale count 1 --app stafett --process-group web
+
+fly apps create stafett-api --org YOUR_ORG
+fly config validate --config deploy/fly.api.toml
+fly deploy --config deploy/fly.api.toml
+fly scale count 1 --app stafett-api --process-group api
+fly scale count 1 --app stafett-api --process-group worker
 ```
 
-The first deploy builds from the repository root with
-`deploy/Dockerfile`. A failed release command stops the deployment before the
-app or worker is updated.
+Both builds run from the repository root with `deploy/Dockerfile`. A failed
+release command stops the api deployment before the api or worker is updated.
 
-Check both process groups:
+`stafett-api` needs its own copy of the database URLs and
+`STAFETT_SIGNING_SECRET`. It does **not** need `STAFETT_OPERATOR_PASSWORD` or
+`STAFETT_SESSION_SECRET`: it issues no session.
+
+Check every process group:
 
 ```bash
-fly status --app stafett
+fly status --app stafett && fly status --app stafett-api
 fly logs --app stafett
 curl https://stafett.fly.dev/health
+curl https://stafett-api.fly.dev/health
 ```
 
 `/enqueue` must reject requests without a bearer token on this Postgres-backed
 deployment.
 
-## 5. Add `api.stafett.dev`
+## 5. Add the remaining hostnames
 
-After the public-deploy blockers are closed:
+`stafett.dev` is already attached. Add the other two to the same app while the
+preview serves all three:
 
 ```bash
-fly certs add api.stafett.dev --app stafett
-fly certs setup api.stafett.dev --app stafett
+for host in app.stafett.dev api.stafett.dev; do
+  fly certs add "$host" --app stafett
+  fly certs setup "$host" --app stafett
+done
 ```
 
 Add exactly the DNS records Fly reports, then verify:
 
 ```bash
-fly certs check api.stafett.dev --app stafett
+fly certs check app.stafett.dev --app stafett
+curl -sI https://app.stafett.dev/ | head -1   # 303 to /login
 curl https://api.stafett.dev/health
 ```
+
+`api.stafett.dev` moves to the `stafett-api` app at the Postgres cutover;
+`fly certs add api.stafett.dev --app stafett-api` and remove it from `stafett`
+in the same window.
 
 Fly Proxy terminates TLS and `force_https` redirects plaintext HTTP.
 
@@ -204,6 +263,7 @@ Deploy:
 
 ```bash
 fly deploy --config deploy/fly.toml --ha=false
+fly deploy --config deploy/fly.api.toml --ha=false
 ```
 
 Restart or inspect one process group:
@@ -229,5 +289,9 @@ If swap is used steadily, scale memory instead. Gunicorn's
 
 When the relay is enabled, keep a single gunicorn worker initially. Extra
 workers multiply LISTEN connections and must share one
-`STAFETT_SESSION_SECRET`; raise workers only after measuring need. The future
+`STAFETT_SESSION_SECRET`; raise workers only after measuring need. The delivery
 worker process group has no HTTP port, so it cannot use a Fly HTTP health check.
+
+The web service's health check is unauthenticated `/health`, which every app
+serves, and it arrives on a host the router does not recognise. That is why the
+router falls through to the public site rather than 404ing an unknown host.

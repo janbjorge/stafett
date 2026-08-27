@@ -113,9 +113,11 @@ ENV STAFETT_DOCS_DIR=/app/docs
 USER app
 
 EXPOSE 8000
-# API via gunicorn + uvicorn workers. Delivery worker uses pgqueuer's ``pgq run``.
+# The web service (public site + control plane, split by host) via gunicorn +
+# uvicorn workers. The API service overrides this with ``stafett.app:api_app``
+# and the delivery worker with pgqueuer's ``pgq run``; see deploy/fly.api.toml.
 # Keep graceful shutdown inside Fly's kill_timeout (30s).
 # --no-control-socket: gunicorn 25.1+ opens a Unix control socket that can
 # reload, shut down and rescale the arbiter. Nothing here uses gunicornc, and it
 # also wants a writable $HOME, which a read-only root filesystem denies.
-CMD ["gunicorn", "stafett.app:app", "-k", "uvicorn.workers.UvicornWorker", "-b", "0.0.0.0:8000", "--graceful-timeout", "25", "--no-control-socket"]
+CMD ["gunicorn", "stafett.app:web_app", "-k", "uvicorn.workers.UvicornWorker", "-b", "0.0.0.0:8000", "--graceful-timeout", "25", "--no-control-socket"]

@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from stafett.adapters.http import HttpxCallbackClient, StandardWebhooksSigner
 from stafett.adapters.queue.memory import InMemoryBackend
-from stafett.app import create_app
+from stafett.app import build_services, create_api_app
 from stafett.domain.jobs import DeliveryService, Job, RetryPolicy
 from stafett.domain.jobs.models import DEFAULT_TENANT_ID, HOP_HEADER, MAX_DELIVERY_HOPS
 
@@ -26,7 +26,7 @@ def _enqueue(
 
 def test_enqueue_without_hop_header_starts_a_fresh_chain() -> None:
     backend = InMemoryBackend()
-    client = TestClient(create_app(backend))
+    client = TestClient(create_api_app(build_services(backend)))
     job_id = _enqueue(client).json()["id"]
     (job,) = backend.snapshot(DEFAULT_TENANT_ID)
     assert str(job.id) == job_id
@@ -35,7 +35,7 @@ def test_enqueue_without_hop_header_starts_a_fresh_chain() -> None:
 
 def test_forwarded_hop_header_deepens_the_chain() -> None:
     backend = InMemoryBackend()
-    client = TestClient(create_app(backend))
+    client = TestClient(create_api_app(build_services(backend)))
     response = _enqueue(client, headers={HOP_HEADER: "1"})
     assert response.status_code == 202
     (job,) = backend.snapshot(DEFAULT_TENANT_ID)
@@ -43,7 +43,7 @@ def test_forwarded_hop_header_deepens_the_chain() -> None:
 
 
 def test_chain_past_the_hop_limit_is_rejected() -> None:
-    client = TestClient(create_app())
+    client = TestClient(create_api_app())
     at_limit = _enqueue(client, headers={HOP_HEADER: str(MAX_DELIVERY_HOPS - 1)})
     assert at_limit.status_code == 202
 
@@ -54,14 +54,14 @@ def test_chain_past_the_hop_limit_is_rejected() -> None:
 
 def test_garbage_hop_header_counts_as_a_fresh_chain() -> None:
     backend = InMemoryBackend()
-    client = TestClient(create_app(backend))
+    client = TestClient(create_api_app(build_services(backend)))
     for value in ("abc", "-3", ""):
         assert _enqueue(client, headers={HOP_HEADER: value}).status_code == 202
     assert all(job.hop == 0 for job in backend.snapshot(DEFAULT_TENANT_ID))
 
 
 def test_reserved_forward_header_prefixes_are_rejected() -> None:
-    client = TestClient(create_app())
+    client = TestClient(create_api_app())
     for name in (HOP_HEADER, "X-Stafett-Anything", "webhook-id", "Webhook-Signature"):
         response = client.post(
             "/enqueue",

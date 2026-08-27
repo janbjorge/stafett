@@ -1,4 +1,8 @@
-# Local stack: Postgres + Stafett API and delivery worker.
+# Local stack: Postgres, the three Stafett origins, and the delivery worker.
+#
+#   http://localhost:8000  public site and prose docs
+#   http://localhost:8001  control plane
+#   http://localhost:8002  job API and the OpenAPI explorer
 
 services:
   db:
@@ -30,14 +34,18 @@ services:
       db:
         condition: service_healthy
 
-  api:
+  # Three origins in production (ADR 0047), three services here. Locally they
+  # are told apart by port rather than by host: *.localhost is resolved by some
+  # browsers but not by curl, and an /etc/hosts entry is not something a clone
+  # should need. The host router that fronts them on Fly is unit-tested instead.
+  site:
     build:
       context: .
       dockerfile: deploy/Dockerfile
     command:
       [
         "gunicorn",
-        "stafett.app:app",
+        "stafett.app:site_app",
         "-k",
         "uvicorn.workers.UvicornWorker",
         "-b",
@@ -45,30 +53,73 @@ services:
         # Matches the image CMD; see deploy/Dockerfile.
         "--no-control-socket",
       ]
-    environment:
+    environment: &origins
+      # Loopback, so plaintext is allowed and the session cookie stays
+      # non-Secure — a Secure cookie over http:// is never sent back (ADR 0042).
+      STAFETT_SITE_BASE_URL: http://localhost:8000
+      STAFETT_APP_BASE_URL: http://localhost:8001
+      STAFETT_API_BASE_URL: http://localhost:8002
       STAFETT_DATABASE_URL: postgresql://stafett:stafett@db:5432/stafett
       # Direct, non-pooled session for LISTEN/NOTIFY. Same DSN here because
       # this local db is not pooled; override in any pgbouncer deployment.
       STAFETT_LISTENER_DATABASE_URL: postgresql://stafett:stafett@db:5432/stafett
       STAFETT_SIGNING_SECRET: whsec_local_dev_only
-      # Control plane at http://localhost:8000/app. Local-only credentials:
-      # a real deployment must supply its own, and the session secret has to be
-      # identical across API processes or gunicorn workers will reject each
-      # other's session cookies.
+      # Local-only credentials: a real deployment must supply its own, and the
+      # session secret has to be identical across control-plane processes or
+      # gunicorn workers will reject each other's session cookies.
       STAFETT_OPERATOR_PASSWORD: local_dev_only
       STAFETT_SESSION_SECRET: local_dev_only_session_secret_change_me
       # Passwordless customer login (ADR 0037). No Resend key locally: links
-      # are written to the api container's log instead of being emailed
-      # (`docker compose logs -f api`), which is a working credential in a log
+      # are written to the app container's log instead of being emailed
+      # (`docker compose logs -f app`), which is a working credential in a log
       # and therefore development-only. Set STAFETT_RESEND_API_KEY and
       # STAFETT_EMAIL_FROM to send for real; the two settings are mutually
       # exclusive and config refuses both at once.
       STAFETT_EMAIL_LOG_LINKS: "true"
-      # Loopback, so plaintext is allowed and the session cookie stays
-      # non-Secure — a Secure cookie over http:// is never sent back (ADR 0042).
-      STAFETT_PUBLIC_BASE_URL: http://localhost:8000
     ports:
       - "8000:8000"
+    depends_on:
+      schema:
+        condition: service_completed_successfully
+
+  app:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+    command:
+      [
+        "gunicorn",
+        "stafett.app:control_app",
+        "-k",
+        "uvicorn.workers.UvicornWorker",
+        "-b",
+        "0.0.0.0:8000",
+        "--no-control-socket",
+      ]
+    environment: *origins
+    ports:
+      - "8001:8000"
+    depends_on:
+      schema:
+        condition: service_completed_successfully
+
+  api:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile
+    command:
+      [
+        "gunicorn",
+        "stafett.app:api_app",
+        "-k",
+        "uvicorn.workers.UvicornWorker",
+        "-b",
+        "0.0.0.0:8000",
+        "--no-control-socket",
+      ]
+    environment: *origins
+    ports:
+      - "8002:8000"
     depends_on:
       schema:
         condition: service_completed_successfully

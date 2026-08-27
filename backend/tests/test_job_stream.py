@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from stafett.adapters.api.jobs import job_status_stream
 from stafett.adapters.events import SSE_MEDIA_TYPE, JobChanged, JobEventBroker
 from stafett.adapters.queue.memory import InMemoryBackend
-from stafett.app import create_app
+from stafett.app import build_services, create_api_app
 from stafett.domain.jobs import JobService, JobStatus
 from stafett.domain.jobs.models import DEFAULT_TENANT_ID, EnqueueJob, JobId
 from stafett.domain.jobs.views import JobState
@@ -75,7 +75,7 @@ def _changed(job_id: JobId) -> JobChanged:
 
 def test_a_plain_request_still_returns_json() -> None:
     """The default ``Accept: */*`` must not be promoted to a stream."""
-    client = TestClient(create_app())
+    client = TestClient(create_api_app())
     job_id = client.post("/enqueue", json={"url": "https://example.com/hook"}).json()[
         "id"
     ]
@@ -89,7 +89,7 @@ def test_a_plain_request_still_returns_json() -> None:
 
 def test_accepting_event_stream_opens_a_stream_with_the_current_status() -> None:
     backend = InMemoryBackend()
-    client = TestClient(create_app(queue=backend))
+    client = TestClient(create_api_app(build_services(queue=backend)))
     job_id = JobId(
         uuid.UUID(
             client.post("/enqueue", json={"url": "https://example.com/hook"}).json()[
@@ -117,7 +117,7 @@ def test_accepting_event_stream_opens_a_stream_with_the_current_status() -> None
 
 
 def test_an_unknown_job_is_a_404_not_an_error_frame() -> None:
-    client = TestClient(create_app())
+    client = TestClient(create_api_app())
 
     response = client.get(f"/jobs/{JobId(uuid.uuid4())}", headers=SSE_HEADERS)
 
@@ -129,7 +129,7 @@ def test_an_unknown_job_is_a_404_not_an_error_frame() -> None:
 def test_a_streamed_response_is_never_gzipped() -> None:
     """Compression buffers a streaming body, so live updates would stall."""
     backend = InMemoryBackend()
-    client = TestClient(create_app(queue=backend))
+    client = TestClient(create_api_app(build_services(queue=backend)))
     job_id = JobId(
         uuid.UUID(
             client.post("/enqueue", json={"url": "https://example.com/hook"}).json()[

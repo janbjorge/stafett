@@ -15,11 +15,11 @@ from stafett.adapters.web.middleware import (
     RequestSizeLimitMiddleware,
     _content_length,
 )
-from stafett.app import create_app, create_site_app
+from stafett.app import create_api_app, create_site_app
 
 
 def test_declared_oversized_body_is_413() -> None:
-    client = TestClient(create_app())
+    client = TestClient(create_api_app())
     filler = b'{"url": "https://example.com/hook", "payload": "'
     body = filler + b"x" * MAX_REQUEST_BYTES + b'"}'
     response = client.post(
@@ -31,7 +31,7 @@ def test_declared_oversized_body_is_413() -> None:
 
 def test_chunked_oversized_body_is_cut_off_mid_stream() -> None:
     # No Content-Length: the fast path cannot fire, so the counting path must.
-    client = TestClient(create_app())
+    client = TestClient(create_api_app())
 
     def chunks() -> Iterator[bytes]:
         for _ in range(3):
@@ -46,7 +46,7 @@ def test_chunked_oversized_body_is_cut_off_mid_stream() -> None:
 def test_payload_contract_still_governs_below_the_clip() -> None:
     # 1.2 MiB body: under the 2 MiB process shield, over the 1 MiB payload
     # contract. The schema's 422 must win, proving the layers stay distinct.
-    client = TestClient(create_app())
+    client = TestClient(create_api_app())
     response = client.post(
         "/enqueue",
         json={"url": "https://example.com/hook", "payload": "x" * 1_200_000},
@@ -55,7 +55,7 @@ def test_payload_contract_still_governs_below_the_clip() -> None:
 
 
 def test_normal_enqueue_is_unaffected() -> None:
-    client = TestClient(create_app())
+    client = TestClient(create_api_app())
     response = client.post("/enqueue", json={"url": "https://example.com/hook"})
     assert response.status_code == 202
 

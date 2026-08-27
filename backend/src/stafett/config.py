@@ -23,6 +23,26 @@ def _is_loopback(url: str) -> bool:
     return (urlsplit(url).hostname or "") in LOOPBACK_HOSTS
 
 
+def _normalise_origin(value: str | None, name: str) -> str | None:
+    """Validate one configured origin and strip its trailing slash.
+
+    Plaintext is refused outright rather than warned about: these origins carry
+    sessions and login links. Loopback is the exception, because a laptop has no
+    certificate and a browser treats localhost as a secure context.
+    """
+    if value is None:
+        return None
+    url = value.rstrip("/")
+    if not url.startswith(("http://", "https://")):
+        raise ValueError(f"{name} must be an absolute http(s) URL")
+    if url.startswith("http://") and not _is_loopback(url):
+        raise ValueError(
+            f"{name} must be https: it carries credentials and must not travel "
+            "in plaintext (http:// is allowed only for localhost)"
+        )
+    return url
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="STAFETT_",
@@ -47,7 +67,7 @@ class Settings(BaseSettings):
         validation_alias="STAFETT_SIGNING_SECRET",
     )
 
-    # Operator password for the control plane at /app. Unset means nobody can
+    # Operator password for the control plane. Unset means nobody can
     # log in: there is deliberately no default, since a shipped default password
     # on an internet-facing dashboard is worse than a disabled one.
     operator_password: SecretStr | None = Field(
@@ -64,14 +84,42 @@ class Settings(BaseSettings):
     )
 
     # Whether the session cookie carries ``Secure`` (and therefore the
-    # ``__Host-`` name prefix). Unset derives it from the public base URL, which
-    # is right in every deployment we run: HTTPS in production, plain HTTP on a
+    # ``__Host-`` name prefix). Unset derives it from the control plane's own
+    # origin, which is right in every deployment we run: HTTPS in production,
+    # plain HTTP on a
     # laptop where a Secure cookie would simply never come back. Set it
     # explicitly for a deployment terminating TLS somewhere this process cannot
     # see.
     session_cookie_secure: bool | None = Field(
         default=None,
         validation_alias="STAFETT_SESSION_COOKIE_SECURE",
+    )
+
+    # --- Origins (ADR 0047) ----------------------------------------------
+    #
+    # Absolute origin the control plane answers on, e.g.
+    # https://app.stafett.dev. The request's own host is not trusted for this:
+    # a Host header is attacker controlled, and the login link built from this
+    # value carries a credential. Unset disables magic-link login for the same
+    # reason a missing API key does.
+    app_base_url: str | None = Field(
+        default=None,
+        validation_alias="STAFETT_APP_BASE_URL",
+    )
+
+    # Absolute origin the public site answers on, e.g. https://stafett.dev.
+    # Falls back to the control plane's origin, which is what a single-origin
+    # development stack wants.
+    site_base_url: str | None = Field(
+        default=None,
+        validation_alias="STAFETT_SITE_BASE_URL",
+    )
+
+    # Absolute origin the job API answers on, e.g. https://api.stafett.dev.
+    # Falls back to the site, for the same reason.
+    api_base_url: str | None = Field(
+        default=None,
+        validation_alias="STAFETT_API_BASE_URL",
     )
 
     # --- Passwordless login (ADR 0037) -----------------------------------
@@ -96,15 +144,6 @@ class Settings(BaseSettings):
     email_log_links: bool = Field(
         default=False,
         validation_alias="STAFETT_EMAIL_LOG_LINKS",
-    )
-
-    # Absolute origin the login link points at, e.g. https://stafett.dev. The
-    # request's own host is not trusted for this: a Host header is attacker
-    # controlled, and this URL carries a credential. Unset disables magic-link
-    # login for the same reason a missing API key does.
-    public_base_url: str | None = Field(
-        default=None,
-        validation_alias="STAFETT_PUBLIC_BASE_URL",
     )
 
     login_link_ttl_minutes: int = Field(
@@ -234,24 +273,24 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
-    def _public_base_url_is_absolute(self) -> Self:
-        if self.public_base_url is None:
-            return self
-        url = self.public_base_url.rstrip("/")
-        if not url.startswith(("http://", "https://")):
-            raise ValueError("STAFETT_PUBLIC_BASE_URL must be an absolute http(s) URL")
-        # The login link carries a credential, so plaintext is refused outright
-        # rather than warned about. Loopback is the exception: a laptop has no
-        # certificate, and a browser treats localhost as a secure context.
-        if url.startswith("http://") and not _is_loopback(url):
-            raise ValueError(
-                "STAFETT_PUBLIC_BASE_URL must be https: login links carry a "
-                "credential and must not travel in plaintext (http:// is "
-                "allowed only for localhost)"
-            )
+    def _origins_are_absolute(self) -> Self:
         # Normalised once here so every link builder can concatenate a path.
-        self.public_base_url = url
+        self.app_base_url = _normalise_origin(self.app_base_url, "STAFETT_APP_BASE_URL")
+        self.site_base_url = _normalise_origin(
+            self.site_base_url, "STAFETT_SITE_BASE_URL"
+        )
+        self.api_base_url = _normalise_origin(self.api_base_url, "STAFETT_API_BASE_URL")
         return self
+
+    @property
+    def site_origin(self) -> str | None:
+        """Where the public site lives, falling back to the control plane."""
+        return self.site_base_url or self.app_base_url
+
+    @property
+    def api_origin(self) -> str | None:
+        """Where the job API lives, falling back to the site."""
+        return self.api_base_url or self.site_origin
 
     @property
     def secure_cookies(self) -> bool:
@@ -260,12 +299,13 @@ class Settings(BaseSettings):
         Derived rather than defaulted to ``True``: a cookie marked ``Secure`` on
         a plain-HTTP dev origin is never returned by the browser, which looks
         like a broken login rather than a misconfiguration.
+
+        Keyed on the control plane's origin, because that is the only one that
+        issues a session at all (ADR 0047).
         """
         if self.session_cookie_secure is not None:
             return self.session_cookie_secure
-        return bool(
-            self.public_base_url and self.public_base_url.startswith("https://")
-        )
+        return bool(self.app_base_url and self.app_base_url.startswith("https://"))
 
     @property
     def email_configured(self) -> bool:
@@ -278,7 +318,7 @@ class Settings(BaseSettings):
 
         Needs both a way to send the mail and an absolute origin to put in it.
         """
-        return self.email_configured and self.public_base_url is not None
+        return self.email_configured and self.app_base_url is not None
 
     @property
     def dashboard_enabled(self) -> bool:

@@ -6,7 +6,7 @@
   rows, while each row's own button uses `formaction` to replay just itself.
   No client-side state beyond the checkboxes.
 #}
-<form class="stack" method="post" action="/app/dlq/replay" data-bulk-replay
+<form class="stack" method="post" action="/dlq/replay" data-bulk-replay
       data-confirm="Replay {n} job(s)? Delivery is at-least-once, so consumers may see them again.">
   <input type="hidden" name="csrf" value="{{ csrf }}">
 

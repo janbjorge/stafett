@@ -4,7 +4,7 @@ Give Stafett a job and an HTTPS destination. Stafett stores the job, POSTs the
 payload to that URL, and handles retries and dead-lettering. The destination can
 be your own endpoint or a third-party API.
 
-Mint an API token in the [control plane](/app/tokens). The secret is shown once;
+Mint an API token in the [control plane](https://app.stafett.dev/tokens). The secret is shown once;
 use it as a bearer token (`stf_…`) on every request below.
 
 ## Enqueue a job

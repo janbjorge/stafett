@@ -64,7 +64,7 @@ def _chips(
             params["status"] = status.value
         if search:
             params["q"] = search
-        return "/app/jobs" + (f"?{urlencode(params)}" if params else "")
+        return "/jobs" + (f"?{urlencode(params)}" if params else "")
 
     chips = [
         Chip(
@@ -114,7 +114,7 @@ def _parse_status(value: str | None) -> JobStatus | None:
 
 def _fragment_url(selected: JobStatus | None, search: str | None, offset: int) -> str:
     query = _ledger_query(selected, search, offset)
-    return "/app/jobs/fragment" + (f"?{query}" if query else "")
+    return "/jobs/fragment" + (f"?{query}" if query else "")
 
 
 def _page_url_builder(
@@ -122,7 +122,7 @@ def _page_url_builder(
 ) -> Callable[[int], str]:
     def build(offset: int) -> str:
         query = _ledger_query(selected, search, offset)
-        return "/app/jobs" + (f"?{query}" if query else "")
+        return "/jobs" + (f"?{query}" if query else "")
 
     return build
 
@@ -130,7 +130,7 @@ def _page_url_builder(
 # ------------------------------------------------------------------ overview
 
 
-@router.get("/app")
+@router.get("/")
 async def overview(
     request: Request,
     plane: ControlPlaneDependency,
@@ -162,7 +162,7 @@ async def overview(
     )
 
 
-@router.get("/app/fragment/recent")
+@router.get("/fragment/recent")
 async def recent_fragment(
     request: Request,
     plane: ControlPlaneDependency,
@@ -182,7 +182,7 @@ async def recent_fragment(
 # --------------------------------------------------------------- jobs ledger
 
 
-@router.get("/app/jobs")
+@router.get("/jobs")
 async def jobs(
     request: Request,
     plane: ControlPlaneDependency,
@@ -218,7 +218,7 @@ async def jobs(
     )
 
 
-@router.get("/app/jobs/fragment")
+@router.get("/jobs/fragment")
 async def jobs_fragment(
     request: Request,
     plane: ControlPlaneDependency,
@@ -249,7 +249,7 @@ async def jobs_fragment(
 # ---------------------------------------------------------------- job detail
 
 
-@router.get("/app/jobs/{job_id}")
+@router.get("/jobs/{job_id}")
 async def job_detail(
     request: Request,
     plane: ControlPlaneDependency,
@@ -273,7 +273,7 @@ async def job_detail(
     )
 
 
-@router.get("/app/jobs/{job_id}/fragment")
+@router.get("/jobs/{job_id}/fragment")
 async def job_attempts_fragment(
     request: Request,
     plane: ControlPlaneDependency,
@@ -297,7 +297,7 @@ async def _load_job(request: Request, plane: ControlPlane, job_id: JobId) -> Job
 # ---------------------------------------------------------------------- DLQ
 
 
-@router.get("/app/dlq")
+@router.get("/dlq")
 async def dead_letter_queue(
     request: Request,
     plane: ControlPlaneDependency,
@@ -322,7 +322,7 @@ async def dead_letter_queue(
     )
 
 
-@router.get("/app/dlq/fragment")
+@router.get("/dlq/fragment")
 async def dead_letter_fragment(
     request: Request,
     plane: ControlPlaneDependency,
@@ -342,7 +342,7 @@ async def dead_letter_fragment(
     )
 
 
-@router.post("/app/jobs/{job_id}/replay")
+@router.post("/jobs/{job_id}/replay")
 async def replay_job(
     request: Request,
     plane: ControlPlaneDependency,
@@ -360,12 +360,10 @@ async def replay_job(
             status_code=status.HTTP_409_CONFLICT,
             detail="job is not in the dead-letter queue",
         ) from exc
-    return RedirectResponse(
-        f"/app/jobs/{job_id}", status_code=status.HTTP_303_SEE_OTHER
-    )
+    return RedirectResponse(f"/jobs/{job_id}", status_code=status.HTTP_303_SEE_OTHER)
 
 
-@router.post("/app/dlq/replay")
+@router.post("/dlq/replay")
 async def replay_selected(
     request: Request,
     plane: ControlPlaneDependency,
@@ -378,7 +376,7 @@ async def replay_selected(
     report = await plane.replay.replay_many(current_tenant(request), job_id or [])
     summary = _replay_summary(report.replayed, report.skipped)
     return RedirectResponse(
-        f"/app/dlq?{urlencode({'replayed': summary})}",
+        f"/dlq?{urlencode({'replayed': summary})}",
         status_code=status.HTTP_303_SEE_OTHER,
     )
 

@@ -10,12 +10,12 @@
     Search posts through htmx as you type, but stays inside a real GET form so
     it still works with scripting disabled.
   #}
-  <form method="get" action="/app/jobs">
+  <form method="get" action="/jobs">
     {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
     <input class="input search-input" type="search" name="q" value="{{ search or '' }}"
            placeholder="Search job id or endpoint…"
            autocomplete="off"
-           hx-get="/app/jobs/fragment"
+           hx-get="/jobs/fragment"
            hx-include="closest form"
            hx-target="#jobs-rows"
            hx-swap="outerHTML"

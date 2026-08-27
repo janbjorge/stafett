@@ -20,8 +20,13 @@ from stafett.adapters.web.templating import asset_url, build_environment
 from stafett.config import Settings
 from stafett.domain.jobs.models import DEFAULT_TENANT_ID, TenantId
 
+# Control plane, served at the root of its own origin (ADR 0047).
 router = APIRouter(include_in_schema=False)
+# Public marketing site and prose docs.
 public_router = APIRouter(include_in_schema=False)
+# The OpenAPI explorer. Its own router because it belongs with the schema it
+# loads, which the API origin serves.
+api_docs_router = APIRouter(include_in_schema=False)
 
 # Built once per process. Templates compile on first use and are cached in
 # memory; the bytecode cache means a fresh worker does not recompile.
@@ -94,7 +99,6 @@ async def _render(
         csrf=csrf_token(request) if with_csrf else "",
         operator=operator_name(request),
         url_for_events="/events/jobs" if _live_updates_available(request) else None,
-        public_site_only=getattr(request.app.state, "public_site_only", False),
         **context,
     )
     return HTMLResponse(body)

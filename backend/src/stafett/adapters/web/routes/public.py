@@ -10,8 +10,8 @@ from stafett.adapters.web import docs as docs_source
 from stafett.adapters.web.routes._shared import (
     _render,
     _render_text,
+    api_docs_router,
     public_router,
-    router,
 )
 
 _markdown = MarkdownIt("commonmark", {"html": False, "linkify": True}).enable("table")
@@ -77,12 +77,14 @@ async def docs_page(request: Request, slug: str) -> Response:
     return await _docs_page(request, slug)
 
 
-@router.get("/api-docs")
+@api_docs_router.get("/api-docs")
 async def api_docs(request: Request) -> HTMLResponse:
     """Serve the OpenAPI explorer with vendored assets.
 
     Registered here rather than left to FastAPI so the page can reference the
     Swagger bundle on our own origin and keep its boot call out of the markup.
+    It rides with the API origin, because the bundle fetches ``/openapi.json``
+    relative to itself and only that origin serves the schema (ADR 0047).
     """
     return await _render(request, "api_docs.html", with_csrf=False)
 
@@ -97,6 +99,9 @@ async def _docs_page(request: Request, slug: str) -> Response:
     return await _render(
         request,
         "docs.html",
+        # Like every other public page: minting a token would write to a session
+        # this app does not have, and the page has no form to protect.
+        with_csrf=False,
         page_title=page.title,
         content=content,
     )

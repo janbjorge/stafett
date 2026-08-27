@@ -52,9 +52,6 @@ ANONYMOUS_BY_DESIGN: Mapping[tuple[str, str], str] = {
         "logging out an already-dead session must clear the cookie rather than "
         "bounce to /login"
     ),
-    ("GET", "/api-docs"): (
-        "the OpenAPI explorer documents a public API and carries no tenant data"
-    ),
 }
 
 # Tables whose rows belong to exactly one tenant. A statement that names one of
@@ -138,9 +135,16 @@ def _control_plane_routes() -> list[APIRoute]:
 
 
 def _public_routes() -> list[APIRoute]:
+    """Everything served without a session: the site, plus the API explorer.
+
+    The explorer moved to the API origin with the schema it loads (ADR 0047),
+    but it is still an anonymous rendered page, so it stays under this guard
+    rather than falling out of every guard.
+    """
     return [
         route
-        for route in web_routes.public_router.routes
+        for router in (web_routes.public_router, web_routes.api_docs_router)
+        for route in router.routes
         if isinstance(route, APIRoute)
     ]
 
@@ -280,8 +284,8 @@ def test_the_anonymous_allowlist_still_matches_real_routes() -> None:
     assert stale == [], f"ANONYMOUS_BY_DESIGN names routes that do not exist: {stale}"
 
 
-def test_the_public_router_has_no_mutating_routes() -> None:
-    """The public site is read-only; a POST there would need its own review."""
+def test_the_anonymous_routers_have_no_mutating_routes() -> None:
+    """They are read-only; a POST there would need its own review."""
     mutating = [
         _identify(route)
         for route in _public_routes()

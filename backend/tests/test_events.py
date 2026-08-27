@@ -18,7 +18,7 @@ from stafett.adapters.events import (
 )
 from stafett.adapters.web.deps import ControlPlane
 from stafett.adapters.web.routes import job_event_stream
-from stafett.app import create_app
+from stafett.app import build_services, create_control_app
 from stafett.domain.jobs.models import DEFAULT_TENANT_ID, JobId, TenantId
 
 TENANT = DEFAULT_TENANT_ID
@@ -116,15 +116,18 @@ class _StubRequest:
     def __init__(self) -> None:
         self.disconnected = False
         # No tenant key, which is what a staff password session looks like: the
-        # stream then reads the default tenant (ADR 0037).
+        # stream then reads the default tenant (ADR 0037). It lives in the scope
+        # because that is where SessionMiddleware puts it, and where the session
+        # helpers read it from.
         self.session: dict[str, str] = {}
+        self.scope: dict[str, object] = {"session": self.session}
 
     async def is_disconnected(self) -> bool:
         return self.disconnected
 
 
 def _stream(broker: JobEventBroker) -> AsyncIterator[dict[str, str]]:
-    app = create_app(broker=broker)
+    app = create_control_app(build_services(broker=broker))
     plane = app.state.control_plane
     assert isinstance(plane, ControlPlane)
     return job_event_stream(cast(Request, _StubRequest()), plane)
@@ -199,7 +202,7 @@ async def test_stream_coalesces_a_burst_into_one_push() -> None:
 async def test_stream_stops_when_the_client_goes_away() -> None:
     broker = JobEventBroker()
     request = _StubRequest()
-    app = create_app(broker=broker)
+    app = create_control_app(build_services(broker=broker))
     plane = app.state.control_plane
     stream = job_event_stream(cast(Request, request), plane)
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import httpx2
 from fastapi.testclient import TestClient
 
-from stafett.app import create_app
+from stafett.app import build_services, create_api_app
 from stafett.domain.jobs.limits import EnqueueLimits
 
 
@@ -15,7 +15,9 @@ def _enqueue(client: TestClient) -> httpx2.Response:
 
 def test_rate_limit_returns_429_with_retry_after() -> None:
     client = TestClient(
-        create_app(limits=EnqueueLimits(rate_per_minute=2, max_active=100))
+        create_api_app(
+            build_services(limits=EnqueueLimits(rate_per_minute=2, max_active=100))
+        )
     )
     accepted = _enqueue(client)
     assert accepted.status_code == 202
@@ -32,7 +34,9 @@ def test_rate_limit_returns_429_with_retry_after() -> None:
 
 def test_backlog_cap_returns_429_without_retry_after() -> None:
     client = TestClient(
-        create_app(limits=EnqueueLimits(rate_per_minute=100, max_active=2))
+        create_api_app(
+            build_services(limits=EnqueueLimits(rate_per_minute=100, max_active=2))
+        )
     )
     assert _enqueue(client).status_code == 202
     assert _enqueue(client).status_code == 202
@@ -45,7 +49,9 @@ def test_backlog_cap_returns_429_without_retry_after() -> None:
 
 def test_canceled_job_frees_a_backlog_slot() -> None:
     client = TestClient(
-        create_app(limits=EnqueueLimits(rate_per_minute=100, max_active=2))
+        create_api_app(
+            build_services(limits=EnqueueLimits(rate_per_minute=100, max_active=2))
+        )
     )
     first = _enqueue(client).json()["id"]
     assert _enqueue(client).status_code == 202
@@ -56,7 +62,7 @@ def test_canceled_job_frees_a_backlog_slot() -> None:
 
 
 def test_default_app_has_no_limits() -> None:
-    client = TestClient(create_app())
+    client = TestClient(create_api_app())
     for _ in range(5):
         assert _enqueue(client).status_code == 202
 

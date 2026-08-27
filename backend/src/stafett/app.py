@@ -5,12 +5,15 @@ import os
 import secrets
 from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
+from dataclasses import dataclass
 from datetime import timedelta
+from urllib.parse import urlsplit
 
 import httpx2
 from fastapi import FastAPI
 from pydantic import ValidationError
 from starlette.middleware.sessions import SessionMiddleware
+from starlette.types import ASGIApp
 
 from stafett import __version__
 from stafett.adapters.api import health, jobs
@@ -50,6 +53,7 @@ from stafett.adapters.queue.memory import InMemoryAttemptHistory, InMemoryTenant
 from stafett.adapters.queue.memory_reads import InMemoryJobReadModel
 from stafett.adapters.web import routes as web_routes
 from stafett.adapters.web.deps import ControlPlane, LoginServices
+from stafett.adapters.web.hosts import HostRouter
 from stafett.adapters.web.middleware import (
     ImmutableStaticFiles,
     RequestSizeLimitMiddleware,
@@ -109,11 +113,11 @@ SESSION_MAX_AGE_SECONDS = 12 * 60 * 60
 # provider that has not answered by now is not going to answer usefully.
 EMAIL_TIMEOUT_SECONDS = 10.0
 
-# Interactive OpenAPI explorer. Not on /docs: that belongs to the prose
-# documentation the sidebar links to. Served by our own route (see
-# ``adapters.web.routes``) rather than FastAPI's built-in page, which loads
-# Swagger UI from a CDN and inlines its boot call — both refused by the
-# dashboard CSP.
+# Interactive OpenAPI explorer, on the API origin beside the schema it loads.
+# Not on /docs: that belongs to the prose documentation, which the public site
+# serves. Served by our own route (see ``adapters.web.routes.public``) rather
+# than FastAPI's built-in page, which loads Swagger UI from a CDN and inlines
+# its boot call — both refused by the CSP.
 SWAGGER_URL = "/api-docs"
 
 API_DESCRIPTION = """\
@@ -146,7 +150,30 @@ OPENAPI_TAGS = [
 ]
 
 
-def create_app(
+@dataclass(frozen=True, slots=True)
+class Services:
+    """Everything the two HTTP surfaces are assembled from.
+
+    Built once and shared, because the control plane and the API are separate
+    apps (ADR 0047) that still act on one queue, one token store, and one
+    account store. In production each process builds its own set against the
+    same Postgres; in tests and the in-memory preview one set is handed to both
+    apps so a token minted in the dashboard authenticates against the API.
+    """
+
+    # The API path only: billing-gated (ADR 0039) and, where configured, rate
+    # limited (ADR 0030). The control plane holds the ungated service, so a
+    # replay of already-accepted work is never refused by an enqueue budget.
+    api_jobs: JobServicePort
+    api_tokens: ApiTokenService
+    login: LoginServices
+    control_plane: ControlPlane
+    require_api_token: bool
+    # None when no Postgres listener is available. Both apps degrade to polling.
+    broker: JobEventBroker | None = None
+
+
+def build_services(
     queue: QueueBackend | None = None,
     *,
     reads: JobReadPort | None = None,
@@ -158,16 +185,14 @@ def create_app(
     auth_attempts: AuthAttemptPort | None = None,
     billing: BillingPort | None = None,
     broker: JobEventBroker | None = None,
-    lifespan: Lifespan | None = None,
-    session_secret: str | None = None,
     require_api_token: bool = False,
     limits: EnqueueLimits | None = None,
     usage: TenantUsagePort | None = None,
-) -> FastAPI:
-    """Assemble the app.
+) -> Services:
+    """Wire adapters to domain ports (ADR 0007).
 
-    Called with no arguments this builds a fully in-memory instance: useful for
-    tests and demos, never for the shared free tier (ADR 0005). Live updates are
+    Called with no arguments this builds a fully in-memory set: useful for tests
+    and demos, never for the shared free tier (ADR 0005). Live updates are
     unavailable in that mode because there is no Postgres to listen to.
 
     ``require_api_token`` gates bearer-token enforcement on ``/enqueue`` and
@@ -176,26 +201,8 @@ def create_app(
 
     ``limits`` turns on enqueue admission control (ADR 0030) for the API path.
     Off by default for the same reason as the token gate; Postgres deployments
-    get it from settings in ``production_lifespan``.
+    get it from settings in ``open_production_services``.
     """
-    app = FastAPI(
-        title="Stafett",
-        version=__version__,
-        summary="Hosted HTTP delivery: give us a job, we push it where you want.",
-        description=API_DESCRIPTION,
-        openapi_tags=OPENAPI_TAGS,
-        contact={"name": "Stafett", "url": "https://stafett.dev"},
-        # Proprietary, not open source (ADR 0026). The schema is public, so this
-        # advertises the licence rather than granting one.
-        license_info={"name": "Proprietary - All rights reserved"},
-        lifespan=lifespan,
-        # Both built-in doc pages are off: /docs is the human documentation
-        # shell, and the explorer at SWAGGER_URL is served from our own
-        # CSP-clean template. The OpenAPI schema itself stays at /openapi.json.
-        docs_url=None,
-        redoc_url=None,
-    )
-
     backend = queue if queue is not None else InMemoryBackend()
 
     token_repository = tokens if tokens is not None else MemoryApiTokenRepository()
@@ -240,32 +247,64 @@ def create_app(
         # Outside the billing gate, so a flooding tenant is turned away by the
         # cheap counter before the billing lookup runs.
         api_job_service = LimitedJobService(api_job_service, usage, limits)
-    app.state.job_service = api_job_service
+
     account_service = build_account_service(account_repository, login_token_repository)
-    app.state.api_tokens = ApiTokenService(token_repository)
-    app.state.login_services = LoginServices(
-        accounts=account_service,
-        email=email_sender,
-        throttle=AuthThrottle(attempt_ledger),
-    )
-    app.state.require_api_token = require_api_token
-    # Also reachable from the API adapter: GET /jobs/{id} streams from the same
-    # feed the dashboard uses. None here means that stream falls back to polling.
-    app.state.job_events = broker
-    app.state.control_plane = ControlPlane(
-        jobs=job_service,
-        reads=read_model,
-        attempts=attempt_log,
-        replay=ReplayService(backend),
-        tokens=app.state.api_tokens,
-        billing=BillingService(billing_repository),
-        accounts=account_service,
+    token_service = ApiTokenService(token_repository)
+    return Services(
+        api_jobs=api_job_service,
+        api_tokens=token_service,
+        login=LoginServices(
+            accounts=account_service,
+            email=email_sender,
+            throttle=AuthThrottle(attempt_ledger),
+        ),
+        control_plane=ControlPlane(
+            jobs=job_service,
+            reads=read_model,
+            attempts=attempt_log,
+            replay=ReplayService(backend),
+            tokens=token_service,
+            billing=BillingService(billing_repository),
+            accounts=account_service,
+            broker=broker,
+        ),
+        require_api_token=require_api_token,
         broker=broker,
     )
 
+
+def create_control_app(
+    services: Services | None = None,
+    *,
+    lifespan: Lifespan | None = None,
+    session_secret: str | None = None,
+) -> FastAPI:
+    """The control plane, served at the root of its own origin (ADR 0047).
+
+    It owns the session, and therefore ``/login``, ``/login/verify``,
+    ``/logout``, and the SSE feed: the cookie is ``__Host-`` prefixed, so no
+    sibling origin can read or write it.
+
+    ``services`` is left out only by a deployment that populates state from its
+    lifespan; anything else passes a set, and ``None`` with no lifespan means a
+    fresh in-memory one.
+    """
+    if services is None and lifespan is None:
+        services = build_services()
+    app = FastAPI(
+        title="Stafett control plane",
+        version=__version__,
+        lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+        # No public schema here: the API lives on its own origin and publishes
+        # its own.
+        openapi_url=None,
+    )
+    if services is not None:
+        install_control_state(app, services)
+
     app.include_router(health.router)
-    app.include_router(jobs.router)
-    app.include_router(web_routes.public_router)
     app.include_router(web_routes.router)
     app.mount("/static", ImmutableStaticFiles(directory=STATIC), name="static")
 
@@ -296,7 +335,60 @@ def create_app(
     return app
 
 
+def create_api_app(
+    services: Services | None = None,
+    *,
+    lifespan: Lifespan | None = None,
+) -> FastAPI:
+    """The job API and its OpenAPI schema, on their own origin (ADR 0047).
+
+    No ``SessionMiddleware``: every caller here presents a bearer token, so a
+    cookie would be a liability rather than a credential.
+
+    ``services`` follows the same rule as ``create_control_app``.
+    """
+    if services is None and lifespan is None:
+        services = build_services()
+    app = FastAPI(
+        title="Stafett",
+        version=__version__,
+        summary="Hosted HTTP delivery: give us a job, we push it where you want.",
+        description=API_DESCRIPTION,
+        openapi_tags=OPENAPI_TAGS,
+        contact={"name": "Stafett", "url": "https://stafett.dev"},
+        # Proprietary, not open source (ADR 0026). The schema is public, so this
+        # advertises the licence rather than granting one.
+        license_info={"name": "Proprietary - All rights reserved"},
+        lifespan=lifespan,
+        # Both built-in doc pages are off: the explorer at SWAGGER_URL is served
+        # from our own CSP-clean template, because FastAPI's loads Swagger UI
+        # from a CDN and inlines its boot call. The schema stays at
+        # /openapi.json.
+        docs_url=None,
+        redoc_url=None,
+    )
+    if services is not None:
+        install_api_state(app, services)
+
+    app.include_router(health.router)
+    app.include_router(jobs.router)
+    app.include_router(web_routes.api_docs_router)
+    app.mount("/static", ImmutableStaticFiles(directory=STATIC), name="static")
+
+    app.add_middleware(SseSafeGZipMiddleware)
+    app.add_middleware(SecurityHeadersMiddleware)
+    app.add_middleware(RequestSizeLimitMiddleware)
+    return app
+
+
 def create_site_app() -> FastAPI:
+    """The public marketing site and prose docs.
+
+    Deliberately cookie-free: it carries no session middleware at all, so
+    stafett.dev never issues a ``Set-Cookie``. Every route here renders without
+    a CSRF token, and the session helpers degrade to an empty mapping
+    (``adapters/web/session.read_session``).
+    """
     site = FastAPI(
         title="Stafett",
         version=__version__,
@@ -304,25 +396,63 @@ def create_site_app() -> FastAPI:
         redoc_url=None,
         openapi_url=None,
     )
-    site.state.public_site_only = True
     site.include_router(health.router)
     site.include_router(web_routes.public_router)
     site.mount("/static", ImmutableStaticFiles(directory=STATIC), name="static")
 
     site.add_middleware(SseSafeGZipMiddleware)
     site.add_middleware(SecurityHeadersMiddleware)
-    site.add_middleware(SessionFreshnessMiddleware)
-    site_cookie_name, site_secure_cookie = session_cookie_policy()
-    site.add_middleware(
-        SessionMiddleware,
-        secret_key=secrets.token_urlsafe(32),
-        session_cookie=site_cookie_name,
-        max_age=SESSION_MAX_AGE_SECONDS,
-        same_site="lax",
-        https_only=site_secure_cookie,
-    )
     site.add_middleware(RequestSizeLimitMiddleware)
     return site
+
+
+def create_web_app(
+    *,
+    control: ASGIApp,
+    site: ASGIApp,
+    api: ASGIApp | None = None,
+) -> HostRouter:
+    """One process serving the configured origins, picked by Host (ADR 0047).
+
+    ``api`` is passed only by the in-memory preview, where a separate Machine
+    could not see tokens minted in this one's memory. The Postgres deployment
+    runs the API as its own service and leaves it out.
+
+    The control plane owns the lifespan and wins any host collision, since the
+    site and API origins both fall back to it when unset.
+    """
+    settings = _settings_or_none()
+    routes: dict[str, ASGIApp] = {}
+    if settings is not None:
+        for origin, child in (
+            (settings.app_base_url, control),
+            (settings.api_origin, api),
+            (settings.site_origin, site),
+        ):
+            host = urlsplit(origin).hostname if origin else None
+            if host is not None and child is not None:
+                routes.setdefault(host, child)
+    if not routes:
+        _log.warning(
+            "No origins configured, so every host falls through to the public "
+            "site. Set STAFETT_APP_BASE_URL and STAFETT_SITE_BASE_URL."
+        )
+    return HostRouter(routes=routes, default=site, primary=control)
+
+
+def install_control_state(app: FastAPI, services: Services) -> None:
+    app.state.control_plane = services.control_plane
+    app.state.login_services = services.login
+    app.state.job_events = services.broker
+
+
+def install_api_state(app: FastAPI, services: Services) -> None:
+    app.state.job_service = services.api_jobs
+    app.state.api_tokens = services.api_tokens
+    app.state.require_api_token = services.require_api_token
+    # GET /jobs/{id} streams from the same feed the dashboard uses. None here
+    # means that stream falls back to polling.
+    app.state.job_events = services.broker
 
 
 def session_cookie_policy(settings: Settings | None = None) -> tuple[str, bool]:
@@ -347,7 +477,7 @@ def _session_secret(explicit: str | None) -> str:
 
     # No usable secret. Normally that means the control plane cannot be logged
     # into anyway (config requires the password and secret together), so an
-    # ephemeral key is harmless and keeps create_app() working with no
+    # ephemeral key is harmless and keeps the factories working with no
     # environment at all.
     #
     # But _settings_or_none() also returns None when settings fail to validate
@@ -371,7 +501,7 @@ def build_account_service(
 ) -> AccountService:
     """Assemble passwordless login from settings, falling back to the defaults.
 
-    Settings may not validate at all — ``create_app()`` runs with no environment
+    Settings may not validate at all — ``build_services()`` runs with no environment
     — and the link lifetime is not worth failing over, so the domain's defaults
     stand in.
     """
@@ -412,12 +542,19 @@ def _settings_or_none() -> Settings | None:
     try:
         return get_settings()
     except ValidationError:
-        # create_app() must work with no environment configured at all.
+        # The factories must work with no environment configured at all.
         return None
 
 
 @asynccontextmanager
-async def production_lifespan(app: FastAPI) -> AsyncIterator[None]:
+async def open_production_services() -> AsyncIterator[Services]:
+    """Open every Postgres-backed collaborator for one process.
+
+    Each service builds its own set (ADR 0047), so the control plane and the
+    API each hold a pool and a LISTEN connection. That is deliberate: the
+    listener cannot be shared across processes, and both surfaces stream from
+    the change feed.
+    """
     settings = get_settings()
     async with AsyncExitStack() as stack:
         pool = await stack.enter_async_context(open_pool(str(settings.database_url)))
@@ -426,72 +563,84 @@ async def production_lifespan(app: FastAPI) -> AsyncIterator[None]:
         # transaction pooling silently breaks listeners.
         broker = await stack.enter_async_context(open_broker(settings.listener_dsn))
 
-        backend = PgQueuerBackend(pool)
-        job_service = JobService(backend)
-        billing_repository = PgBillingRepository(pool)
-        # Admission control (ADR 0030) is always on for Postgres deployments.
-        # The billing gate (ADR 0039) sits inside it, so the cheap counters
-        # refuse a flood before the billing lookup runs.
-        api_job_service = LimitedJobService(
-            BillingGatedJobService(job_service, billing_repository),
-            PgTenantUsage(pool),
-            EnqueueLimits(
-                rate_per_minute=settings.enqueue_rate_per_minute,
-                max_active=settings.max_active_jobs_per_tenant,
-            ),
-        )
-        token_service = ApiTokenService(PgApiTokenRepository(pool))
-
         # One pooled client for the provider, like callback delivery: never one
         # per message.
         email_client = await stack.enter_async_context(
             httpx2.AsyncClient(timeout=EMAIL_TIMEOUT_SECONDS)
         )
-        account_service = build_account_service(
-            PgAccountRepository(pool),
-            PgLoginTokenRepository(pool),
-        )
-        login = LoginServices(
-            accounts=account_service,
+
+        yield build_services(
+            PgQueuerBackend(pool),
+            reads=PgJobReadModel(pool),
+            attempts=PgAttemptHistory(pool),
+            tokens=PgApiTokenRepository(pool),
+            accounts=PgAccountRepository(pool),
+            login_tokens=PgLoginTokenRepository(pool),
             email=build_email_sender(settings, email_client),
             # Postgres-backed, so the budget is shared by every gunicorn worker
             # rather than multiplied by them (ADR 0042).
-            throttle=AuthThrottle(PgAuthAttempts(pool)),
+            auth_attempts=PgAuthAttempts(pool),
+            billing=PgBillingRepository(pool),
+            broker=broker,
+            # Postgres deployments are the ones that can be reached from the
+            # internet, so the API is credentialed there.
+            require_api_token=True,
+            # Admission control (ADR 0030) is always on for Postgres
+            # deployments. The billing gate (ADR 0039) sits inside it, so the
+            # cheap counters refuse a flood before the billing lookup runs.
+            limits=EnqueueLimits(
+                rate_per_minute=settings.enqueue_rate_per_minute,
+                max_active=settings.max_active_jobs_per_tenant,
+            ),
+            usage=PgTenantUsage(pool),
         )
 
-        app.state.login_services = login
-        app.state.job_service = api_job_service
-        app.state.api_tokens = token_service
-        # Postgres deployments are the ones that can be reached from the
-        # internet, so the API is credentialed there.
-        app.state.require_api_token = True
-        app.state.job_events = broker
-        app.state.control_plane = ControlPlane(
-            jobs=job_service,
-            reads=PgJobReadModel(pool),
-            attempts=PgAttemptHistory(pool),
-            replay=ReplayService(backend),
-            tokens=token_service,
-            billing=BillingService(billing_repository),
-            accounts=account_service,
-            broker=broker,
-        )
+
+@asynccontextmanager
+async def control_lifespan(app: FastAPI) -> AsyncIterator[None]:
+    async with open_production_services() as services:
+        install_control_state(app, services)
         yield
 
 
-app = create_app(lifespan=production_lifespan)
+@asynccontextmanager
+async def api_lifespan(app: FastAPI) -> AsyncIterator[None]:
+    async with open_production_services() as services:
+        install_api_state(app, services)
+        yield
+
+
+control_app = create_control_app(lifespan=control_lifespan)
 site_app = create_site_app()
+api_app = create_api_app(lifespan=api_lifespan)
+# The web service: site and control plane in one process, split by host.
+web_app = create_web_app(control=control_app, site=site_app)
+
 # Preview / demo on Fly without Postgres. State lives in this process only:
 # auto-stop or restart wipes jobs and API tokens, and nothing delivers callbacks
 # until a real queue + worker are attached. Default limits apply: the preview
 # is public, and in-process state makes flooding cheap.
-memory_app = create_app(require_api_token=True, limits=EnqueueLimits())
+#
+# All three origins are served from this one process, because two Machines
+# cannot share in-process state: a token minted in the dashboard has to be the
+# same object the API authenticates against. The API moves to its own service
+# at the Postgres cutover.
+_memory_services = build_services(require_api_token=True, limits=EnqueueLimits())
+memory_control_app = create_control_app(_memory_services)
+memory_api_app = create_api_app(_memory_services)
+memory_web_app = create_web_app(
+    control=memory_control_app,
+    site=create_site_app(),
+    api=memory_api_app,
+)
 
 # Import time is the right moment for a gunicorn deployment: workers import
 # this module after they fork (ADR 0044). Only the apps this module serves get
-# instrumented — an app built by create_app() elsewhere is a test or a demo,
-# and instrumenting it would export from a process that never asked for it.
+# instrumented — an app built by a factory elsewhere is a test or a demo, and
+# instrumenting it would export from a process that never asked for it.
 if configure_observability(service_name=API_SERVICE_NAME):
-    instrument_app(app)
+    instrument_app(control_app)
     instrument_app(site_app)
-    instrument_app(memory_app)
+    instrument_app(api_app)
+    instrument_app(memory_control_app)
+    instrument_app(memory_api_app)

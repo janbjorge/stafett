@@ -15,18 +15,29 @@ swap_size_mb = 256
   dockerfile = "Dockerfile"
 
 [processes]
-  # In-memory preview: landing, docs, dashboard, and API in one process.
+  # In-memory preview: site, dashboard, and API in one process, split by host
+  # (ADR 0047). All three origins land here because two Machines cannot share
+  # in-process state — a token minted in the dashboard has to be the same object
+  # the API authenticates against. The API moves to deploy/fly.api.toml at the
+  # Postgres cutover.
+  #
   # No Postgres and no delivery worker — queued jobs are not delivered, and
   # auto-stop wipes all in-process state (jobs, tokens).
   # --no-control-socket matches the image CMD: gunicorn 25.1+ otherwise opens a
   # control socket under $HOME, which the nologin app user cannot create.
-  web = "gunicorn stafett.app:memory_app -k uvicorn.workers.UvicornWorker -b 0.0.0.0:8000 --access-logfile - --graceful-timeout 25 --no-control-socket"
+  web = "gunicorn stafett.app:memory_web_app -k uvicorn.workers.UvicornWorker -b 0.0.0.0:8000 --access-logfile - --graceful-timeout 25 --no-control-socket"
 
 [env]
   PORT = "8000"
   PRIMARY_REGION = "ams"
-  # Required by Settings; never opened by memory_app.
+  # Required by Settings; never opened by the in-memory apps.
   STAFETT_DATABASE_URL = "postgresql://memory:memory@127.0.0.1:1/memory"
+  # Which host serves what. The host router falls through to the public site
+  # for anything else, so the *.fly.dev name and Fly's health probe still land
+  # somewhere sane.
+  STAFETT_SITE_BASE_URL = "https://stafett.dev"
+  STAFETT_APP_BASE_URL = "https://app.stafett.dev"
+  STAFETT_API_BASE_URL = "https://api.stafett.dev"
 
 [http_service]
   processes = ["web"]

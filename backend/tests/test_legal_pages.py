@@ -10,7 +10,7 @@ from collections.abc import Iterator
 import pytest
 from fastapi.testclient import TestClient
 
-from stafett.app import create_app, create_site_app
+from stafett.app import create_site_app
 from stafett.config import get_settings
 
 SESSION_SECRET = "session-test-secret-with-enough-entropy"
@@ -32,23 +32,23 @@ def _settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     get_settings.cache_clear()
 
 
-def _clients() -> tuple[TestClient, TestClient]:
-    return (
-        TestClient(create_app(session_secret=SESSION_SECRET), follow_redirects=False),
-        TestClient(create_site_app(), follow_redirects=False),
-    )
+def _client() -> TestClient:
+    """The public site. These pages live nowhere else (ADR 0047)."""
+    return TestClient(create_site_app(), follow_redirects=False)
 
 
 def test_terms_and_privacy_need_no_session() -> None:
-    for client in _clients():
-        for path in (TERMS_URL_PATH, PRIVACY_URL_PATH):
-            response = client.get(path)
-            assert response.status_code == 200
-            assert "/login" not in response.headers.get("location", "")
+    client = _client()
+    for path in (TERMS_URL_PATH, PRIVACY_URL_PATH):
+        response = client.get(path)
+        assert response.status_code == 200
+        assert "/login" not in response.headers.get("location", "")
+        # The site issues no cookie at all, so "needs no session" is structural.
+        assert "set-cookie" not in response.headers
 
 
 def test_terms_and_privacy_carry_the_shared_public_header() -> None:
-    client = _clients()[0]
+    client = _client()
     for path in (TERMS_URL_PATH, PRIVACY_URL_PATH):
         body = client.get(path).text
         assert '<header class="site-header">' in body
@@ -56,14 +56,14 @@ def test_terms_and_privacy_carry_the_shared_public_header() -> None:
 
 
 def test_terms_bans_delivering_to_destinations_you_do_not_own() -> None:
-    body = _clients()[0].get(TERMS_URL_PATH).text
+    body = _client().get(TERMS_URL_PATH).text
     assert "destinations you own" in body
     assert "abuse [at] stafett.dev" in body
     assert "abuse@stafett.dev" not in body
 
 
 def test_privacy_discloses_the_session_cookie_and_no_tracking() -> None:
-    body = _clients()[0].get(PRIVACY_URL_PATH).text
+    body = _client().get(PRIVACY_URL_PATH).text
     assert "__Host-" in body
     assert "No analytics, advertising, or third-party tracking cookies" in body
     assert "abuse [at] stafett.dev" in body
@@ -72,7 +72,7 @@ def test_privacy_discloses_the_session_cookie_and_no_tracking() -> None:
 
 def test_public_pages_link_to_terms_and_privacy() -> None:
     """Reachable by navigation from every public page, not just each other."""
-    client = _clients()[0]
+    client = _client()
     for path in NAV_PATHS:
         body = client.get(path).text
         assert f'href="{TERMS_URL_PATH}"' in body, path

@@ -49,10 +49,10 @@ _log = logging.getLogger(__name__)
 @router.get("/login")
 async def login_form(
     request: Request,
-    next: Annotated[str, Query()] = "/app",
+    next: Annotated[str, Query()] = "/",
 ) -> Response:
     if is_authenticated(request):
-        return RedirectResponse("/app", status_code=status.HTTP_303_SEE_OTHER)
+        return RedirectResponse("/", status_code=status.HTTP_303_SEE_OTHER)
     return no_store(await _login_page(request, next_url=_safe_next(next)))
 
 
@@ -83,7 +83,7 @@ async def login(
     email: Annotated[str, Form()] = "",
     password: Annotated[str, Form()] = "",
     csrf: Annotated[str, Form()] = "",
-    next: Annotated[str, Form()] = "/app",
+    next: Annotated[str, Form()] = "/",
 ) -> Response:
     """Handle both ways in: an emailed link, or the staff password.
 
@@ -201,7 +201,7 @@ async def _request_login_link(
                 error=(
                     "Email login is not configured on this deployment. Set "
                     "STAFETT_RESEND_API_KEY, STAFETT_EMAIL_FROM, and "
-                    "STAFETT_PUBLIC_BASE_URL."
+                    "STAFETT_APP_BASE_URL."
                 ),
             )
         )
@@ -272,9 +272,9 @@ def _login_link(settings: Settings, secret: str, target: str) -> str:
     is attacker-controlled, and pointing a credential-bearing link at whatever
     host was claimed is how magic links get harvested.
     """
-    assert settings.public_base_url is not None, "checked by magic_link_login_enabled"
+    assert settings.app_base_url is not None, "checked by magic_link_login_enabled"
     query = urlencode({"token": secret, "next": target})
-    return f"{settings.public_base_url}/login/verify?{query}"
+    return f"{settings.app_base_url}/login/verify?{query}"
 
 
 @router.get("/login/verify")
@@ -282,7 +282,7 @@ async def verify_login(
     request: Request,
     services: LoginServicesDependency,
     token: Annotated[str, Query()] = "",
-    next: Annotated[str, Query()] = "/app",
+    next: Annotated[str, Query()] = "/",
 ) -> Response:
     """Redeem a login link.
 
@@ -331,7 +331,7 @@ async def verify_login(
     return RedirectResponse(target, status_code=status.HTTP_303_SEE_OTHER)
 
 
-@router.post("/app/impersonate")
+@router.post("/impersonate")
 async def impersonate(
     request: Request,
     services: LoginServicesDependency,
@@ -363,7 +363,7 @@ async def impersonate(
     try:
         address = normalize_email(email)
     except InvalidEmailAddressError as exc:
-        return no_store(await _login_page(request, next_url="/app", error=str(exc)))
+        return no_store(await _login_page(request, next_url="/", error=str(exc)))
 
     try:
         account = await services.accounts.impersonate(address)
@@ -371,7 +371,7 @@ async def impersonate(
         return no_store(
             await _login_page(
                 request,
-                next_url="/app",
+                next_url="/",
                 error=f"{address} is a deleted account and cannot be impersonated.",
             )
         )
@@ -380,7 +380,7 @@ async def impersonate(
     _log.info(
         "staff impersonated account", extra={"account": _masked(str(account.email))}
     )
-    return RedirectResponse("/app/profile", status_code=status.HTTP_303_SEE_OTHER)
+    return RedirectResponse("/profile", status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.post("/logout")
@@ -435,5 +435,5 @@ def _too_many_attempts(error: TooManyAttemptsError) -> str:
 def _safe_next(target: str) -> str:
     """Only allow same-site paths, so ?next= cannot become an open redirect."""
     if not target.startswith("/") or target.startswith("//"):
-        return "/app"
+        return "/"
     return target

@@ -35,7 +35,7 @@
     is unset: become a customer account with no email round trip, to test
     account-only pages like this one.
   </div>
-  <form class="create-row" method="post" action="/app/impersonate">
+  <form class="create-row" method="post" action="/impersonate">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <div class="grow">
       <div class="eyebrow field-label">Email to impersonate</div>
@@ -201,7 +201,7 @@
     and billing history for this tenant are not touched by this button
     either way.
   </div>
-  <form class="create-row" method="post" action="/app/profile/delete"
+  <form class="create-row" method="post" action="/profile/delete"
         data-confirm="Delete your account? You will be signed out and this email cannot log in or sign up again.">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <div class="grow">

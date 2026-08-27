@@ -116,7 +116,7 @@ def test_the_correct_password_is_refused_during_a_lockout(
     body = _guess_password(session, OPERATOR_PASSWORD)
 
     assert LOCKED_OUT in body
-    assert session.get("/app").status_code == 303
+    assert session.get("/").status_code == 303
 
 
 def test_a_successful_login_clears_the_counter(session: TestClient) -> None:
@@ -132,7 +132,7 @@ def test_a_successful_login_clears_the_counter(session: TestClient) -> None:
         == 303
     )
 
-    csrf = csrf_from(session.get("/app").text)
+    csrf = csrf_from(session.get("/").text)
     session.post("/logout", data={"csrf": csrf})
     for _ in range(PASSWORD_BUDGET - 1):
         _guess_password(session, "wrong")
@@ -238,7 +238,7 @@ def test_a_real_link_is_refused_during_a_verify_lockout(
     response = session.get(genuine)
 
     assert LOCKED_OUT in response.text
-    assert session.get("/app").status_code == 303
+    assert session.get("/").status_code == 303
 
 
 def test_a_successful_redemption_clears_the_verify_counter(
@@ -249,7 +249,7 @@ def test_a_successful_redemption_clears_the_verify_counter(
     _request_link(session, FIRST_ADDRESS)
 
     assert session.get(link_path(email)).status_code == 303
-    assert session.get("/app").status_code == 200
+    assert session.get("/").status_code == 200
 
 
 def test_guessing_does_not_consume_the_password_budget(
@@ -324,7 +324,7 @@ def test_the_throttle_fails_closed_when_its_store_is_unavailable(
     with pytest.raises(RuntimeError, match="unreachable"):
         session.post("/login", data={"password": OPERATOR_PASSWORD, "csrf": csrf})
 
-    assert session.get("/app").status_code == 303
+    assert session.get("/").status_code == 303
 
 
 def test_the_configured_header_is_read_only_when_set(

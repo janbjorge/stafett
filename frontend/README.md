@@ -4,13 +4,18 @@ The control plane is server-rendered, so its templates and static assets ship
 inside the Python package that serves them:
 
     backend/src/stafett/adapters/web/
-      routes.py      pages, fragment endpoints, SSE stream
-      templating.py  Jinja2 environment and display filters
-      security.py    session, CSRF, CSP / hardening headers
-      events.py      JobEventBroker over Postgres LISTEN/NOTIFY
+      routes/        pages, fragment endpoints, SSE stream (one module per group)
+      templating.py  Jinja2 environment, display filters, cross-origin URL globals
+      session.py     session state and its clocks
+      session_guard.py  idle / absolute expiry and revocation
+      csrf.py        token minting and validation
+      middleware.py  CSP and hardening headers, body clip, gzip, static caching
+      hosts.py       Host-header dispatch for the web service (ADR 0047)
       docs.py        renders the repository's Markdown docs at /docs
       templates/     Jinja2 pages plus fragments/ for htmx swaps
-      static/        site.css, app.js, vendor/ (htmx 2 + SSE extension)
+      static/        site.css, app.js, theme.js, vendor/ (htmx 2 + SSE extension)
+
+`adapters/events.py` holds the JobEventBroker over Postgres LISTEN/NOTIFY.
 
 This directory is kept only as a signpost. There is no build step, no npm, and
 no `frontend/` toolchain to install.
@@ -25,11 +30,15 @@ add a build step and a second deployable for no benefit.
 
 ## Running it
 
-`docker compose up` serves it at http://localhost:8000/app. The control plane
-requires both `STAFETT_OPERATOR_PASSWORD` and `STAFETT_SESSION_SECRET`; with
-neither set, the routes still mount but nobody can log in. The session secret
-must be the same across all API processes, or gunicorn workers will reject each
-other's session cookies.
+`docker compose up` serves the control plane at http://localhost:8001, at the
+root of its own origin (ADR 0047). The public site is on :8000 and the job API
+on :8002. In production those are `app.stafett.dev`, `stafett.dev`, and
+`api.stafett.dev`.
+
+The control plane requires both `STAFETT_OPERATOR_PASSWORD` and
+`STAFETT_SESSION_SECRET`; with neither set, the routes still mount but nobody
+can log in. The session secret must be the same across all control-plane
+processes, or gunicorn workers will reject each other's session cookies.
 
 ## What it ships
 
@@ -62,4 +71,9 @@ fragment when signalled, because the server cannot know each client's filter.
 - Delivery copy follows ADR 0031 wherever delivery is described: typically
   once, retried when an attempt cannot be verified, with "at-least-once" kept
   in the text. Job detail carries this notice unconditionally.
-- Dark mode is explicitly out of scope.
+- A link to another origin is an absolute URL built with the `site_url`,
+  `app_url`, or `api_url` template globals. A root-relative one is a 404 on the
+  wrong host.
+- The public site has no session middleware, so it can never set a cookie. A
+  public page must render with `with_csrf=False`, and anything reading the
+  session must go through `session.read_session`.

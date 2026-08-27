@@ -40,8 +40,20 @@ SEEN_REFRESH_INTERVAL = timedelta(minutes=1)
 UNKNOWN_CLIENT = "unknown"
 
 
+def read_session(request: Request) -> Mapping[str, object]:
+    """This request's session, or an empty one where there is no middleware.
+
+    The public site runs without ``SessionMiddleware`` so it can never issue a
+    cookie (ADR 0047), and ``request.session`` asserts rather than degrades.
+    Reads go through here; writes still require the middleware, which is
+    correct, because only the control plane writes.
+    """
+    session = request.scope.get("session")
+    return session if isinstance(session, Mapping) else {}
+
+
 def is_authenticated(request: Request) -> bool:
-    return bool(request.session.get(SESSION_OPERATOR_KEY))
+    return bool(read_session(request).get(SESSION_OPERATOR_KEY))
 
 
 def log_in(
@@ -120,7 +132,7 @@ def log_out(request: Request) -> None:
 
 
 def operator_name(request: Request) -> str:
-    value = request.session.get(SESSION_OPERATOR_KEY)
+    value = read_session(request).get(SESSION_OPERATOR_KEY)
     return str(value) if value else "operator"
 
 
@@ -129,12 +141,12 @@ def session_tenant(request: Request) -> str | None:
 
     ``None`` for a staff password session, which has no account of its own.
     """
-    value = request.session.get(SESSION_TENANT_KEY)
+    value = read_session(request).get(SESSION_TENANT_KEY)
     return value if isinstance(value, str) and value else None
 
 
 def is_staff(request: Request) -> bool:
-    return bool(request.session.get(SESSION_STAFF_KEY))
+    return bool(read_session(request).get(SESSION_STAFF_KEY))
 
 
 def client_ip(request: Request, *, trusted_header: str | None = None) -> str:

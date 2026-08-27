@@ -150,7 +150,7 @@ matter.
 ## Dead-letter and replay
 
 Exhausted or non-retryable jobs become `dead` and stay in the dead-letter queue
-with every attempt logged. Replay is control-plane only ([`/app/dlq`](/app/dlq)):
+with every attempt logged. Replay is control-plane only ([`app.stafett.dev/dlq`](https://app.stafett.dev/dlq)):
 it starts a new cycle with a fresh retry budget. Attempt numbers stay absolute;
 history is never rewritten.
 

@@ -15,9 +15,32 @@ remains research context but its self-host-first thesis is superseded.
 Rolling state for whoever (human or agent) picks this up next. Update this
 section at the end of a working session; keep it short and factual.
 
-**Last updated:** 2026-08-17
+**Last updated:** 2026-08-27
 
-**Just landed (2026-08-17):** ADR 0046 — per-job priority removed
+**Just landed (2026-08-27):** ADR 0047 — three origins, two deployables.
+`stafett.dev` (site), `app.stafett.dev` (control plane, at its **root** — the
+`/app` prefix is gone), `api.stafett.dev` (job API + `/openapi.json` +
+`/api-docs`). The web service serves the first two from one process, split on
+`Host` (`adapters/web/hosts.py`); the API service is `deploy/fly.api.toml`,
+which also carries the delivery-worker process group. `create_app()` is gone:
+`build_services()` returns a `Services` and the three `create_*_app` factories
+consume it, with `open_production_services()` plus one thin lifespan per
+service. `STAFETT_PUBLIC_BASE_URL` split into `STAFETT_{APP,SITE,API}_BASE_URL`.
+The public site dropped `SessionMiddleware` entirely, so `stafett.dev` now
+issues no cookie at all. Cross-origin links go through the `site_url` /
+`app_url` / `api_url` template globals. `docs/configuration.md` was written
+(it was an empty stub).
+
+**Not yet done, deliberately:** the preview still serves all three hostnames
+from the one `stafett` Machine, because two Machines cannot share in-process
+state — a token minted in the dashboard has to be the same object the API
+authenticates against. `deploy/fly.api.toml` ships ready but undeployed. At the
+Postgres cutover: drop `STAFETT_API_BASE_URL` from `deploy/fly.toml`'s `[env]`,
+move the `api.stafett.dev` certificate to `stafett-api`, and add the second
+`flyctl deploy` step to CI. No `fly certs` / DNS work has been run for
+`app.stafett.dev` yet; the recipe is in `docs/deployment.md` §5.
+
+**Before that (2026-08-17):** ADR 0046 — per-job priority removed
 (`queue.priority`, the `MIN/MAX_PRIORITY` band, the engine pass-through; the
 scout confirmed it was write-only: nothing read it back and replay already
 dropped it). The in-memory backend claims FIFO now. The `queue` object is
@@ -48,7 +71,9 @@ plus must-fixes like the false "never stored" copy and the ungated CI deploy),
 launch" project, https://github.com/users/janbjorge/projects/1. New gaps get
 an issue, not a bullet here.
 
-**Next action:** prep gates 5-6 so they can land the same day Postgres does
+**Next action:** attach the `app.stafett.dev` certificate and DNS
+(`docs/deployment.md` §5), then prep gates 5-6 so they can land the same day
+Postgres does
 (worker Machine config, smoke script), then attach Fly Postgres (gate 4,
 listener on a direct non-pooled DSN). Postgres is deliberately deferred:
 it starts costing money the moment it exists, so it goes in last, right

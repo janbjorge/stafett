@@ -30,7 +30,7 @@
   <td>{{ attempts(job.attempts, max_attempts) }}</td>
   <td class="mono">{{ job.created_at | clocktime }}</td>
   <td class="mono">{{ job.updated_at | relative }}</td>
-  <td><a class="rowlink" href="/app/jobs/{{ job.id }}">view &rarr;</a></td>
+  <td><a class="rowlink" href="/jobs/{{ job.id }}">view &rarr;</a></td>
 </tr>
 {%- endmacro %}
 
@@ -42,7 +42,7 @@
 {% macro recent_row(job) -%}
 <tr>
   <td class="mono">
-    <a class="cell-link" href="/app/jobs/{{ job.id }}">{{ job.id | short_id }}</a>
+    <a class="cell-link" href="/jobs/{{ job.id }}">{{ job.id | short_id }}</a>
   </td>
   <td class="mono">{{ job.url | endpoint }}</td>
   <td>{{ status_dot(job.status) }}</td>
@@ -66,7 +66,7 @@
   {# formaction retargets the surrounding bulk form at this one job. #}
   <td>
     <button class="linkbtn" type="submit"
-            formaction="/app/jobs/{{ job.id }}/replay">Replay</button>
+            formaction="/jobs/{{ job.id }}/replay">Replay</button>
   </td>
 </tr>
 {%- endmacro %}

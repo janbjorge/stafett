@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi.testclient import TestClient
 
 from stafett.adapters.queue import InMemoryBackend
-from stafett.app import create_app
+from stafett.app import create_api_app
 from stafett.domain.jobs import (
     DuplicateDedupeKeyError,
     EnqueueJob,
@@ -76,7 +76,7 @@ async def test_memory_allows_dedupe_key_after_terminal_status() -> None:
 
 
 def test_enqueue_api_accepts_dedupe_key() -> None:
-    client = TestClient(create_app())
+    client = TestClient(create_api_app())
     resp = client.post(
         "/enqueue",
         json={
@@ -88,7 +88,7 @@ def test_enqueue_api_accepts_dedupe_key() -> None:
 
 
 def test_enqueue_api_rejects_duplicate_dedupe_key_with_409() -> None:
-    client = TestClient(create_app())
+    client = TestClient(create_api_app())
     body = {
         "url": "https://example.com/hook",
         "queue": {"dedupe_key": "ship-1"},
@@ -101,7 +101,7 @@ def test_enqueue_api_rejects_duplicate_dedupe_key_with_409() -> None:
 
 def test_enqueue_api_rejects_top_level_queue_knobs() -> None:
     """Pre-ADR-0028 flat knobs are forbidden, not silently ignored."""
-    client = TestClient(create_app())
+    client = TestClient(create_api_app())
     resp = client.post(
         "/enqueue",
         json={

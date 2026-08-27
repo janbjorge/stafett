@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from stafett.adapters.persistence.billing import MemoryBillingRepository
 from stafett.adapters.queue import InMemoryBackend
-from stafett.app import create_app
+from stafett.app import Services, build_services, create_api_app, create_control_app
 from stafett.config import get_settings
 from stafett.domain.billing import (
     BYTES_PER_GB,
@@ -270,15 +270,26 @@ async def test_delivery_still_works_with_no_meter_wired() -> None:
 # ------------------------------------------------------------------ the API
 
 
-def _client(**kwargs: object) -> TestClient:
+def _client(services: Services | None = None, **kwargs: object) -> TestClient:
     return TestClient(
-        create_app(session_secret=SESSION_SECRET, **kwargs),  # type: ignore[arg-type]
+        create_control_app(
+            services if services is not None else build_services(**kwargs),  # type: ignore[arg-type]
+            session_secret=SESSION_SECRET,
+        ),
+        follow_redirects=False,
+    )
+
+
+def _api(**kwargs: object) -> TestClient:
+    """The job API on its own origin (ADR 0047)."""
+    return TestClient(
+        create_api_app(build_services(**kwargs)),  # type: ignore[arg-type]
         follow_redirects=False,
     )
 
 
 def _logged_in(**kwargs: object) -> TestClient:
-    client = _client(**kwargs)
+    client = _client(None, **kwargs)
     csrf = _csrf_from(client.get("/login").text)
     assert (
         client.post(
@@ -301,7 +312,7 @@ async def test_enqueue_reports_the_free_cap_as_429_and_a_balance_as_402() -> Non
     for _ in range(PRICES.free_attempts):
         await repository.record_attempt(DEFAULT_TENANT_ID, period, delivered_bytes=0)
 
-    client = _client(billing=repository)
+    client = _api(billing=repository)
     body = {"url": "https://customer.example/hook", "payload": {"a": 1}}
 
     capped = client.post("/enqueue", json=body)
@@ -323,7 +334,7 @@ async def test_enqueue_reports_the_free_cap_as_429_and_a_balance_as_402() -> Non
 
 
 def test_billing_page_needs_a_session() -> None:
-    assert _client().get("/app/profile").status_code == 303
+    assert _client().get("/profile").status_code == 303
 
 
 async def test_billing_page_shows_the_month_and_links_from_the_sidebar() -> None:
@@ -335,9 +346,9 @@ async def test_billing_page_shows_the_month_and_links_from_the_sidebar() -> None
             DEFAULT_TENANT_ID, period, delivered_bytes=1_000_000
         )
 
-    page = _logged_in(billing=repository).get("/app/profile")
+    page = _logged_in(billing=repository).get("/profile")
     assert page.status_code == 200
-    assert 'href="/app/profile"' in page.text
+    assert 'href="/profile"' in page.text
     assert "Metered" in page.text
     assert "3.00 MB" in page.text
     # Below the free allowances, so nothing is owed yet.
@@ -352,14 +363,14 @@ async def test_billing_page_warns_a_capped_free_tenant() -> None:
     for _ in range(PRICES.free_attempts):
         await repository.record_attempt(DEFAULT_TENANT_ID, period, delivered_bytes=0)
 
-    page = _logged_in(billing=repository).get("/app/profile")
+    page = _logged_in(billing=repository).get("/profile")
     assert page.status_code == 200
     assert "meter-w-100" in page.text
     assert 'refused with <span class="mono">429</span>' in page.text
 
 
 def test_a_staff_session_has_no_delete_account_button() -> None:
-    page = _logged_in().get("/app/profile")
+    page = _logged_in().get("/profile")
     assert page.status_code == 200
     assert "Delete my account" not in page.text
     assert "internal staff access" in page.text

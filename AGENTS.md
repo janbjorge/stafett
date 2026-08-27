@@ -55,18 +55,27 @@ throwaway `postgres:17` testcontainer, so they need a running Docker daemon.
 From the repo root:
 
 ```bash
-docker compose up             # local stack: Postgres + schema runner + API + worker
+docker compose up             # local stack: Postgres + schema runner + 3 origins + worker
 
 # run processes (no custom CLI — use the tools we already depend on)
-gunicorn stafett.app:app -k uvicorn.workers.UvicornWorker -b 0.0.0.0:8000
+gunicorn stafett.app:web_app -k uvicorn.workers.UvicornWorker -b 0.0.0.0:8000
 pgq run …                     # delivery worker (pgqueuer CLI)
 ```
 
 Escape hatch: `SKIP=pytest git commit …` or `git commit --no-verify`.
 
-Control plane: http://localhost:8000/app (needs `STAFETT_OPERATOR_PASSWORD` +
-`STAFETT_SESSION_SECRET`; compose sets dev-only values). `/docs` is the prose
-documentation shell, so the OpenAPI explorer lives at `/api-docs`.
+Three origins, two deployables (ADR 0047). Locally, compose gives one service
+per origin, told apart by port rather than by host:
+
+- http://localhost:8000 — public site and prose docs (`site_app`)
+- http://localhost:8001 — control plane at its root (`control_app`; needs
+  `STAFETT_OPERATOR_PASSWORD` + `STAFETT_SESSION_SECRET`, which compose sets to
+  dev-only values)
+- http://localhost:8002 — job API and the OpenAPI explorer (`api_app`)
+
+`/docs` is the prose documentation shell on the site, so the OpenAPI explorer
+lives at `/api-docs` on the API origin, beside the schema it loads. In
+production `web_app` serves the first two from one process, split on `Host`.
 
 ## Codebase Map
 
@@ -83,13 +92,17 @@ documentation shell, so the OpenAPI explorer lives at `/api-docs`.
 - `backend/src/stafett/adapters/persistence/` — Stafett-owned query classes
   (jobs, accounts, tokens, billing, usage, read models) and the schema runner.
 - `backend/src/stafett/adapters/web/` — server-rendered control plane: Jinja2 + htmx
-  input adapter, `templates/`, `static/`, session guard, and the SSE change feed.
-  Templates and assets live here (not `frontend/`) so they package with the app
-  that serves them.
+  input adapter, `templates/`, `static/`, session guard, the SSE change feed, and
+  `hosts.py` (the `Host`-header dispatcher for the web service). Templates and
+  assets live here (not `frontend/`) so they package with the app that serves them.
 - `backend/src/stafett/adapters/events.py` — LISTEN/NOTIFY fan-out to SSE subscribers.
 - `backend/src/stafett/adapters/observability.py` — Logfire wiring for both
   processes (ADR 0044). Off unless `LOGFIRE_TOKEN` is set.
-- `backend/src/stafett/app.py` — composition root; wires adapters to domain ports.
+- `backend/src/stafett/app.py` — composition root. `build_services()` wires
+  adapters to domain ports and returns a `Services`; `create_site_app`,
+  `create_control_app`, `create_api_app`, and `create_web_app` build the HTTP
+  surfaces from it. There is no combined app: `/` is the landing page on one
+  origin and the dashboard overview on another.
 - `backend/migrations/` — pre-alpha: **one** SQL file (`0001_schema.sql`), in two
   halves. The first is pgqueuer's own schema, vendored verbatim from
   `uv run --frozen pgq sql install` between the generated markers; regenerate it
@@ -98,7 +111,8 @@ documentation shell, so the OpenAPI explorer lives at `/api-docs`.
   once and records it in `stafett_schema_migrations`, because the generated half
   is not idempotent. Numbered forward migrations come after we leave pre-alpha.
 - `backend/tests/` — pytest suite (`asyncio_mode = "auto"`, warnings are errors).
-- `deploy/` — `Dockerfile`, `fly.toml`, `railway.json`.
+- `deploy/` — `Dockerfile`, `fly.toml` (web service), `fly.api.toml` (API service
+  and delivery worker, not deployed yet), `railway.json`.
 - `examples/` — runnable integration samples that back the tutorials.
 - `frontend/` — signpost only; the dashboard code is `adapters/web/`. No build step.
 - `docs/` — public · `notes/` — internal planning, tracked in git but never
@@ -153,6 +167,16 @@ Postgres either.
 signed session and nothing else. A tenant must never be resolvable from a query
 parameter, form field, or header on the dashboard.
 
+**Each origin keeps to itself (ADR 0047).** The session cookie is `__Host-`
+prefixed, so it carries no `Domain` and cannot cross to a sibling. The public
+site runs without `SessionMiddleware` and must never issue a `Set-Cookie`; the
+API runs without one too. Session *reads* go through `session.read_session`,
+which returns an empty mapping where there is no middleware — a public page that
+reaches for `request.session` directly will assert. A link to another origin is
+an absolute URL built with the `site_url` / `app_url` / `api_url` template
+globals; a root-relative one is a 404 on the wrong host. The origins themselves
+come from `STAFETT_{SITE,APP,API}_BASE_URL`, never from the request.
+
 **Authentication follows the OWASP cheat sheets (ADR 0041).** They are normative
 for login, sessions, emailed tokens, and the tenant boundary; read that ADR before
 changing any of them, and record a deviation in it rather than in code. The
@@ -165,7 +189,7 @@ composition-root branch in `app.build_email_sender`; never import a provider ada
 from a service or a domain module. A login link is a live credential: never log it
 (the `LoggingEmailSender` does, which is why it is refused whenever a real provider
 is configured), and never take its origin from the request —
-`STAFETT_PUBLIC_BASE_URL` decides.
+`STAFETT_APP_BASE_URL` decides.
 
 **Never log payloads, destination URLs with secrets, or signing keys.**
 

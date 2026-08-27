@@ -45,9 +45,9 @@ async def current_tenant(request: Request) -> TenantId:
     Enforcement is decided by the composition root, not by this function: when
     the app is assembled with a token repository (every Postgres deployment) a
     valid ``Authorization: Bearer stf_…`` header is required. The fully
-    in-memory app built by ``create_app()`` for tests and local demos has no
-    token store and resolves to the default tenant so the API stays usable
-    without setting one up.
+    in-memory services built by ``build_services()`` for tests and local demos
+    have no token store and resolve to the default tenant, so the API stays
+    usable without setting one up.
     """
     tokens = getattr(request.app.state, "api_tokens", None)
     if not isinstance(tokens, ApiTokenService):
