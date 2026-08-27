@@ -83,10 +83,20 @@ its process groups rolls out (`python -m stafett.adapters.persistence.schema`).
 That covers pgqueuer's schema too — it is vendored into the migration — so there
 is no separate `pgq install` step, and re-running it is a no-op once recorded.
 
-Every process group stays running. The web and api services each own a Postgres
-`LISTEN` connection, because both stream job changes and a listener cannot be
-shared across processes. The worker must be available even when no HTTP traffic
-reaches either app.
+Both HTTP process groups scale to zero when idle (`min_machines_running = 0`),
+so expect a cold start after a quiet period. The web service uses
+`auto_stop_machines = "stop"`; the api service uses `"suspend"`, which resumes
+from a memory snapshot instead of booting the interpreter.
+
+The **worker** is the exception, and deliberately so: it has no `http_service`,
+so nothing auto-stops it and nothing would auto-start it either. It owns the
+delivery loop and its own `LISTEN` connection, and it has to keep running even
+when no HTTP traffic reaches either app — a suspended worker delivers nothing.
+Keep its machine count at 1.
+
+The web and api services each own a Postgres `LISTEN` connection as well,
+because both stream job changes and a listener cannot be shared across
+processes.
 
 At the cutover, drop `STAFETT_API_BASE_URL` from `deploy/fly.toml`'s `[env]` so
 the web service stops answering for that host, move the `api.stafett.dev`
