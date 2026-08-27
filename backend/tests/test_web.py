@@ -152,6 +152,23 @@ def test_the_public_site_never_issues_a_cookie() -> None:
         assert "set-cookie" not in client.get(path).headers, path
 
 
+def test_each_origin_serves_its_own_crawl_policy() -> None:
+    """A robots file governs only the host that served it (ADR 0047).
+
+    The site is the surface meant to be indexed. The control plane bounces every
+    anonymous caller to a login form, and the API answers nothing useful without
+    a bearer token, so neither has anything a crawler should keep.
+    """
+    assert _site().get("/robots.txt").text == "User-agent: *\nAllow: /\n"
+    assert _client().get("/robots.txt").text == "User-agent: *\nDisallow: /\n"
+    assert _api().get("/robots.txt").text == "User-agent: *\nDisallow: /\n"
+
+
+def test_the_control_plane_serves_robots_without_a_session() -> None:
+    """A crawler has no cookie, so a 303 to /login would tell it nothing."""
+    assert _client().get("/robots.txt").status_code == 200
+
+
 def test_the_preview_serves_every_origin_from_one_process() -> None:
     """All three hosts land on one Machine until Postgres exists.
 

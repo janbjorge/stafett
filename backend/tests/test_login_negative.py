@@ -308,7 +308,9 @@ def _concrete(path: str) -> str:
 
 
 def _guarded_routes(method: str) -> list[APIRoute]:
-    anonymous = {"/login", "/login/verify", "/logout", "/api-docs"}
+    # /robots.txt is a constant that reads no session: a crawler is exactly the
+    # caller it is for, and bouncing one to /login would tell it nothing.
+    anonymous = {"/login", "/login/verify", "/logout", "/api-docs", "/robots.txt"}
     return [
         route
         for route in web_routes.router.routes

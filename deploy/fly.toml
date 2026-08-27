@@ -43,8 +43,13 @@ swap_size_mb = 256
   processes = ["web"]
   internal_port = 8000
   force_https = true
-  # Preview can stop completely when idle. Expect cold starts and empty state.
-  auto_stop_machines = "stop"
+  # Scales to zero when idle. "suspend" rather than "stop" so a resume restores
+  # a memory snapshot instead of booting the interpreter: importing FastAPI,
+  # Jinja, and the static-asset digests costs several seconds on a cold start,
+  # and Fly Proxy holds the first request for all of it. Suspending also keeps
+  # the in-memory jobs and tokens alive across an idle period, which a full stop
+  # wipes. Fly falls back to a stop when it cannot snapshot.
+  auto_stop_machines = "suspend"
   auto_start_machines = true
   min_machines_running = 0
 

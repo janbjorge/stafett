@@ -12,6 +12,7 @@ from stafett.adapters.web.routes._shared import (
     _render_text,
     api_docs_router,
     public_router,
+    robots,
 )
 
 _markdown = MarkdownIt("commonmark", {"html": False, "linkify": True}).enable("table")
@@ -64,6 +65,12 @@ async def llms_txt() -> PlainTextResponse:
     return await _render_text("llms.txt")
 
 
+@public_router.get("/robots.txt")
+async def robots_txt() -> PlainTextResponse:
+    """The site is the one origin meant to be indexed."""
+    return robots(allow=True)
+
+
 @public_router.get("/docs")
 async def docs_index(request: Request) -> Response:
     pages = docs_source.available()
@@ -87,6 +94,16 @@ async def api_docs(request: Request) -> HTMLResponse:
     relative to itself and only that origin serves the schema (ADR 0047).
     """
     return await _render(request, "api_docs.html", with_csrf=False)
+
+
+@api_docs_router.get("/robots.txt")
+async def api_robots_txt() -> PlainTextResponse:
+    """Nothing on the API origin is for a crawler.
+
+    Every route but this one and ``/health`` needs a bearer token, and the
+    explorer is a rendering of the schema the site already documents in prose.
+    """
+    return robots(allow=False)
 
 
 async def _docs_page(request: Request, slug: str) -> Response:

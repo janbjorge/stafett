@@ -112,7 +112,7 @@ production `web_app` serves the first two from one process, split on `Host`.
   is not idempotent. Numbered forward migrations come after we leave pre-alpha.
 - `backend/tests/` — pytest suite (`asyncio_mode = "auto"`, warnings are errors).
 - `deploy/` — `Dockerfile`, `fly.toml` (web service), `fly.api.toml` (API service
-  and delivery worker, not deployed yet), `railway.json`.
+  and delivery worker, not deployed yet).
 - `examples/` — runnable integration samples that back the tutorials.
 - `frontend/` — signpost only; the dashboard code is `adapters/web/`. No build step.
 - `docs/` — public · `notes/` — internal planning, tracked in git but never

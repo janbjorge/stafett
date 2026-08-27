@@ -21,6 +21,14 @@ They are two deployables. The **web** service (`deploy/fly.toml`, Fly app
 between them on the `Host` header. The **api** service (`deploy/fly.api.toml`,
 Fly app `stafett-api`) serves the job API and runs the delivery worker.
 
+`www.stafett.dev` holds a certificate but has no entry of its own, so it reaches
+the public site by falling through — the same path as `*.fly.dev`, a raw Machine
+address, and Fly's health probe.
+
+Each origin serves its own `/robots.txt`. The site allows crawling; the control
+plane and the API refuse it. A robots file governs only the host that served it,
+so all three are needed.
+
 The session cookie is `__Host-` prefixed, so it carries no `Domain` and cannot
 cross between these origins. That is the point: `stafett.dev` issues no cookie
 at all, and only `app.stafett.dev` can read or write a session.
@@ -37,7 +45,8 @@ There is no Postgres and no delivery worker.
 
 Consequences of that shape:
 
-- Auto-stop or restart wipes jobs and API tokens.
+- A deploy or restart wipes jobs and API tokens. Idle no longer does: the
+  machine suspends rather than stops, so its memory survives the quiet period.
 - Enqueued jobs are visible in the dashboard but are not delivered.
 - `/enqueue` requires a bearer token created in the control plane.
 
@@ -83,10 +92,19 @@ its process groups rolls out (`python -m stafett.adapters.persistence.schema`).
 That covers pgqueuer's schema too — it is vendored into the migration — so there
 is no separate `pgq install` step, and re-running it is a no-op once recorded.
 
-Both HTTP process groups scale to zero when idle (`min_machines_running = 0`),
-so expect a cold start after a quiet period. The web service uses
-`auto_stop_machines = "stop"`; the api service uses `"suspend"`, which resumes
-from a memory snapshot instead of booting the interpreter.
+Both HTTP process groups scale to zero when idle (`min_machines_running = 0`)
+with `auto_stop_machines = "suspend"`, so a resume restores a memory snapshot
+instead of booting the interpreter. Expect a cold start after a quiet period
+either way, just a shorter one; Fly falls back to a full stop when it cannot
+snapshot.
+
+While the machine is waking, Fly Proxy holds the request rather than failing it,
+and logs `waiting for machine to be reachable on 0.0.0.0:8000`. The health
+checker is less patient and logs one failed check per wake before the app binds.
+Both lines are normal for a scale-to-zero app. The dashboard reads them as
+`Proxy is having trouble reaching app` and Fly Doctor blames the application
+port — check `Listening at: http://0.0.0.0:8000` in the same log before
+believing it.
 
 The **worker** is the exception, and deliberately so: it has no `http_service`,
 so nothing auto-stops it and nothing would auto-start it either. It owns the

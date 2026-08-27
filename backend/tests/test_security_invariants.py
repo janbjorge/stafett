@@ -45,6 +45,10 @@ OPERATOR_HELPER = frozenset({"_require_operator"})
 # Control-plane routes that are reachable without a session, each for a stated
 # reason. Anything not listed here must guard itself.
 ANONYMOUS_BY_DESIGN: Mapping[tuple[str, str], str] = {
+    ("GET", "/robots.txt"): (
+        "a crawl policy is only useful to a caller that has no session, and "
+        "this one is a constant that reads nothing"
+    ),
     ("GET", "/login"): "the login form is where an anonymous caller lands",
     ("POST", "/login"): "submitting a credential is how a session is obtained",
     ("GET", "/login/verify"): "redeeming an emailed link creates the session",

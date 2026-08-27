@@ -8,7 +8,12 @@ from typing import Annotated
 from urllib.parse import urlencode
 
 from fastapi import Form, HTTPException, Query, Request, status
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import (
+    HTMLResponse,
+    PlainTextResponse,
+    RedirectResponse,
+    Response,
+)
 
 from stafett.adapters.email.messages import login_link_email
 from stafett.adapters.web.csrf import csrf_valid
@@ -19,6 +24,7 @@ from stafett.adapters.web.routes._shared import (
     _check_csrf,
     _render,
     _require_operator,
+    robots,
     router,
 )
 from stafett.adapters.web.session import (
@@ -44,6 +50,18 @@ from stafett.domain.jobs.models import TenantId
 from stafett.domain.ratelimit import AttemptScope, TooManyAttemptsError
 
 _log = logging.getLogger(__name__)
+
+
+@router.get("/robots.txt")
+async def robots_txt() -> PlainTextResponse:
+    """Keep the control plane out of search results.
+
+    Every page here bounces an anonymous caller to ``/login``, so a crawler that
+    indexed the origin would publish nothing but the login form under a pile of
+    dashboard URLs. Lives with login because it is the other route here that
+    exists for callers who have no session.
+    """
+    return robots(allow=False)
 
 
 @router.get("/login")

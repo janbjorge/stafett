@@ -24,9 +24,21 @@ from stafett.domain.jobs.models import DEFAULT_TENANT_ID, TenantId
 router = APIRouter(include_in_schema=False)
 # Public marketing site and prose docs.
 public_router = APIRouter(include_in_schema=False)
-# The OpenAPI explorer. Its own router because it belongs with the schema it
-# loads, which the API origin serves.
+# The API origin's non-schema pages: the OpenAPI explorer, which belongs with
+# the schema it loads, and that origin's crawl policy.
 api_docs_router = APIRouter(include_in_schema=False)
+
+
+def robots(*, allow: bool) -> PlainTextResponse:
+    """A crawl policy for one whole origin.
+
+    Each origin serves its own, because a robots file governs only the host that
+    served it (ADR 0047): the site's permissive policy says nothing about the
+    control plane, and the control plane's refusal says nothing about the site.
+    """
+    rule = "Allow: /" if allow else "Disallow: /"
+    return PlainTextResponse(f"User-agent: *\n{rule}\n")
+
 
 # Built once per process. Templates compile on first use and are cached in
 # memory; the bytecode cache means a fresh worker does not recompile.

@@ -116,6 +116,10 @@ EXPOSE 8000
 # The web service (public site + control plane, split by host) via gunicorn +
 # uvicorn workers. The API service overrides this with ``stafett.app:api_app``
 # and the delivery worker with pgqueuer's ``pgq run``; see deploy/fly.api.toml.
+# ``web_app`` opens Postgres at startup, so a bare `docker run` of this image
+# fails without STAFETT_DATABASE_URL pointing somewhere real. The preview never
+# hits that: deploy/fly.toml overrides the command with the in-memory
+# ``memory_web_app``, and docker-compose.yml runs one app per origin.
 # Keep graceful shutdown inside Fly's kill_timeout (30s).
 # --no-control-socket: gunicorn 25.1+ opens a Unix control socket that can
 # reload, shut down and rescale the arbiter. Nothing here uses gunicornc, and it
