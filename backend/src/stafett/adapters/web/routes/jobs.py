@@ -172,6 +172,7 @@ async def recent_fragment(
     recent = await plane.reads.recent(current_tenant(request))
     return no_store(
         await _fragment(
+            request,
             "fragments/recent_rows.html",
             recent=recent,
             max_attempts=settings.max_delivery_attempts,
@@ -238,6 +239,7 @@ async def jobs_fragment(
     )
     return no_store(
         await _fragment(
+            request,
             "fragments/jobs_rows.html",
             page=page,
             max_attempts=settings.max_delivery_attempts,
@@ -283,7 +285,9 @@ async def job_attempts_fragment(
     job = await _load_job(request, plane, job_id)
     attempts = await plane.attempts.list_for_job(job_id)
     return no_store(
-        await _fragment("fragments/attempt_rows.html", job=job, attempts=attempts)
+        await _fragment(
+            request, "fragments/attempt_rows.html", job=job, attempts=attempts
+        )
     )
 
 
@@ -335,6 +339,7 @@ async def dead_letter_fragment(
     )
     return no_store(
         await _fragment(
+            request,
             "fragments/dlq_rows.html",
             page=page,
             max_attempts=settings.max_delivery_attempts,

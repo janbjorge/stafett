@@ -1,8 +1,8 @@
 {% import "macros.html" as ui %}
 <tbody id="recent-rows"
        hx-get="/fragment/recent"
-       hx-trigger="sse:jobs-changed from:body, every 10s"
-       hx-swap="outerHTML transition:true">
+       hx-trigger="{{ ui.live_trigger(url_for_events) }}"
+       hx-swap="outerHTML">
   {% for job in recent %}
   {{ ui.recent_row(job) }}
   {% else %}

@@ -98,16 +98,27 @@
     return Math.floor(seconds / 86400) + "d";
   }
 
+  /* Ticks once a second, but writes far less often than that: past a minute the
+   * label only changes once a minute, and a background tab has nobody reading
+   * it at all. Skipping the assignment when the text is unchanged keeps the
+   * timer from dirtying style on every tick for the whole session. */
   function tickTimestamps() {
+    if (document.hidden) return;
+
     document.querySelectorAll("[data-since]").forEach(function (element) {
       var since = Date.parse(element.getAttribute("data-since"));
       if (Number.isNaN(since)) return;
 
       var elapsed = Math.floor((Date.now() - since) / 1000);
-      element.textContent =
+      var label =
         elapsed < 1 ? "updated just now" : "updated " + humanise(elapsed) + " ago";
+      if (element.textContent !== label) element.textContent = label;
     });
   }
+
+  /* Catch up on return: the ticks that fired while hidden did nothing, so the
+   * label would otherwise show the age it had when the tab went away. */
+  document.addEventListener("visibilitychange", tickTimestamps);
 
   /* Re-sync after htmx replaces a table body or pushes a new timestamp. */
   document.addEventListener("htmx:afterSwap", function () {

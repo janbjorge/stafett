@@ -29,8 +29,8 @@
 {#
   `url_for_events` is None where no Postgres listener backs the SSE endpoint (the
   in-memory dev app). Advertising sse-connect there would just reconnect to a 501
-  forever, so the shell omits it and the fragments' polling trigger carries the
-  refresh on its own.
+  forever, so the shell omits it and the fragments fall back to the short polling
+  interval `macros.live_trigger` picks for exactly that case.
 #}
 {% block body_attrs %}{% if url_for_events %} hx-ext="sse" sse-connect="{{ url_for_events }}"{% endif %} hx-boost="true"{% endblock %}
 

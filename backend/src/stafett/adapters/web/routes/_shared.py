@@ -137,9 +137,16 @@ async def _render_text(template: str, /, **context: object) -> PlainTextResponse
     return PlainTextResponse(body)
 
 
-async def _fragment(template: str, /, **context: object) -> HTMLResponse:
+async def _fragment(
+    request: Request, template: str, /, **context: object
+) -> HTMLResponse:
+    # A fragment re-renders its own hx-trigger, so it needs the same view of the
+    # live feed the enclosing page had: without it every refetch would rewrite
+    # the trigger back to the no-SSE polling interval.
     body = await _environment.get_template(template).render_async(
-        static=static, **context
+        static=static,
+        url_for_events="/events/jobs" if _live_updates_available(request) else None,
+        **context,
     )
     return HTMLResponse(body)
 

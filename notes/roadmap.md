@@ -15,9 +15,26 @@ remains research context but its self-host-first thesis is superseded.
 Rolling state for whoever (human or agent) picks this up next. Update this
 section at the end of a working session; keep it short and factual.
 
-**Last updated:** 2026-08-27
+**Last updated:** 2026-09-03
 
-**Just landed (2026-08-27):** ADR 0047 — three origins, two deployables.
+**Just landed (2026-09-03):** ADR 0048 — live regions do not animate, and the
+fragments' polling interval is a backstop rather than the refresh. Dropped
+`transition:true` from the four self-refetching table bodies, moved their
+`hx-trigger` into `macros.live_trigger` (60s alongside the SSE event where a
+listener backs the feed, 10s where none does), taught `_fragment` to pass
+`url_for_events` so a refetch stops rewriting its own trigger back to the fast
+poll, and made the freshness tick skip hidden tabs and unchanged strings. Two
+tests in `test_web.py` hold it; both were checked red before the fix.
+
+**Open from that work:** nothing detects a silently dead SSE stream, so the 60s
+backstop is doing that job by brute force — `htmx:sseError` or a heartbeat would
+retire it. Nothing in the stylesheet or templates honours
+`prefers-reduced-motion`. The 1.5MB `swagger-ui-bundle.js` on `/api-docs` is
+still the largest single main-thread task in the product and is deliberately
+left alone. None of the above was profiled; the case for it is what the View
+Transition API is documented to do, not a measurement.
+
+**Before that (2026-08-27):** ADR 0047 — three origins, two deployables.
 `stafett.dev` (site), `app.stafett.dev` (control plane, at its **root** — the
 `/app` prefix is gone), `api.stafett.dev` (job API + `/openapi.json` +
 `/api-docs`). The web service serves the first two from one process, split on

@@ -9,6 +9,7 @@ from collections.abc import Iterator
 import pytest
 from fastapi.testclient import TestClient
 
+from stafett.adapters.events import JobEventBroker
 from stafett.adapters.queue import InMemoryBackend
 from stafett.adapters.web.routes import static
 from stafett.adapters.web.templating import STATIC
@@ -437,8 +438,48 @@ def test_shell_omits_sse_wiring_when_no_listener_backs_it() -> None:
     """Otherwise the browser reconnects to a 501 forever (in-memory dev app)."""
     markup = _logged_in().get("/").text
     assert "sse-connect" not in markup
-    # The polling fallback the tables already carry has to remain.
+    # With no feed to refresh them, the tables poll at the short interval.
     assert "every 10s" in markup
+
+
+def _live() -> TestClient:
+    """A logged-in client whose control plane reports a live change feed.
+
+    The in-memory app has no Postgres listener, so without an explicit broker
+    the templates always take the no-SSE branch and the live-feed behaviour
+    would go untested.
+    """
+    return _logged_in(broker=JobEventBroker())
+
+
+@pytest.mark.parametrize("path", ["/", "/jobs", "/dlq", "/fragment/recent"])
+def test_live_regions_never_animate_their_swap(path: str) -> None:
+    """A row that changed on its own has no user action to animate from.
+
+    htmx implements `transition:true` with `document.startViewTransition`, which
+    snapshots the document and forces a layout and paint per swap. The change
+    feed coalesces at 200ms, so leaving it on the self-refetching tables buys a
+    cross-fade nobody asked for at up to five document transitions a second.
+    """
+    assert "transition:true" not in _live().get(path).text
+
+
+@pytest.mark.parametrize(
+    ("page", "fragment"),
+    [("/", "/fragment/recent"), ("/jobs", "/jobs/fragment"), ("/dlq", "/dlq/fragment")],
+)
+def test_a_refetched_fragment_keeps_the_live_trigger(page: str, fragment: str) -> None:
+    """The fragment rewrites its own hx-trigger, so it must agree with the page.
+
+    A fragment rendered without the feed's state would swap the slow backstop
+    back to the 10s poll on the first refresh, which is exactly the redundant
+    polling the live feed exists to avoid.
+    """
+    client = _live()
+
+    for markup in (client.get(page).text, client.get(fragment).text):
+        assert "sse:jobs-changed from:body, every 60s" in markup
+        assert "every 10s" not in markup
 
 
 def test_login_next_cannot_become_an_open_redirect() -> None:

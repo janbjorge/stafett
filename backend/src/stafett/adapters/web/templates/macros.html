@@ -6,6 +6,20 @@
   green, dead red.
 #}
 
+{#
+  The refresh trigger every self-refetching table body carries.
+
+  With the change feed connected the SSE event is the refresh and the interval
+  is only a backstop for a stream that died without the browser noticing, so it
+  is slow on purpose: a 10s poll on top of a live feed is four fragment
+  requests, four server renders, and four DOM swaps that are guaranteed to
+  change nothing. Where no listener backs the feed the poll *is* the refresh,
+  so it keeps the short interval.
+#}
+{% macro live_trigger(url_for_events) -%}
+{% if url_for_events %}sse:jobs-changed from:body, every 60s{% else %}every 10s{% endif %}
+{%- endmacro %}
+
 {% macro status_dot(status) -%}
 <span class="status-dot {{ status | status_class }}"></span>{{ status | capitalize }}
 {%- endmacro %}

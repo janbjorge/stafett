@@ -211,6 +211,13 @@ fetch is the Inter webfont from Google Fonts (ADR 0023), which the design depend
 on; `style-src`/`font-src` name those two origins and nothing else. Don't widen the
 policy further without an ADR.
 
+**Live regions do not animate (ADR 0048).** Nothing driven by the change feed or
+by a poll carries `transition:true`: htmx implements it with
+`document.startViewTransition`, which snapshots the document per swap, and an
+update the operator did not cause has nothing to animate from. Where the feed is
+live the fragments' interval is a 60s backstop, not the refresh — a fragment
+renders its own `hx-trigger`, so `_fragment` has to keep passing `url_for_events`.
+
 **JSON encode/decode is `orjson` (ADR 0015).** No stdlib `json.loads` /
 `json.dumps` for Stafett-owned job JSON.
 
