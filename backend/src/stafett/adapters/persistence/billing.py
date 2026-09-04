@@ -18,6 +18,7 @@ from stafett.domain.billing import (
     BillingPort,
     BillingState,
     BillingStatus,
+    Entitlement,
     Plan,
     UsageTotals,
     billing_period,
@@ -48,6 +49,8 @@ class BillingQueries:
                 coalesce(b.plan, 'free') AS plan,
                 coalesce(b.billing_status, 'ok') AS billing_status,
                 coalesce(b.balance_cents, 0) AS balance_cents,
+                b.provider_customer_id,
+                b.provider_subscription_id,
                 coalesce(u.attempts, 0) AS attempts,
                 coalesce(u.delivered_bytes, 0) AS delivered_bytes
             FROM (SELECT $1::text AS tenant_id) AS t
@@ -64,6 +67,8 @@ class BillingQueries:
             plan=Plan(row["plan"]),
             status=BillingStatus(row["billing_status"]),
             balance_cents=row["balance_cents"],
+            provider_customer_id=row["provider_customer_id"],
+            provider_subscription_id=row["provider_subscription_id"],
             usage=UsageTotals(
                 attempts=row["attempts"],
                 delivered_bytes=row["delivered_bytes"],
@@ -97,6 +102,31 @@ class BillingQueries:
             delivered_bytes,
         )
 
+    async def apply_entitlement(self, entitlement: Entitlement) -> None:
+        await self.connection.execute(
+            """
+            INSERT INTO stafett_tenant_billing (
+                tenant_id,
+                plan,
+                billing_status,
+                provider_customer_id,
+                provider_subscription_id
+            )
+            VALUES ($1, $2, $3, $4, $5)
+            ON CONFLICT (tenant_id) DO UPDATE
+            SET plan = excluded.plan,
+                billing_status = excluded.billing_status,
+                provider_customer_id = excluded.provider_customer_id,
+                provider_subscription_id = excluded.provider_subscription_id,
+                updated_at = now()
+            """,
+            str(entitlement.tenant_id),
+            entitlement.plan.value,
+            entitlement.status.value,
+            entitlement.provider_customer_id,
+            entitlement.provider_subscription_id,
+        )
+
 
 class PgBillingRepository(BillingPort):
     def __init__(self, pool: asyncpg.Pool) -> None:
@@ -114,17 +144,29 @@ class PgBillingRepository(BillingPort):
                 tenant_id, period, delivered_bytes=delivered_bytes
             )
 
+    async def apply_entitlement(self, entitlement: Entitlement) -> None:
+        async with self._pool.acquire() as connection:
+            await BillingQueries(connection).apply_entitlement(entitlement)
+
+
+@dataclass(frozen=True, slots=True)
+class _Account:
+    plan: Plan = Plan.free
+    status: BillingStatus = BillingStatus.ok
+    balance_cents: int = 0
+    provider_customer_id: str | None = None
+    provider_subscription_id: str | None = None
+
 
 class MemoryBillingRepository(BillingPort):
     """Ephemeral meter for tests and demos (mirrors ADR 0005).
 
-    ``set_account`` has no Postgres counterpart on purpose: nothing in the
-    product writes a plan yet, so this exists to let a test put a tenant on a
-    plan or past due without a provider.
+    ``set_account`` is the test helper; production writes go through
+    ``apply_entitlement`` so a webhook and a staff toggle share one path.
     """
 
     def __init__(self) -> None:
-        self._accounts: dict[TenantId, tuple[Plan, BillingStatus, int]] = {}
+        self._accounts: dict[TenantId, _Account] = {}
         self._usage: dict[tuple[TenantId, date], UsageTotals] = {}
         self._lock = asyncio.Lock()
 
@@ -135,17 +177,35 @@ class MemoryBillingRepository(BillingPort):
         plan: Plan = Plan.free,
         status: BillingStatus = BillingStatus.ok,
         balance_cents: int = 0,
+        provider_customer_id: str | None = None,
+        provider_subscription_id: str | None = None,
     ) -> None:
-        self._accounts[tenant_id] = (plan, status, balance_cents)
-
-    async def state(self, tenant_id: TenantId, period: date) -> BillingState:
-        plan, status, balance = self._accounts.get(
-            tenant_id, (Plan.free, BillingStatus.ok, 0)
-        )
-        return BillingState(
+        self._accounts[tenant_id] = _Account(
             plan=plan,
             status=status,
-            balance_cents=balance,
+            balance_cents=balance_cents,
+            provider_customer_id=provider_customer_id,
+            provider_subscription_id=provider_subscription_id,
+        )
+
+    async def apply_entitlement(self, entitlement: Entitlement) -> None:
+        current = self._accounts.get(entitlement.tenant_id, _Account())
+        self._accounts[entitlement.tenant_id] = _Account(
+            plan=entitlement.plan,
+            status=entitlement.status,
+            balance_cents=current.balance_cents,
+            provider_customer_id=entitlement.provider_customer_id,
+            provider_subscription_id=entitlement.provider_subscription_id,
+        )
+
+    async def state(self, tenant_id: TenantId, period: date) -> BillingState:
+        stored = self._accounts.get(tenant_id, _Account())
+        return BillingState(
+            plan=stored.plan,
+            status=stored.status,
+            balance_cents=stored.balance_cents,
+            provider_customer_id=stored.provider_customer_id,
+            provider_subscription_id=stored.provider_subscription_id,
             usage=self._usage.get((tenant_id, period), UsageTotals()),
         )
 

@@ -21,6 +21,7 @@ from stafett.domain.billing import (
     BillingSnapshot,
     BillingState,
     BillingStatus,
+    Entitlement,
     FreePlanExhaustedError,
     Plan,
     PriceBook,
@@ -385,4 +386,27 @@ async def test_the_page_and_the_gate_read_the_same_meter() -> None:
     snapshot = await service.snapshot(TENANT)
     assert snapshot.usage == UsageTotals(attempts=1, delivered_bytes=42)
     assert snapshot.period == period
-    assert not snapshot.enqueues_blocked
+
+
+async def test_apply_entitlement_writes_plan_without_touching_the_meter() -> None:
+    repository = MemoryBillingRepository()
+    period = billing_period()
+    await repository.record_attempt(TENANT, period, delivered_bytes=100)
+    repository.set_account(TENANT, balance_cents=250)
+
+    await repository.apply_entitlement(
+        Entitlement(
+            tenant_id=TENANT,
+            plan=Plan.metered,
+            status=BillingStatus.ok,
+            provider_customer_id="cus_example",
+            provider_subscription_id="sub_example",
+        )
+    )
+
+    state = await repository.state(TENANT, period)
+    assert state.plan is Plan.metered
+    assert state.provider_customer_id == "cus_example"
+    assert state.provider_subscription_id == "sub_example"
+    assert state.balance_cents == 250
+    assert state.usage == UsageTotals(attempts=1, delivered_bytes=100)

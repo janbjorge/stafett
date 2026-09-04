@@ -81,10 +81,10 @@ says outright that nothing can charge a card during the preview.
 
 ## What this does not do
 
-- **No payment provider.** ADR 0017's hosted-checkout shape (merchant of record,
-  signed webhooks, entitlement from webhooks) is still the plan and still
-  unbuilt. Nothing writes `plan`, `billing_status`, or `balance_cents` yet;
-  they exist so the gate and the page have a shape to read.
+- **No payment provider wired.** Polar is the named vendor (ADR 0049);
+  checkout, webhooks, and charges are still unbuilt (issue #26).
+  `apply_entitlement` is the write the webhook adapter will call. Until
+  something calls it, every tenant reads as the free-plan defaults.
 - **Cron fires are not gated.** `ScheduleService` uses the unlimited service by
   ADR 0030's reasoning (a throttled tick silently drops occurrences), so a
   tenant at its cap can still enqueue through a schedule. Bounded by the

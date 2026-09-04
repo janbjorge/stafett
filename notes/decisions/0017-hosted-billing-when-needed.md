@@ -1,6 +1,8 @@
 # 0017: Hosted billing when monetization unlocks
 
-**Status:** deferred (plan only, 2026-08-03)
+**Status:** superseded in part by 0049 (2026-09-04) — Polar is the named
+provider. Hosted checkout, webhook-as-truth, and no card UI still stand.
+Originally deferred (plan only, 2026-08-03).
 
 Do **not** implement until Phase 6 gate hits *and* commercial demand is real
 (product brief §10). This ADR is the rush checklist so we never invent checkout
@@ -19,9 +21,9 @@ path that:
 
 ## Decision (locked for when we activate)
 
-1. **Hosted checkout only.** Prefer a merchant-of-record (Polar or Lemon
-   Squeezy) for tax/VAT/invoices. Stripe Checkout + Customer Portal is the
-   fallback if MoR is a poor fit. Never Stripe Elements / custom card forms.
+1. **Hosted checkout only.** Polar is the merchant of record (ADR 0049).
+   Stripe Checkout + Customer Portal remains the fallback if we leave Polar.
+   Never Stripe Elements / custom card forms.
 2. **Stafett owns entitlement, not payment.** Local state:
    `tenant_id`, provider customer id, subscription id, status
    (`trialing`/`active`/`past_due`/`canceled`), `current_period_end`.
@@ -67,7 +69,7 @@ public/paid deploy). Until then: no billing tables, no provider SDKs.
 
 ## Consequences
 
-- When activated, write a short follow-up ADR naming the chosen provider and
-  the entitlement schema; supersede the "prefer MoR" line if Stripe wins.
+- Provider named in ADR 0049 (Polar). Entitlement schema is
+  `stafett_tenant_billing` (ADR 0039) plus opaque `provider_*` ids.
 - Reuses Stafett's own webhook discipline (signed, idempotent) for inbound
   billing events, ironic but consistent.

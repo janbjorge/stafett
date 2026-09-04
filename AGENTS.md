@@ -191,6 +191,14 @@ from a service or a domain module. A login link is a live credential: never log 
 is configured), and never take its origin from the request —
 `STAFETT_APP_BASE_URL` decides.
 
+**Billing checkout is Polar behind a port (ADR 0049).** `PaymentProvider` and
+`Entitlement` live in `domain/billing.py`; the Polar adapter (when it exists) lives
+under `adapters/billing/` and is imported only from the composition root. Never
+import Polar from domain or a service. Store `provider_customer_id` /
+`provider_subscription_id`, never `polar_*`. Hosted redirect, not an embed. Stafett
+owns the meter — do not ingest delivery attempts as Polar usage events. Call Polar
+over httpx2 like Resend; do not add the Polar SDK.
+
 **Never log payloads, destination URLs with secrets, or signing keys.**
 
 **Telemetry is one-way and carries no customer data (ADR 0044).** Logfire is

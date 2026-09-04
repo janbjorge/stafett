@@ -16,6 +16,8 @@ FORBIDDEN_DOMAIN_IMPORTS = (
     "httpx",
     "httpx2",
     "pgqueuer",
+    "polar",
+    "polar_sdk",
     "pydantic",
 )
 

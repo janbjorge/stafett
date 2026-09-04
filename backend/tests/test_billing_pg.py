@@ -6,7 +6,7 @@ import asyncio
 from datetime import date
 
 from stafett.adapters.persistence import PgBillingRepository, open_pool
-from stafett.domain.billing import BillingStatus, Plan
+from stafett.domain.billing import BillingStatus, Entitlement, Plan
 from stafett.domain.jobs.models import TenantId
 
 AUGUST = date(2026, 8, 1)
@@ -93,3 +93,37 @@ async def test_plan_and_balance_come_from_the_billing_row(dsn: str) -> None:
     assert state.balance_cents == 250
     assert state.usage.attempts == 1
     assert state.usage.delivered_bytes == 4_096
+
+
+async def test_apply_entitlement_upserts_plan_and_opaque_provider_ids(
+    dsn: str,
+) -> None:
+    tenant = TenantId("customer")
+
+    async with open_pool(dsn, max_size=2) as pool:
+        billing = PgBillingRepository(pool)
+        await billing.apply_entitlement(
+            Entitlement(
+                tenant_id=tenant,
+                plan=Plan.metered,
+                status=BillingStatus.ok,
+                provider_customer_id="cus_example",
+                provider_subscription_id="sub_example",
+            )
+        )
+        await billing.apply_entitlement(
+            Entitlement(
+                tenant_id=tenant,
+                plan=Plan.metered,
+                status=BillingStatus.past_due,
+                provider_customer_id="cus_example",
+                provider_subscription_id="sub_example",
+            )
+        )
+        state = await billing.state(tenant, AUGUST)
+
+    assert state.plan is Plan.metered
+    assert state.status is BillingStatus.past_due
+    assert state.provider_customer_id == "cus_example"
+    assert state.provider_subscription_id == "sub_example"
+    assert state.balance_cents == 0

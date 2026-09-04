@@ -15,9 +15,31 @@ remains research context but its self-host-first thesis is superseded.
 Rolling state for whoever (human or agent) picks this up next. Update this
 section at the end of a working session; keep it short and factual.
 
-**Last updated:** 2026-09-03
+**Last updated:** 2026-09-04
 
-**Just landed (2026-09-03):** ADR 0048 — live regions do not animate, and the
+**Just landed (2026-09-04):** ADR 0049 — Polar is the billing provider;
+Stafett still owns entitlement. Named Polar (hosted redirect, wallets on
+their page, MoR for a Norwegian operator) without wiring checkout or a
+SDK. `PaymentProvider` + `Entitlement` in `domain/billing.py`;
+`apply_entitlement` on both billing repositories; opaque
+`provider_customer_id` / `provider_subscription_id` on
+`stafett_tenant_billing`. Domain import-guard now refuses `polar` /
+`polar_sdk`. No Upgrade button, no Polar env vars, no webhook route —
+those stay issue #26. Do not ingest our meter into Polar.
+
+**Next action:** attach the `app.stafett.dev` certificate and DNS
+(`docs/deployment.md` §5), then prep gates 5-6 so they can land the same day
+Postgres does
+(worker Machine config, smoke script), then attach Fly Postgres (gate 4,
+listener on a direct non-pooled DSN). Postgres is deliberately deferred:
+it starts costing money the moment it exists, so it goes in last, right
+before the production smoke. Customer sign-up (below) only becomes real on
+that Postgres: accounts in the in-memory preview die with the process, so
+do not advertise sign-up until gate 4 lands. Verify the Resend sending
+domain at the same time. Polar org can wait until accounts persist; Starter
+is $0/month until someone actually pays.
+
+**Before that (2026-09-03):** ADR 0048 — live regions do not animate, and the
 fragments' polling interval is a backstop rather than the refresh. Dropped
 `transition:true` from the four self-refetching table bodies, moved their
 `hx-trigger` into `macros.live_trigger` (60s alongside the SSE event where a
@@ -87,17 +109,6 @@ plus must-fixes like the false "never stored" copy and the ungated CI deploy),
 `beta-hardening` (#15-24), `paid-ga` (#25-29). Views: the "Stafett — beta
 launch" project, https://github.com/users/janbjorge/projects/1. New gaps get
 an issue, not a bullet here.
-
-**Next action:** attach the `app.stafett.dev` certificate and DNS
-(`docs/deployment.md` §5), then prep gates 5-6 so they can land the same day
-Postgres does
-(worker Machine config, smoke script), then attach Fly Postgres (gate 4,
-listener on a direct non-pooled DSN). Postgres is deliberately deferred:
-it starts costing money the moment it exists, so it goes in last, right
-before the production smoke. Customer sign-up (below) only becomes real on
-that Postgres: accounts in the in-memory preview die with the process, so
-do not advertise sign-up until gate 4 lands. Verify the Resend sending
-domain at the same time.
 
 **Just landed:** ADR 0044 — observability is Logfire, in both processes, and
 it carries no customer data. `adapters/observability.py` is gated on
@@ -505,6 +516,10 @@ and tutorials (Phase 5), billing, name spelling test.
   `UUID` (ADR 0008) or `BIGINT GENERATED ALWAYS AS IDENTITY`. Natural
   uniqueness is a named `UNIQUE` constraint instead. Single-column natural
   keys (`stafett_tenant_billing.tenant_id`) stay legal.
+- **0049** — Polar is the payment provider; Stafett owns entitlement and the
+  meter. Hosted Polar checkout (redirect, not embed). Opaque `provider_*`
+  ids. `PaymentProvider` port; no Polar types in `domain/`. Leave later via
+  Polar's vault export, not a schema rewrite.
 
 ## Phase 0 defaults (locked)
 

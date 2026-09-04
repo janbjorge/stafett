@@ -393,6 +393,14 @@ CREATE TABLE stafett_tenant_billing (
     -- not reached the charge threshold. Deferred, not waived.
     balance_cents BIGINT NOT NULL DEFAULT 0
         CONSTRAINT stafett_tenant_billing_balance_check CHECK (balance_cents >= 0),
+    -- Opaque ids at the PaymentProvider (ADR 0049). Not polar_*: a vendor
+    -- swap rewrites the values, not the schema.
+    provider_customer_id TEXT
+        CONSTRAINT stafett_tenant_billing_provider_customer_uid
+        UNIQUE,
+    provider_subscription_id TEXT
+        CONSTRAINT stafett_tenant_billing_provider_subscription_uid
+        UNIQUE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );

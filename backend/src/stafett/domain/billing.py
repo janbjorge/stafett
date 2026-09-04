@@ -13,6 +13,10 @@ free cap is a guard rail rather than an accounting boundary.
 
 Money is integer cents everywhere. Never a float, and never Postgres ``money``,
 which carries no currency and rounds to the server's ``lc_monetary``.
+
+Checkout is a ``PaymentProvider`` port (ADR 0049), the same shape as
+``EmailSender``: hosted URLs in, no vendor types. Entitlement is ``Plan`` /
+``BillingStatus`` plus opaque provider ids. The meter stays here.
 """
 
 from __future__ import annotations
@@ -107,6 +111,10 @@ class BillingState:
     # Owed from earlier periods and not yet collected, because it has not
     # reached the charge threshold.
     balance_cents: int = 0
+    # Opaque ids at whatever PaymentProvider is wired. Named without a
+    # vendor so a provider swap does not rename columns (ADR 0049).
+    provider_customer_id: str | None = None
+    provider_subscription_id: str | None = None
     usage: UsageTotals = field(default_factory=UsageTotals)
 
 
@@ -213,6 +221,32 @@ class BillingPastDueError(BillingBlockedError):
         )
 
 
+@dataclass(frozen=True, slots=True)
+class Entitlement:
+    """What the payment adapter is allowed to write after a verified webhook.
+
+    No card data, no vendor types. The adapter maps a verified webhook onto
+    this and ``BillingPort.apply_entitlement`` is the only writer of plan and
+    provider ids.
+    """
+
+    tenant_id: TenantId
+    plan: Plan
+    status: BillingStatus
+    provider_customer_id: str | None = None
+    provider_subscription_id: str | None = None
+
+
+class PaymentProvider(Protocol):
+    """Hosted checkout and portal URLs. Vendor choice is a composition-root
+    branch (ADR 0049); this port does not name one.
+    """
+
+    async def checkout_url(self, tenant_id: TenantId) -> str: ...
+
+    async def portal_url(self, tenant_id: TenantId) -> str: ...
+
+
 class BillingPort(UsageMeterPort, Protocol):
     """Per-tenant billing state. One lookup, because enqueue waits on it.
 
@@ -227,6 +261,12 @@ class BillingPort(UsageMeterPort, Protocol):
         Returns the free-plan defaults for a tenant with no rows yet: a tenant
         exists as soon as it has a token, and nothing should have to write a
         billing row before the first enqueue can be judged.
+        """
+        ...
+
+    async def apply_entitlement(self, entitlement: Entitlement) -> None:
+        """Upsert plan, status, and provider ids. Does not touch the meter or
+        ``balance_cents``: those are Stafett's, not the checkout vendor's.
         """
         ...
 
