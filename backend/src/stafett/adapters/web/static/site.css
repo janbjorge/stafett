@@ -64,6 +64,12 @@
 
 html {
   color-scheme: light;
+  /* Reserve the scrollbar's width on every page, scrolling or not. Without it
+   * a short page (about, pricing, a docs stub) centres its content across the
+   * full viewport and a long one centres it across the viewport minus the
+   * scrollbar, so every navigation between the two shifts the layout sideways
+   * by ~15px. Overlay scrollbars take no space and ignore this. */
+  scrollbar-gutter: stable;
 }
 
 body {
