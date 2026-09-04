@@ -352,6 +352,20 @@ def test_control_plane_sidebar_stays_operator_only() -> None:
     assert 'class="navlabel">Docs<' not in shell
 
 
+def test_control_plane_wordmark_leads_back_to_the_public_site() -> None:
+    """The dashboard is not a dead end: the brand leaves for `stafett.dev`.
+
+    Cross-origin, so absolute (ADR 0047), and unboosted, so htmx does not try
+    to fetch and swap another origin's page.
+    """
+    shell = _logged_in().get("/").text
+    assert f'<a class="brand" href="{SITE_ORIGIN}/" hx-boost="false">' in shell
+
+    # Overview keeps the dashboard root; the brand no longer duplicates it.
+    assert '<a class="brand" href="/">' not in shell
+    assert 'href="/">Overview</a>' in shell
+
+
 def test_docs_use_the_public_header_not_the_dashboard_shell() -> None:
     docs = _site().get("/docs/api-reference").text
     assert '<header class="site-header">' in docs

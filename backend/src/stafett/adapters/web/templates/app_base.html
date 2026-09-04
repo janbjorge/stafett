@@ -37,7 +37,18 @@
 {% block body %}
 <div class="shell">
   <nav class="sidebar">
-    <a class="brand" href="/">STAFETT</a>
+    {#
+      The wordmark is the way back to the public site, which is a different
+      origin (ADR 0047) and so cannot be a root-relative path. Overview owns
+      the dashboard root just below, so pointing the brand there too would be
+      two links to one page and no link to `stafett.dev` at all.
+
+      `hx-boost="false"` because the body boosts every link: htmx runs with
+      `selfRequestsOnly`, so a boosted cross-origin GET is refused outright and
+      the link would do nothing. An unboosted anchor is a plain navigation,
+      which is what leaving the origin should be.
+    #}
+    <a class="brand" href="{{ site_url() }}" hx-boost="false">STAFETT</a>
     <div class="navgroup">
       <a class="navitem{{ ' active' if active == 'overview' }}" href="/">Overview</a>
       <a class="navitem{{ ' active' if active == 'jobs' }}" href="/jobs">Jobs</a>
