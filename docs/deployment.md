@@ -45,8 +45,9 @@ There is no Postgres and no delivery worker.
 
 Consequences of that shape:
 
-- A deploy or restart wipes jobs and API tokens. Idle no longer does: the
-  machine suspends rather than stops, so its memory survives the quiet period.
+- A deploy, restart, or idle period wipes jobs and API tokens. `fly.toml` asks
+  for `suspend`, which would preserve memory across idle, but Fly has been
+  falling back to a full stop — don't count on state surviving a quiet period.
 - Enqueued jobs are visible in the dashboard but are not delivered.
 - `/enqueue` requires a bearer token created in the control plane.
 
@@ -93,10 +94,10 @@ That covers pgqueuer's schema too — it is vendored into the migration — so t
 is no separate `pgq install` step, and re-running it is a no-op once recorded.
 
 Both HTTP process groups scale to zero when idle (`min_machines_running = 0`)
-with `auto_stop_machines = "suspend"`, so a resume restores a memory snapshot
-instead of booting the interpreter. Expect a cold start after a quiet period
-either way, just a shorter one; Fly falls back to a full stop when it cannot
-snapshot.
+with `auto_stop_machines = "suspend"`, which asks for a memory snapshot so a
+resume skips booting the interpreter. Fly falls back to a full stop when it
+cannot snapshot, and on the preview app it consistently does, so budget for a
+full cold start of roughly five to seven seconds after a quiet period.
 
 While the machine is waking, Fly Proxy holds the request rather than failing it,
 and logs `waiting for machine to be reachable on 0.0.0.0:8000`. The health

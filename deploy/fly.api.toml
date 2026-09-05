@@ -40,11 +40,12 @@ kill_timeout = "30s"
   processes = ["api"]
   internal_port = 8000
   force_https = true
-  # Scales to zero when idle. "suspend" rather than "stop" so a resume restores
-  # a memory snapshot instead of booting the interpreter: the first enqueue
-  # after an idle period still pays a cold start, just a much shorter one.
-  # Delivery is unaffected either way — the worker process group has no
-  # http_service and keeps running.
+  # Scales to zero when idle. "suspend" asks for a memory snapshot so a resume
+  # skips booting the interpreter, but Fly falls back to a full stop when it
+  # cannot snapshot, and on the preview app it consistently does — budget for a
+  # full cold start on the first enqueue after an idle period. Delivery is
+  # unaffected either way: the worker process group has no http_service and
+  # keeps running.
   auto_stop_machines = "suspend"
   auto_start_machines = true
   min_machines_running = 0

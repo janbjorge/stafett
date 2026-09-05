@@ -43,12 +43,12 @@ swap_size_mb = 256
   processes = ["web"]
   internal_port = 8000
   force_https = true
-  # Scales to zero when idle. "suspend" rather than "stop" so a resume restores
-  # a memory snapshot instead of booting the interpreter: importing FastAPI,
-  # Jinja, and the static-asset digests costs several seconds on a cold start,
-  # and Fly Proxy holds the first request for all of it. Suspending also keeps
-  # the in-memory jobs and tokens alive across an idle period, which a full stop
-  # wipes. Fly falls back to a stop when it cannot snapshot.
+  # Scales to zero when idle. "suspend" asks for a memory snapshot, but Fly has
+  # been falling back to a full stop on this Machine (events show `exit
+  # requested_stop=true`, and `fly status` reports "stopped", never
+  # "suspended"). So assume every wake is a cold boot: ~5-7s while Fly Proxy
+  # holds the first request, and the in-memory jobs and tokens are gone. That
+  # is the accepted trade pre-alpha — don't pin a Machine hot to hide it.
   auto_stop_machines = "suspend"
   auto_start_machines = true
   min_machines_running = 0
