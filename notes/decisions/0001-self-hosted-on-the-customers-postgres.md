@@ -89,8 +89,8 @@ The full model is `notes/self-host-model.md`. The plan and epics are
 - Load lands on the customer's primary database. Docs state the expected
   rate band and autovacuum advice.
 - LISTEN breaks behind transaction poolers (pgbouncer, Supabase pooler, RDS
-  Proxy). The worker takes one database URL only; behind a pooler it polls
-  on its dequeue timeout.
+  Proxy). The worker takes one database URL only, and it must be a direct
+  connection; poolers are out of scope (decided 2026-10-24).
 - The stafett.dev backend receives usage metrics and license-key
   validation, nothing else.
 

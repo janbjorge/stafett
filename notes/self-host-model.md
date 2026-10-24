@@ -256,7 +256,7 @@ The docs say to set both and keep it internal.
 
 | Variable | Required | Notes |
 |---|---|---|
-| `DATABASE_URL` | yes | The only database setting (decided 2026-10-24). Queries and LISTEN both use it. Behind a transaction pooler LISTEN never fires, and pickup falls back to polling on the dequeue timeout. |
+| `DATABASE_URL` | yes | The only database setting (decided 2026-10-24). Queries and LISTEN both use it. Must be a direct connection: transaction poolers break LISTEN and are not supported. |
 | `STAFETT_ROLE` | yes, no default | `api` serves the HTTP API. `worker` runs delivery and serves only `/healthz`. Each deployment picks one (decided 2026-10-24). |
 | `STAFETT_SIGNING_SECRET` | `worker` only | Standard Webhooks `whsec_…` (ADR 0003) |
 | `STAFETT_LICENSE_KEY` | yes | Signed key from the portal, free in the MVP |

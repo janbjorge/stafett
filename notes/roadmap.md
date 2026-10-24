@@ -72,9 +72,10 @@ and ADR 0007 rule 13 now forbids one. CI passed on `ded23a1`; gate ticked.
 
 **E2 progress (2026-10-24):** the code exists; the epic's status block
 tracks what is left. Done: API tests, `worker/` in pre-commit and CI, the end-to-end test,
-per-process concurrency.
+per-process concurrency. Transaction poolers are out of scope: `DATABASE_URL`
+must be a direct connection (decided 2026-10-24).
 
-**Next action:** E2 pooler latency (pgbouncer transaction mode).
+**Next action:** push, tick the E2 gate when CI is green, then E3.
 
 
 **Open:** `notes/` holds pricing and competitive analysis. The repo is

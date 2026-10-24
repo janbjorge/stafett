@@ -21,8 +21,8 @@ class WorkerSettings(BaseSettings):
     # install picks one per deployment (decided 2026-10-24).
     role: Role = Field(validation_alias="STAFETT_ROLE")
 
-    # The only database setting. The worker also LISTENs on it; behind a
-    # transaction pooler LISTEN never fires and pickup falls back to polling.
+    # The only database setting, and a direct connection: the worker LISTENs
+    # on it, which transaction poolers break. Poolers are out of scope.
     database_url: PostgresDsn = Field(validation_alias="DATABASE_URL")
 
     # Only the worker signs, so API pods never hold the secret.

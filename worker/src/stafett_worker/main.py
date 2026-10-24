@@ -22,8 +22,8 @@ from stafett_worker.jobs import ENGINE, JobStore, engine_queries
 from stafett_worker.settings import Role, WorkerSettings
 from stafett_worker.signing import StandardWebhooksSigner
 
-# With LISTEN working, a new job is picked within milliseconds. Without it (a
-# transaction pooler in front), this is the polling interval.
+# LISTEN wakes the worker for a new job within milliseconds. A job no NOTIFY
+# announces, such as a requeued replay, waits for this poll.
 DEQUEUE_TIMEOUT = timedelta(seconds=5)
 
 

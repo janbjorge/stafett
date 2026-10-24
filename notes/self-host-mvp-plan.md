@@ -133,9 +133,8 @@ through Polar.
 ## Open risks
 
 - **LISTEN behind poolers.** pgbouncer transaction mode, the Supabase pooler,
-  and RDS Proxy break LISTEN. The worker takes one database URL only, so
-  behind a pooler it polls on its dequeue timeout. Step 8 measures the
-  latency.
+  and RDS Proxy break LISTEN. Out of scope (decided 2026-10-24): the worker
+  requires a direct connection in `DATABASE_URL`.
 
 - **Load on the customer's primary database.** Queue churn adds autovacuum
   work. Document the expected rate band (hundreds per second) and fillfactor

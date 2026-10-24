@@ -191,7 +191,7 @@ row, with no ledger and no tenant.
 
 **Out of scope:** license and usage (E3), and deleting old code (E4).
 
-**Status (2026-10-24):** in progress. `worker/` (commit `3216472`) has the
+**Status (2026-10-24):** done; tick the gate once CI is green. `worker/` (commit `3216472`) has the
 API, envelope, job store, consumer, reasons, header policy, and settings:
 `api.py`, `envelope.py`, `jobs.py`, `consumer.py`, `delivery.py`, `main.py`.
 `pgqueuer_worker.py` became `consumer.py` plus `main.py`.
@@ -206,7 +206,6 @@ API, envelope, job store, consumer, reasons, header policy, and settings:
   `concurrency_limit` is database-wide, so the worker now caps each process
   with `max_concurrent_tasks` (minimum 2) and replicas add capacity.
   Tested in `test_end_to_end_pg.py`.
-- [ ] Pooler latency.
 
 **Actions:**
 - [x] HTTP API, single-tenant (ADR 0004), from `adapters/api/`:
@@ -257,13 +256,15 @@ API, envelope, job store, consumer, reasons, header policy, and settings:
   runs only when it is on.
 - [x] Settings: a `WorkerSettings` with only the worker's variables (model
   doc table). The worker starts with only those variables set.
-- [ ] One database URL (decided 2026-10-24): `DATABASE_URL` serves queries
-  and LISTEN. Behind a transaction pooler LISTEN never fires; confirm
-  pgqueuer still dequeues on its timeout, and record the latency.
-- [ ] Tests:
-  - Port `test_delivery`, `test_backoff`, `test_signing`,
+- [x] One database URL (decided 2026-10-24): `DATABASE_URL` serves queries
+  and LISTEN. It must be a direct connection; transaction poolers are out
+  of scope (decided 2026-10-24), so no pooler latency to measure.
+- [x] Tests:
+  - [x] Port `test_delivery`, `test_backoff`, `test_signing`,
     `test_replay_history`, `test_dedupe`, `test_delay`, and `test_envelope`
-    to jobs enqueued through the API.
+    to jobs enqueued through the API. Now: delivery, backoff, signing, and
+    replay history in `test_end_to_end_pg.py` (plus `test_delivery.py` per
+    attempt); dedupe and delay in `test_api_pg.py`; `test_envelope.py`.
   - [x] API: `202` leaves exactly one committed row; a forced database error
     answers `503` and leaves none; a live `dedupe_key` answers `409`;
     each limit answers `422`.
@@ -667,9 +668,8 @@ plain manifest.
 
   | Provider | Connection |
   |---|---|
-  | Supabase | pooler (transaction mode) |
   | Supabase | direct |
-  | Neon | pooled and direct |
+  | Neon | direct |
   | AWS RDS | |
 
   Record:
@@ -724,10 +724,10 @@ registration.
   local retention. State what it never sends. Reuse
   the text on the privacy page.
 - [ ] `docs/deployment.md`: compose, Kubernetes, the managed Postgres table
-  from E6, polling behind poolers, and the expected throughput band.
+  from E6, the direct-connection requirement, and the expected throughput band.
 
 - [ ] `docs/troubleshooting.md`:
-  - LISTEN behind poolers
+  - a pooled `DATABASE_URL` (unsupported: use the direct connection)
   - report errors (401, network)
   - reading dead jobs with `pgq failed`
   - `503` from `POST /enqueue` (database unreachable)

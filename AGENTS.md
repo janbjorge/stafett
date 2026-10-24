@@ -97,9 +97,10 @@ Only counts and versions leave the customer's network.
 library (ADR 0003). License keys are JWT EdDSA with the algorithm pinned
 (ADR 0002).
 
-**One database URL.** The worker takes only `DATABASE_URL`, for queries and
-LISTEN. pgbouncer transaction mode breaks LISTEN, so behind a pooler the
-worker polls on its dequeue timeout; never add a second DSN to fix that.
+**One database URL, direct.** The worker takes only `DATABASE_URL`, for
+queries and LISTEN, and it must be a direct connection. Transaction poolers
+(pgbouncer, Supabase pooler, RDS Proxy) are out of scope: they break LISTEN.
+Never add a second DSN or pooler support to work around that.
 
 **stafett.dev gets metrics and key validation, nothing else (ADR 0001).**
 
