@@ -191,7 +191,7 @@ row, with no ledger and no tenant.
 
 **Out of scope:** license and usage (E3), and deleting old code (E4).
 
-**Status (2026-10-24):** done; tick the gate once CI is green. `worker/` (commit `3216472`) has the
+**Status (2026-10-24):** done, CI green at `5566d8f`. `worker/` (commit `3216472`) has the
 API, envelope, job store, consumer, reasons, header policy, and settings:
 `api.py`, `envelope.py`, `jobs.py`, `consumer.py`, `delivery.py`, `main.py`.
 `pgqueuer_worker.py` became `consumer.py` plus `main.py`.

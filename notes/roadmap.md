@@ -75,7 +75,7 @@ tracks what is left. Done: API tests, `worker/` in pre-commit and CI, the end-to
 per-process concurrency. Transaction poolers are out of scope: `DATABASE_URL`
 must be a direct connection (decided 2026-10-24).
 
-**Next action:** push, tick the E2 gate when CI is green, then E3.
+**Next action:** E3, worker license key and usage reporting.
 
 
 **Open:** `notes/` holds pricing and competitive analysis. The repo is
@@ -92,7 +92,7 @@ criteria hold, with the date and the commit.
 - [x] E1 Data plane schema (`pgq upgrade`), 2026-10-24, CI green at `ded23a1`
 
 
-- [ ] E2 Worker: enqueue API and delivery
+- [x] E2 Worker: enqueue API and delivery, 2026-10-24, CI green at `5566d8f`
 - [ ] E3 Worker license key and usage reporting
 - [ ] E4 Cut the hosted job relay and billing
 - [ ] ES Major simplification
