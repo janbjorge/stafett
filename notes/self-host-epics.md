@@ -28,7 +28,7 @@ so we at some point can have ppl. migrate to paid keys."
 ## Dependency order
 
 ```text
-E0 decide ─┬─► E1 schema + migrations ─► E2 worker ─────┬─► E4 cut ─► ES simplify ─► E6 package ─► E8 launch
+E0 decide ─┬─► E1 schema ─────────────► E2 worker ─────┬─► E4 cut ─► ES simplify ─► E6 package ─► E8 launch
            ├─► E3 worker key + usage ───────────────────┤                                ▲
            └─► E5 portal: register, keys, usage ────────┴─► E7 docs and site ────────────┘
 ```
@@ -54,8 +54,8 @@ E0 decide ─┬─► E1 schema + migrations ─► E2 worker ─────�
   report never contains payloads, URLs, headers, or job ids. The docs state
   exactly what is sent.
 - **Migrations:**
-  - Data-plane migrations append from day one. Customer databases cannot
-    be wiped.
+  - The data plane has no migration files: `pgq upgrade` installs and
+    upgrades it, and customer databases are never wiped (ADR 0004).
   - The portal database stays pre-alpha (edit `0001` in place) until it
     has users.
 - **Telemetry:** the worker has no Logfire. The portal keeps Logfire (ADR 0008).
@@ -121,58 +121,53 @@ triaged, and AGENTS.md describes the new shape.
 
 ---
 
-## E1: Data plane schema and migrations (M)
+## E1: Data plane schema (S)
 
 **Revised 2026-10-24:** enqueue is HTTP, served by the worker (ADR 0001,
 0004). The SQL functions, views, and roles this epic used to hold are cut;
-operators use pgqueuer's own tools.
+operators use pgqueuer's own tools. Later the same day: Stafett ships no
+SQL for the engine and no migration runner. `pgq upgrade` installs and
+upgrades the schema, and the Helm chart runs it (ADR 0004).
 
 **Goal:** the `stafett` schema installs and upgrades safely on a customer's
-Postgres, and a stock `pgq` can work against it, before any worker change.
+Postgres through pgqueuer's own interface, and a stock `pgq` can work
+against it, before any worker change.
 
 **In scope:**
-- the `stafett` schema
-- vendored pgqueuer DDL
-- the versioned migration runner
+- `pgq upgrade` into schema `stafett`, channel `stafett_ch_pgqueuer`
 - `pgq` tooling against the schema
 
-**Out of scope:** the enqueue route and worker changes (E2). E3 adds the
-`stafett.usage` and `stafett.workers` tables as their own numbered files.
+**Out of scope:** the enqueue route and worker changes (E2). The Helm hook
+Job and the compose one-shot (E6). E3 decides how its usage and heartbeat
+tables are created.
 
 **Actions:**
-- [ ] New directory `worker/migrations/` at the repo root (its final home,
-  see ES), numbered and append-only:
-  - `0001_pgqueuer.sql`: generated with
-    `PGQUEUER_SCHEMA=stafett PGQUEUER_CHANNEL=stafett_ch_pgqueuer uv run
-    --frozen pgq sql install` between markers, like today. Requires
-    pgqueuer 1.6 (pinned `>=1.6`), which qualifies every object with the
-    schema.
+- [x] Install and upgrade are `pgq upgrade` with `PGQUEUER_SCHEMA=stafett`
+  and `PGQUEUER_CHANNEL=stafett_ch_pgqueuer`. It creates everything on an
+  empty database, is a no-op on a current one, and holds its own advisory
+  lock. Requires pgqueuer 1.6 (pinned `>=1.6`).
   - The channel must be set explicitly. Channels are database-global, and
     the default `ch_pgqueuer` would clash with a customer's own pgqueuer.
     The worker sets the same `PGQUEUER_CHANNEL`.
-- [ ] Runner: replace `persistence/schema.py` for the data plane.
-  - `pg_advisory_lock` on a fixed key.
-  - `stafett.schema_version (version int PRIMARY KEY, applied_at)`.
-  - Apply each missing file in its own transaction.
-  - Refuse a database whose version is newer than the image.
-  - The worker runs it at startup. `stafett-migrate` is also available as
-    a one-shot for teams that migrate separately.
-- [ ] Privileges: the worker's `DATABASE_URL` role needs `CREATE` on the
-  database (first install) or ownership of schema `stafett`. No Stafett
-  roles are installed. Record which managed providers allow this in E6's
-  matrix.
-- [ ] Tests (`backend/tests/dataplane/` until ES moves them to
+- [ ] Privileges: the role running `pgq upgrade` needs `CREATE` on the
+  database (first install) or ownership of schema `stafett`
+  (`pgq install --no-create-schema` exists for the second case). No
+  Stafett roles are installed. Record which managed providers allow this
+  in E6's matrix.
+- [x] Tests in `backend/tests/dataplane/` (until ES moves them to
   `worker/tests/`; testcontainer Postgres 17):
-  - Install on an empty database, next to a customer's own pgqueuer in
-    `public`: no object or channel collides.
-  - Runner: two concurrent runners apply once, a rerun does nothing, and a
-    newer database is refused.
-  - `pgq failed`, `pgq requeue`, and `pgq stale` work against the schema
-    with `PGQUEUER_SCHEMA=stafett PGQUEUER_CHANNEL=stafett_ch_pgqueuer`.
+  - `pgq upgrade` on an empty database, then `pgq verify --expect present`;
+    a rerun plans nothing; four concurrent upgrades converge.
+  - Next to a customer's own pgqueuer in `public`: queues and NOTIFY
+    channels stay separate.
+  - A stock pgqueuer worker runs a job from `Queries.enqueue`; `pgq failed`,
+    `pgq requeue`, and `pgq stale` work against the schema.
+- [ ] Finding for E2: Stafett's orjson jsonb codec (`open_connection`,
+  `open_pool`) double-encodes the JSON text pgqueuer passes for `headers`,
+  so the row stores the JSON string `"null"` and `pgq failed` fails to
+  parse it. Connections handed to pgqueuer must not carry that codec.
 
-**Done when:** all of the above tests pass in CI, and a job enqueued with
-pgqueuer's `Queries.enqueue` into the `stafett` schema is picked up by a
-stock `pgq` worker.
+**Done when:** the tests above pass in CI.
 
 ---
 
@@ -429,7 +424,7 @@ Code has 21 `Protocol` classes. There are 49 ADRs.
     ports.
   - Target layout (decided 2026-10-24): two top-level directories,
     `worker/` and `portal/`, each with its own `pyproject.toml`,
-    `uv.lock`, `migrations/`, and `tests/`. `backend/` goes away. The
+    `uv.lock`, and `tests/`; only the portal has `migrations/`. `backend/` goes away. The
     worker is one flat package, `worker/src/stafett_worker/`, of about
     eight modules:
 
@@ -440,7 +435,6 @@ Code has 21 `Protocol` classes. There are 49 ADRs.
     | `envelope` | Envelope v1 |
     | `delivery` | Policy and attempt |
     | `signing` | Standard Webhooks signing |
-    | `migrate` | Schema runner |
     | `license` | Key verification |
     | `usage` | Meter and report loop |
     | `main` | Entrypoint |
@@ -606,7 +600,8 @@ plain manifest.
 - [ ] `deploy/Dockerfile`: add a `worker` target.
   - Only the worker's dependencies.
   - Non-root.
-  - `ENTRYPOINT` runs migrations and then the worker.
+  - `ENTRYPOINT` runs the worker. `pgq` is in the image, so the same image
+    runs `pgq upgrade` as the schema step.
   - The portal target stays as it is.
 - [ ] CI:
   - Build the worker image on main and push it to
@@ -619,14 +614,19 @@ plain manifest.
   a delivery. The worker port is published on `127.0.0.1` only.
 - [ ] `examples/kubernetes/stafett-worker.yaml`: Secret (`DATABASE_URL`,
   `STAFETT_SIGNING_SECRET`, `STAFETT_LICENSE_KEY`), a Deployment with 1
-  replica, and a `ClusterIP` Service for the API. No Ingress: the API has
-  no auth (ADR 0004). The quickstart path.
+  replica with an init container running `pgq upgrade`, and a `ClusterIP`
+  Service for the API. No Ingress: the API has no auth (ADR 0004). The
+  quickstart path.
 - [ ] `deploy/helm/stafett-worker/`: a small chart for real installs.
   - Values: image tag, replicas, an existing Secret name or inline values
     for the DSNs, signing secret, and license key, an optional
     `LISTENER_DATABASE_URL`, resources, Service type (default
     `ClusterIP`).
+  - A `pre-install,pre-upgrade` hook Job runs `pgq upgrade` with
+    `PGQUEUER_SCHEMA=stafett` and `PGQUEUER_CHANNEL=stafett_ch_pgqueuer`
+    before the Deployment rolls (ADR 0004). A failed Job fails the release.
   - No Ingress template until opt-in auth exists.
+
   - Renders the same Secret, Deployment, and Service as the plain manifest;
     a CI `helm template` check keeps the two in step.
   - Publishing the chart (OCI on ghcr) is externally visible: confirm the
@@ -758,7 +758,7 @@ without a milestone.
 | 17 | Rate-limit unauth API | **Absorb (E5)**: the usage endpoint, per key |
 | 18 | Split impersonation flag | **Keep (E5)** |
 | 19 | 100% coverage on auth files | **Keep (E5)**: add license verification |
-| 20 | Numbered forward migrations | **Absorb (E1)**: the data plane does it from day one |
+| 20 | Numbered forward migrations | **Close**: `pgq upgrade` owns the data plane schema (ADR 0004) |
 | 21 | Minimum docs set | **Absorb (E7)** |
 | 22 | Pricing page defects | **Close**: the pricing page is removed in E4. P1 rebuilds it. |
 | 23 | Abuse controls for live delivery | **Close**: customers deliver from their own infrastructure |

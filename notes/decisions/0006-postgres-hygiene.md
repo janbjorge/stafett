@@ -36,9 +36,10 @@ rules and drops the examples.
    - Half-open ranges (`>= a AND < b`) for anything time-like, never
      `BETWEEN`.
    - Lower-case unquoted identifiers. No rules, no table inheritance.
-2. **The vendored pgqueuer DDL is exempt.** It is `pgq sql install` output,
-   reproduced verbatim so that regenerating it stays a copy. Its `BIGSERIAL`
-   keys and its `count` column are upstream's call. A fix belongs upstream.
+2. **pgqueuer's schema is exempt.** `pgq upgrade` creates it (ADR 0004).
+   Its `BIGSERIAL` keys and its `count` column are upstream's call. A fix
+   belongs upstream.
+
 3. **A primary key is one column, never a tuple.** It is either a
    domain-minted identifier, a `BIGINT GENERATED ALWAYS AS IDENTITY`, or a
    single natural column. Whatever combination makes a row unique becomes a

@@ -44,8 +44,15 @@ no SQL functions, views, or roles: replay, cancel, and monitoring are
 pgqueuer's `pgq` tools. ADR 0001 and 0004 (renamed), the model, the plan,
 and epics E1, E2, E4, ES, E6, E7 are rewritten to match.
 
-**Next action:** E1, the data-plane schema and migration runner
-(`self-host-epics.md`, E1).
+**Schema install (2026-10-24):** no vendored SQL and no Stafett migration
+runner. `pgq upgrade` with `PGQUEUER_SCHEMA=stafett` installs and upgrades
+the data plane; the Helm chart runs it as a hook Job (ADR 0004). E1's tests
+are in `backend/tests/dataplane/`. Found on the way: the orjson jsonb codec
+on Stafett's connections double-encodes pgqueuer's `headers` (E1 notes, fix
+in E2).
+
+**Next action:** E1 privileges row for E6's matrix, then E2
+(`self-host-epics.md`).
 
 **Open:** `notes/` holds pricing and competitive analysis. The repo is
 private, so nothing to do now; decide before it is ever made public.
@@ -58,7 +65,8 @@ The epics' "Done when" lines are the gates. Tick an epic here when its done
 criteria hold, with the date and the commit.
 
 - [ ] E0 Decide and freeze
-- [ ] E1 Data plane schema and migrations
+- [ ] E1 Data plane schema (`pgq upgrade`)
+
 
 - [ ] E2 Worker: enqueue API and delivery
 - [ ] E3 Worker license key and usage reporting

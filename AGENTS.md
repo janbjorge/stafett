@@ -50,10 +50,16 @@ throwaway `postgres:17` testcontainer and need a running Docker daemon.
   `http/` (delivery transport, signing), `persistence/`, `web/` (portal:
   Jinja2 + htmx), `email/`, `api/` (hosted HTTP API, cut in E4).
 - `backend/src/stafett/app.py` — composition root.
-- `backend/migrations/` — `0001_schema.sql`: pgqueuer's DDL vendored between
-  the generated markers (regenerate, never hand-edit), then Stafett's tables.
-  Data-plane migrations append from E1 on: customer databases cannot be wiped.
-- `docs/` is public. `notes/` is internal and never published.
+- `backend/migrations/` — the web interface's (portal's) schema,
+  `0001_schema.sql`, applied by `persistence/schema.py`. Pre-alpha: edit in
+  place. E4 drops the hosted relay's tables from it (pgqueuer's, jobs, API
+  tokens, billing); accounts and logins stay.
+  The data plane (customer installs) has no SQL files: `pgq upgrade` with
+  `PGQUEUER_SCHEMA=stafett` installs and upgrades it (ADR 0004).
+- `backend/tests/dataplane/` — the data plane against a customer-shaped
+  database: `pgq upgrade`, coexistence, and pgqueuer's operator tools.
+- `docs/`
+ is public. `notes/` is internal and never published.
 
 ## House rules
 

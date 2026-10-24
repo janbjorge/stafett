@@ -58,13 +58,13 @@ All objects live in one schema, `stafett`. pgqueuer's objects go there through
 `pgqueuer/domain/settings.py`, `DBSettings.db_schema`). A customer's own
 pgqueuer in `public` does not collide. The NOTIFY channel is database-global,
 so it is set explicitly: `PGQUEUER_CHANNEL=stafett_ch_pgqueuer`, for both
-the install SQL and the worker.
+`pgq upgrade` and the worker.
 
 | Object | Owner | Role |
 |---|---|---|
-| `stafett.pgqueuer` | pgqueuer (vendored DDL) | One row per live job: queued, picked, or failed (held). **Deleted on success.** |
+| `stafett.pgqueuer` | pgqueuer (`pgq upgrade`) | One row per live job: queued, picked, or failed (held). **Deleted on success.** |
 | `stafett.pgqueuer_log` | pgqueuer | Append-only lifecycle: enqueue, every attempt, replay. The only history once a job succeeds. |
-| `stafett.schema_version` | Stafett | Applied migration numbers. |
+
 | `stafett.usage` | Stafett | One row per 5-minute bucket with activity (see "Usage buckets"). The worker increments it outside the engine's transaction, the same meter semantics as ADR 0002. |
 | `stafett.workers` | Stafett | One heartbeat row per worker replica, pruned after 1 h. Gives the report its replica count (E3). |
 

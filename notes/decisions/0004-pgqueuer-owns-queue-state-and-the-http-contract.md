@@ -24,10 +24,13 @@ server. Stafett does not rebuild them.
 1. **pgqueuer on Postgres is the only queue engine.** No Redis, no second
    stateful system. Pin pgqueuer (`>=1.6`). Redis was evaluated and rejected
    in old ADR 0030.
-2. **The engine's schema is vendored.** Generate it with
-   `PGQUEUER_SCHEMA=stafett PGQUEUER_CHANNEL=stafett_ch_pgqueuer uv run
-   --frozen pgq sql install` and keep it verbatim between markers. Regenerate,
-   never hand-edit. The vendored DDL is exempt from house SQL rules.
+2. **pgqueuer installs and upgrades its own schema.** Stafett ships no SQL
+   for the engine. `pgq upgrade`, run with `PGQUEUER_SCHEMA=stafett` and
+   `PGQUEUER_CHANNEL=stafett_ch_pgqueuer`, creates the schema on an empty
+   database and converges an older one onto the pinned release. It holds its
+   own advisory lock and is a no-op when nothing changed. The Helm chart runs
+   it as a `pre-install,pre-upgrade` hook Job; compose runs it as a one-shot
+   service before the worker.
    - Every object lives in schema `stafett`, so a customer's own pgqueuer in
      `public` does not collide.
    - The NOTIFY channel is database-global, so it is always set explicitly
@@ -76,21 +79,20 @@ server. Stafett does not rebuild them.
    install that never sets it keeps working unchanged. The handler takes
    the caller through one dependency, so adding auth touches one place.
    Until then the docs tell users to keep the port off the public internet.
-10. **Migrations are numbered and append-only from here.** Customer
-    databases cannot be wiped, so editing an applied file is banned. The
-    runner holds `pg_advisory_lock`, records versions in
-    `stafett.schema_version`, applies each missing file in its own
-    transaction, and refuses a database newer than the image. A pgqueuer
-    upgrade ships as our own numbered file.
+10. **No Stafett migration runner.** Customer databases cannot be wiped, so
+    schema changes go through `pgq upgrade`, never a hand-written file.
+    How E3's own tables (usage buckets, worker heartbeat) are created is
+    decided in E3.
 
 ## Consequences
 
-- One owner per fact: the engine. Stafett adds `stafett.schema_version`,
-  `stafett.usage`, and the worker heartbeat table, never a job table.
+- One owner per fact: the engine. Stafett adds at most usage and worker
+  heartbeat tables (E3), never a job table.
 - Successful jobs leave the queue table. After that, `pgqueuer_log` is the
   only history, and intermediate attempts carry only a reason string.
-- Upgrading pgqueuer means regenerating the DDL, reading `pgq sql upgrade`,
-  shipping a numbered migration, and passing the delivery tests.
+- Upgrading pgqueuer means bumping the pin, reading `pgq upgrade --plan`
+  against the previous release's schema, and passing the delivery tests.
+  The customer's next `helm upgrade` applies the delta.
 - Callers in any language need only an HTTP client.
 - Enqueue is not atomic with the caller's own writes (ADR 0001). SQL enqueue
   inside the caller's transaction may come later as an addition.

@@ -48,14 +48,15 @@ We do not claim transactional enqueue (ADR 0001).
    environment variables only: `DATABASE_URL`, optional
    `LISTENER_DATABASE_URL`, `STAFETT_SIGNING_SECRET`, `STAFETT_LICENSE_KEY`,
    and the retry/timeout settings.
-3. **Schema install and upgrade.** The worker applies numbered SQL files at
-   startup:
-   - It holds `pg_advisory_lock`, so only one replica migrates.
-   - It records versions in `stafett.schema_version`.
-   - pgqueuer objects go into the `stafett` schema through `PGQUEUER_SCHEMA`
-     (verified in `pgqueuer/domain/settings.py`). This avoids clashing with a
+3. **Schema install and upgrade.** pgqueuer's own `pgq upgrade`, run by a
+   Helm `pre-install,pre-upgrade` hook Job (a one-shot service in compose).
+   Stafett ships no SQL and no migration runner (ADR 0004):
+   - It creates everything on an empty database, is a no-op on a current
+     one, and holds its own advisory lock.
+   - pgqueuer objects go into the `stafett` schema through `PGQUEUER_SCHEMA`,
+     with `PGQUEUER_CHANNEL=stafett_ch_pgqueuer`. This avoids clashing with a
      customer's own pgqueuer.
-   - Migrations append from here on. Editing `0001` in place ends here.
+
 4. **Packaging.** A container image on ghcr, a `docker-compose.yml` example,
    a plain Kubernetes manifest (one Secret, one Deployment) for the
    quickstart, and a small Helm chart for real installs.
@@ -100,7 +101,8 @@ is visible. Only billing is deferred (2026-10-24).
 | Epic | Scope |
 |---|---|
 | E0 | Decide and freeze (ADRs 0001, 0002) |
-| E1 | Data plane schema and migrations |
+| E1 | Data plane schema (`pgq upgrade`) |
+
 | E2 | Worker: enqueue API and delivery |
 | E3 | Worker license key and usage reporting |
 | E4 | Cut the hosted job relay and billing |
@@ -135,9 +137,9 @@ through Polar.
 - **Load on the customer's primary database.** Queue churn adds autovacuum
   work. Document the expected rate band (hundreds per second) and fillfactor
   advice.
-- **pgqueuer upgrades.** pgqueuer's schema upgrades have to run inside our
-  versioned runner. Pin pgqueuer, and ship its upgrade SQL as our own
-  numbered file.
+- **pgqueuer upgrades.** `pgq upgrade` converges the customer's schema
+  onto the pinned release from the Helm hook. Pin pgqueuer, and read
+  `pgq upgrade --plan` against the previous release before bumping it.
 - **The need may be library-sized.** Many DIY outbox-to-webhook repos exist.
   The validation gate is what answers this.
 - **An unauthenticated API is an open relay inside the network.** Anyone who
