@@ -2,17 +2,17 @@
 
 **Not legal advice.** Draft only, written by the engineering side to unblock a
 soft/free-tier launch. Have a Norwegian technology lawyer review before any
-paid tenant or GA (same requirement as `abuse-and-liability.md:5-6`). Do not
+paid tenant or GA (same requirement as `abuse-and-liability.md:5-6` (at commit `a576927`)). Do not
 represent these to customers as final.
 
-Companion to `abuse-and-liability.md` (control #7, AUP + indemnity + unilateral
+Companion to `abuse-and-liability.md` (at commit `a576927`) (control #7, AUP + indemnity + unilateral
 suspension) and `gdpr.md` (subject rights, retention). Drafted 2026-08-09.
 
 ## Contact bundling decision — correction
 
 Earlier notes claimed ADR 0034 "named four separate mailboxes (`abuse@`,
 `security@`, `legal@`, `privacy@`)". Re-read of
-`notes/decisions/0034-delivery-attribution-headers.md` in full: it never
+`notes/decisions/0034-delivery-attribution-headers.md` (at `a576927`; now ADR 0054) in full: it never
 names four mailboxes. It ships one `/abuse` contact page/address. The "four"
 comes from `abuse.html`'s "Security and legal" section
 (`backend/src/stafett/adapters/web/templates/abuse.html:124-132`), which

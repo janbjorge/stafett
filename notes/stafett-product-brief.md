@@ -1,7 +1,9 @@
 # Stafett — Product Brief
 
-> **Superseded product direction:** ADR 0024 makes the hosted relay the product.
-> The self-host-first thesis below remains research context, not current scope.
+> **Partly current again (2026-10-24):** ADR 0050 returns to a self-hosted
+> product, but enqueue is SQL inside the customer's transaction, not
+> `POST /enqueue`. Scope lives in `self-host-mvp-plan.md`; §6 below is the
+> old HTTP-first MVP. The personas, §8 metrics, and the kill rule still hold.
 
 **Status:** Pre-build. Domain secured (`stafett.dev`), name provisional pending spelling test.
 **Date:** August 2026

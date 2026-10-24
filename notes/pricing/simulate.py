@@ -20,7 +20,7 @@ Sections:
   5. Sensitivity: does anything flip when the load-bearing assumptions move
 
 The dedicated-Postgres-per-customer analysis (ADR 0004's paid tier, refuted)
-is recorded in notes/dedicated-pg-scaling.md and the README; the code that
+is recorded in notes/dedicated-pg-scaling.md (at commit a576927) and the README; the code that
 produced it lives on as model.dedicated_cogs_per_tenant.
 """
 

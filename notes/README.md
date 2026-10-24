@@ -1,31 +1,30 @@
 Internal planning. Tracked in git, but not published to the docs site or
 linked from the public README.
 
-- `stafett-product-brief.md` — product scope, personas, MVP, launch
+- `roadmap.md` — current state: the **Session handoff** block at the top and
+  the MVP gates
+- `self-host-mvp-plan.md` — the self-hosted MVP: scope, what is out, the
+  validation gate
+- `self-host-model.md` — the self-hosted model: SQL contract, envelope,
+  worker, license keys, usage buckets, portal
+- `self-host-epics.md` — epics E0-E8 with actions and done criteria
+- `decisions/` — ADRs 0050 onward; `decisions/README.md` is the index and
+  maps the deleted 0001-0049 to their successors
+- `data-model.md` — the hosted storage layer; E1 rewrites it for the
+  `stafett` schema
+- `stafett-product-brief.md` — original product brief: personas, metrics,
+  the 90-day kill rule
 - `pgqueuer-strategy-dossier.md` — market research / competitive map
 - `stafett-vs-brokers.md` — positioning vs RabbitMQ/Kafka/QStash: where
   transactional enqueue wins, where brokers genuinely do
-- `dedicated-pg-scaling.md` — finding: ADR 0004's dedicated-Postgres paid
-  tier does not scale; superseding ADR pending
-- `hosted-pivot-risks.md` — risks of the ADR 0024 hosted pivot; lost
-  differentiators, surviving use-cases, BYO-database hybrid idea
-- `gdpr.md` — Stafett as a processor: what personal data the schema holds,
-  the Art 9 fork, transfers, findings against the code, open items
-- `abuse-and-liability.md` — can we be held accountable for what customers
-  push through us: ehandelsloven safe harbours, straffeloven § 206/§ 15
-  complicity, DSA and NIS2 status, and the ranked control list
-- `tier1-legal-drafts.md` — draft ToS/Privacy Policy text for the pre-signup
-  minimum, contact-mailbox bundling decision, cookie-consent assessment
-- `data-model.md` — the storage layer: tables and relationships, ownership
-  split with pgqueuer, derived status, triggers, indexes
-- `domain-model.md` — the system design doc: participants and the promise
-  model, use-case tables, lifecycle with per-transition triggers, C4 views,
-  key design decisions, invariants, known blur, open questions. Its section
-  skeleton is the template for future design docs (participants → use cases
-  → runtime flow → model → state machine → decisions → questions)
-- `roadmap.md` — phased build plan, plus the **Session handoff** section at the
-  top that tracks current state, the open blocker, and the next action
-- `decisions/` — ADRs, numbered and append-only
+- `pricing/` — the metered cost model; the price reference for the deferred
+  paid version
+- `gdpr.md`, `tier1-legal-drafts.md` — written for the hosted relay; E7
+  rewrites them for a portal that holds emails and usage counts only
+
+Hosted-only notes (abuse and liability, dedicated-Postgres scaling, hosted
+pivot risks, the domain model) were deleted on 2026-10-24. Read them at
+commit `a576927`.
 
 These files contain competitive analysis and monetization thinking. They live
 in the repo so plans and code review together, which means anyone with repo

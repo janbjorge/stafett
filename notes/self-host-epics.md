@@ -58,14 +58,13 @@ E0 decide ─┬─► E1 data plane SQL ─► E2 worker delivery ─┬─► 
     be wiped.
   - The portal database stays pre-alpha (edit `0001` in place) until it
     has users.
-- **Telemetry:** the worker has no Logfire. The portal keeps Logfire (ADR
-  0044).
+- **Telemetry:** the worker has no Logfire. The portal keeps Logfire (ADR 0057).
 - **House rules stay in force.** Each epic that changes an invariant updates
   AGENTS.md in the same commit:
   - commit to main
   - triple-quoted SQL
   - a test for every delivery path
-  - at-least-once copy (ADR 0031)
+  - at-least-once copy (ADR 0052)
 
 ---
 
@@ -79,13 +78,14 @@ any code moves.
 
 **Actions:**
 - [ ] `git tag hosted-final` on main and push the tag. This is an
-  externally visible step, so preview it first.
-- [ ] ADR 0050, "Self-hosted on the customer's Postgres":
-  - It supersedes ADRs 0024 and 0026.
-  - It suspends ADRs 0017, 0039, and 0049 until the paid version: billing
-    is deferred.
-  - It amends ADR 0036 (no Stafett job table), ADR 0032 (hop dropped),
-    and ADR 0004 (no shared tier).
+  externally visible step, so preview it first. Declined for now
+  (2026-10-24); commit `a576927` is the recovery point until it exists.
+- [x] ADR reset (2026-10-24): ADRs 0001-0049 deleted and merged into
+  0050-0058. `notes/decisions/README.md` maps each old number to its
+  successor.
+- [x] ADR 0050, "Self-hosted on the customer's Postgres":
+  - It replaces the hosted ADRs (0024, 0026, 0004, 0033, ...).
+  - Billing is deferred to ADR 0058.
   - It records the MVP's invariants:
     - Delivery depends only on the customer's Postgres and the
       destination.
@@ -95,7 +95,7 @@ any code moves.
   whole repository. A free, self-hosted tool needs an OSI license to be
   adopted. A later paid version can still add a proprietary portal beside it.
   This replaces `LICENSE` and closes #14.
-- [ ] ADR 0051, "License keys and usage reporting": the contract between E3
+- [x] ADR 0051, "License keys and usage reporting": the contract between E3
   and E5, specified tightly enough that each side can build against it
   separately.
   - JWT EdDSA, pinned, with claims (model doc). Every tier needs a key.
@@ -242,7 +242,7 @@ tenant.
   Retry and DLQ both use it, and the `stafett.dead` view shows it.
 - [ ] Headers: drop the tenant id header that `domain/jobs/models.py` sends
   to destinations, and check the header policy for other hosted-only
-  headers. Keep the Standard Webhooks headers (ADR 0016).
+  headers. Keep the Standard Webhooks headers (ADR 0052).
 - [ ] `STAFETT_BLOCK_PRIVATE_URLS` defaults to `false`, and `url_safety`
   runs only when it is on.
 - [ ] Settings: a `WorkerSettings` with only the worker's variables (model
@@ -297,7 +297,7 @@ reports usage without ever touching delivery.
   - Flush every 10 s:
     `INSERT ... ON CONFLICT (bucket_start) DO UPDATE SET attempts = stafett.usage.attempts + EXCLUDED.attempts, ...`.
   - A crash loses at most one flush interval. That undercount is
-    acceptable (ADR 0039 semantics).
+    acceptable (ADR 0051 semantics).
   - The `UsageMeterPort` stays. Its adapter changes from per-tenant rows
     in our database to `stafett.usage` in the customer's.
 - [ ] Report loop:
@@ -384,7 +384,7 @@ needed, once E1 and E2 are green. The portal stays.
   - The `/pricing` page and the billing parts of `tokens_billing.py`.
 
   All of it is recoverable from the tag when the paid version starts.
-- [ ] Delete hop and tenant identity for destinations (ADR 0032 code).
+- [ ] Delete hop and tenant identity for destinations (old ADR 0032, see ADR 0054).
 - [ ] Delete the tests for everything above. Update
   `test_security_invariants.py`'s route lists.
 - [ ] Delete `deploy/fly.api.toml`, and the `api` and `worker` services from
@@ -477,10 +477,9 @@ Code has 21 `Protocol` classes. There are 49 ADRs.
     dependency group.
   - Drop anything neither side imports.
 - [ ] S6: notes and ADRs.
-  - Move hosted-era notes to `notes/archive/hosted/`. That covers pricing,
-    the hosted pivot risks, roadmap gates, and the brand and site notes.
-  - Add `notes/decisions/README.md`, an index listing each ADR as active,
-    superseded, or archived.
+  - Hosted-era notes were deleted on 2026-10-24 (read them at `a576927`).
+    Re-check what is left: pricing, the brand and site notes.
+  - `notes/decisions/README.md` exists (2026-10-24); keep it current.
   - Rewrite AGENTS.md to the target length: overview, commands, five or so
     invariants, and style. Everything else links to an ADR.
 - [ ] S7: measure.
@@ -540,11 +539,11 @@ what exists.
   - Server-rendered SVG. SVG attributes are not inline styles, so this
     fits the strict CSP (verify with the CSP test).
   - Delivered, retried, and dead are stacked.
-  - CSRF and the session guard as today (ADR 0041).
+  - CSRF and the session guard as today (ADR 0057).
   - Update `test_security_invariants.py`.
 - [ ] Usage endpoint `POST /v1/usage`:
   - Runs on the API origin, served from the web process through
-    `hosts.py`. That keeps one deployable and leaves ADR 0047's origin
+    `hosts.py`. That keeps one deployable and leaves ADR 0057's origin
     split intact.
   - Verifies the bearer key with the shared verifier, then rejects a
     revoked key with 401.
@@ -559,7 +558,7 @@ what exists.
     the login-token sweep, or with a daily job.
   - Rate-limited per key. This absorbs #17.
 - [ ] Operator overview (staff only, behind the existing operator login,
-  ADR 0022). These are the insight metrics. Per account:
+  ADR 0057). These are the insight metrics. Per account:
   - email and signup date
   - keys
   - active installs (keys that reported in the last 7 days)
@@ -662,7 +661,7 @@ registration.
   transactional enqueue), the quickstart from E6, and a link to register.
 - [ ] Landing page:
   - Self-hosted copy, "free during beta".
-  - "Typically once", at-least-once (ADR 0031).
+  - "Typically once", at-least-once (ADR 0052).
   - A register call to action.
   - Remove the hosted and pricing copy.
 - [ ] `docs/getting-started.md`: register, copy the key, run the worker,
@@ -815,7 +814,7 @@ What P0 reverses or changes, so it must be decided deliberately:
    - The last good validation is cached in `stafett.license`.
    - An invalid key logs errors and keeps delivering (invariant 2).
    - This drops the hard startup gate for anything but a missing key.
-2. **ADR 0049's rule "Stafett owns the meter, never ingest attempts as
+2. **ADR 0058's rule "Stafett owns the meter, never ingest attempts as
    Polar events" is reversed.**
 3. **The relay is needed because Polar's event ingestion requires an
    organization access token.** That token must never ship in a customer's
@@ -840,11 +839,11 @@ already collects.
 
 **Actions:**
 - [ ] Settle the self-hosted price (model doc, open decision 1).
-- [ ] Restore the billing domain from `hosted-final` (`domain/billing.py`,
+- [ ] Restore the billing domain from `hosted-final` (or `a576927`) (`domain/billing.py`,
   `PriceBook`, `BillingSnapshot`). `BillingPort.state` sums
   `stafett_license_usage` across an account's keys.
 - [ ] Billing writer (#26): Polar checkout, the webhook into
-  `apply_entitlement`, and period rollover (ADR 0049).
+  `apply_entitlement`, and period rollover (ADR 0058).
 - [ ] Free allowance handling (model "Enforcing the free allowance"):
   - At 1×, a banner and one email per period.
   - At 2×, the account is marked `past_due`.

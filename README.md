@@ -8,7 +8,6 @@ queue.
 
 ## Repo layout
 - `backend/`  — the HTTP server + delivery engine (Python, pgqueuer)
-- `frontend/` — dashboard UI
 - `docs/`     — public documentation
 - `notes/`    — internal strategy & planning (see notes/README.md)
 - `deploy/`   — Dockerfile, Fly.io config (`fly.toml`)

@@ -1,8 +1,8 @@
 # Self-hosted MVP plan
 
 **Date:** 2026-10-24
-**Status:** proposal. Becomes binding once ADR 0050 is accepted.
-**Supersedes, if accepted:** ADR 0024 (hosted relay is the product), ADR 0026 (proprietary source).
+**Status:** binding; ADR 0050 accepted 2026-10-24. It replaces the hosted
+ADRs 0024 (hosted relay is the product) and 0026 (proprietary source).
 
 ## The product in one sentence
 
@@ -36,7 +36,7 @@ enqueue. No hosted competitor can offer it, because they are a separate system.
    - `stafett.replay(id bigint) RETURNS boolean` uses the same `UPDATE` as
      pgqueuer's `requeue_jobs`, plus the log row. Only `failed` rows qualify.
    - Views:
-     - `stafett.pending`: queued, picked, and retrying jobs.
+     - `stafett.jobs`: live and recent jobs with derived status.
      - `stafett.dead`: `status = 'failed'`, with the last error from the log.
      - `stafett.attempts`: reads the append-only log.
    - Access uses Postgres `GRANT`. There are no tokens and no accounts.
@@ -69,7 +69,7 @@ enqueue. No hosted competitor can offer it, because they are a separate system.
 ### Out (parked, not promised)
 
 - HTTP enqueue API and bearer API tokens.
-- The job dashboard. Park it on the `hosted-final` tag as a later paid
+- The job dashboard. Park it at commit `a576927` as a later paid
   feature.
 - Multi-tenancy, the `stafett_jobs` ledger, the SSE change feed, and rate
   limiting.

@@ -352,7 +352,7 @@ def dedicated_cogs_per_tenant(
     dedicated case that still works.
 
     Not exercised by simulate.py anymore: the dedicated-per-tenant shape is
-    refuted and the finding is recorded in notes/dedicated-pg-scaling.md and
+    refuted and the finding is recorded in notes/dedicated-pg-scaling.md (at commit a576927) and
     the README. Kept so those numbers stay reproducible from code.
     """
     provisioned_gb = max(

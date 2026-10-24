@@ -2,10 +2,10 @@
 
 **Date:** 2026-08-08
 **Status:** analysis, no decision. ADRs are append-only, so this lives beside them.
-**Refers to:** ADR 0004 (tenancy tiers, refuted in `notes/dedicated-pg-scaling.md`),
+**Refers to:** ADR 0004 (tenancy tiers, refuted in `notes/dedicated-pg-scaling.md` (at commit `a576927`)),
 ADR 0011 (1 MiB payload cap), ADR 0017 (deferred billing),
 ADR 0024 (hosted relay is the product), ADR 0030 (pgqueuer stays),
-`notes/hosted-pivot-risks.md`
+`notes/hosted-pivot-risks.md` (at commit `a576927`)
 
 ## The whole price, one sentence
 
@@ -42,7 +42,7 @@ model, not just a report.
 
 Everything below is produced by that script, with one exception: the
 refutation of dedicated Postgres per paying customer is recorded in
-`notes/dedicated-pg-scaling.md` and no longer re-run. The code that produced
+`notes/dedicated-pg-scaling.md` (at commit `a576927`) and no longer re-run. The code that produced
 it is kept as `model.dedicated_cogs_per_tenant`.
 
 ---
@@ -192,7 +192,7 @@ each way:
 If real throughput is half the assumption, the $8 rate is underwater at fleet
 scale. Benchmark pgqueuer on a Basic cell before publishing a price. The
 shared-vs-dedicated conclusion is not exposed to this; see
-`notes/dedicated-pg-scaling.md`.
+`notes/dedicated-pg-scaling.md` (at commit `a576927`).
 
 The other assumptions all lean in the direction that makes cost look higher:
 storage amplification 1.6x, provisioning headroom 2x, peak-to-mean 4x, target
@@ -268,7 +268,7 @@ each, not 50,000 messages.
 
 Nothing is decided here, but the numbers point at:
 
-- ADR 0004's paid tier is refuted (`notes/dedicated-pg-scaling.md`). Shared
+- ADR 0004's paid tier is refuted (`notes/dedicated-pg-scaling.md` (at commit `a576927`)). Shared
   cells for paid; dedicated becomes a priced enterprise SKU.
 - ADR 0030's fairness schedule moves. With paying tenants on shared cells,
   noisy neighbours affect paying customers, so dispatch fairness is a
