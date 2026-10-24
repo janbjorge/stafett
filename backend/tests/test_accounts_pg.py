@@ -28,8 +28,9 @@ from stafett.domain.accounts import (
     new_login_token_id,
 )
 from stafett.domain.auth import digest_secret
+from stafett.domain.clock import utcnow
 from stafett.domain.email import EmailAddress, normalize_email
-from stafett.domain.jobs.models import new_tenant_id, utcnow
+from stafett.domain.tenants import new_tenant_id
 
 ADDRESS = EmailAddress("person@example.com")
 

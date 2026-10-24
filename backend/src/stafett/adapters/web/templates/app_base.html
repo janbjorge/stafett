@@ -1,47 +1,17 @@
 {% extends "base.html" %}
 
-{#
-  Control-plane shell: 220px sidebar plus main column.
-
-  The whole body subscribes to the job change feed once. Filter-independent
-  regions swap themselves straight from the SSE payload; filter-dependent
-  tables listen for the same event and refetch their own fragment, since the
-  server cannot know each client's active filter or page.
-#}
+{# Control-plane shell: 220px sidebar plus main column. #}
 
 {% block title %}{{ page_title }} · Stafett{% endblock %}
 
-{% block head %}
-{#
-  Prefetch job-detail pages the operator is about to open. This lives in the
-  shell rather than on the detail page because the payoff is on the ledger and
-  the DLQ, where every row links to one. `moderate` fires on hover, so only
-  rows actually being considered are fetched.
-
-  This is a JSON data block, not executable script; the CSP allows it via
-  'inline-speculation-rules' and nothing more.
-#}
-<script type="speculationrules">
-{"prefetch":[{"where":{"href_matches":"/jobs/*"},"eagerness":"moderate"}]}
-</script>
-{% endblock %}
-
-{#
-  `url_for_events` is None where no Postgres listener backs the SSE endpoint (the
-  in-memory dev app). Advertising sse-connect there would just reconnect to a 501
-  forever, so the shell omits it and the fragments fall back to the short polling
-  interval `macros.live_trigger` picks for exactly that case.
-#}
-{% block body_attrs %}{% if url_for_events %} hx-ext="sse" sse-connect="{{ url_for_events }}"{% endif %} hx-boost="true"{% endblock %}
+{% block body_attrs %} hx-boost="true"{% endblock %}
 
 {% block body %}
 <div class="shell">
   <nav class="sidebar">
     {#
       The wordmark is the way back to the public site, which is a different
-      origin (ADR 0008) and so cannot be a root-relative path. Overview owns
-      the dashboard root just below, so pointing the brand there too would be
-      two links to one page and no link to `stafett.dev` at all.
+      origin (ADR 0008) and so cannot be a root-relative path.
 
       `hx-boost="false"` because the body boosts every link: htmx runs with
       `selfRequestsOnly`, so a boosted cross-origin GET is refused outright and
@@ -50,15 +20,6 @@
     #}
     <a class="brand" href="{{ site_url() }}" hx-boost="false">STAFETT</a>
     <div class="navgroup">
-      <a class="navitem{{ ' active' if active == 'overview' }}" href="/">Overview</a>
-      <a class="navitem{{ ' active' if active == 'jobs' }}" href="/jobs">Jobs</a>
-      {# The badge fragment is the swap target itself, so it must not be
-         wrapped: a wrapper would leave two elements sharing one id. #}
-      <a class="navitem{{ ' active' if active == 'dlq' }}" href="/dlq">
-        DLQ
-        {% include "fragments/dlq_badge.html" %}
-      </a>
-      <a class="navitem{{ ' active' if active == 'tokens' }}" href="/tokens">Tokens</a>
       <a class="navitem{{ ' active' if active == 'profile' }}" href="/profile">Profile</a>
     </div>
     <div class="sidebar-foot">
@@ -78,6 +39,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{{ static('vendor/htmx-ext-sse.js') }}" defer></script>
 <script src="{{ static('app.js') }}" defer></script>
 {% endblock %}

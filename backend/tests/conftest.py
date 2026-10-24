@@ -8,12 +8,11 @@ from collections.abc import AsyncIterator
 from urllib.parse import quote, urlparse, urlunparse
 
 import asyncpg
-import pytest
 import pytest_asyncio
 from testcontainers.core.container import DockerContainer
 from testcontainers.core.wait_strategies import HealthcheckWaitStrategy
 
-from stafett.adapters.persistence.schema import install_jobs_schema
+from stafett.adapters.persistence.schema import install_portal_schema
 
 
 class StafettPostgresContainer(DockerContainer):
@@ -114,11 +113,7 @@ async def postgres_container() -> AsyncIterator[str]:
 
 @pytest_asyncio.fixture(scope="session", loop_scope="session")
 async def migrated_db(postgres_container: str) -> AsyncIterator[str]:
-    """Template DB with the whole schema installed once per session.
-
-    One migration file covers both halves: pgqueuer's own tables are vendored
-    into it, so there is no separate engine install step.
-    """
+    """Template DB with the portal schema installed once per session."""
     parent = f"parent_{uuid.uuid4().hex}"
     admin_dsn = build_dsn_for(postgres_container, "/postgres")
     parent_dsn = build_dsn_for(postgres_container, f"/{parent}")
@@ -126,7 +121,7 @@ async def migrated_db(postgres_container: str) -> AsyncIterator[str]:
     async with asyncpg.create_pool(dsn=admin_dsn) as pool:
         await pool.execute(f"CREATE DATABASE {parent}")
 
-    await install_jobs_schema(parent_dsn)
+    await install_portal_schema(parent_dsn)
 
     yield parent_dsn
 
@@ -144,21 +139,3 @@ async def dsn(migrated_db: str) -> AsyncIterator[str]:
             yield build_dsn_for(migrated_db, f"/{child}")
         finally:
             await pool.execute(f'DROP DATABASE IF EXISTS "{child}" WITH (FORCE)')
-
-
-@pytest.fixture(autouse=True)
-def resolve_callback_hosts_to_public_ip(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Avoid real DNS in tests that use fictional callback hosts.
-
-    Literal private IPs and blocked hostnames are still rejected before resolve.
-    Tests that need a private resolution pass an explicit ``resolve=`` or
-    monkeypatch ``_resolve_ips`` themselves.
-    """
-
-    async def public_resolve(_host: str) -> list[str]:
-        return ["93.184.216.34"]
-
-    monkeypatch.setattr(
-        "stafett.domain.jobs.url_safety._resolve_ips",
-        public_resolve,
-    )

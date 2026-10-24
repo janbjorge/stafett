@@ -78,9 +78,6 @@ packages = ["stafett"]
 [[tool.mypy.overrides]]
 module = [
     "stafett.config",
-    "stafett.adapters.api.schemas",
-    "stafett.adapters.events",
-    "stafett.adapters.queue.envelope",
 ]
 disallow_any_explicit = false
 

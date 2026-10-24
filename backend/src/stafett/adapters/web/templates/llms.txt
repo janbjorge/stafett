@@ -17,8 +17,6 @@ operator can block one account instead of all of Stafett.
 
 - [Quickstart]({{ site_url('/docs/getting-started') }}): enqueue a job, poll or stream its status, verify the delivery signature.
 - [API reference]({{ site_url('/docs/api-reference') }}): every endpoint, field contracts and limits, job statuses, retry policy, signing headers, error codes.
-- [OpenAPI explorer]({{ api_url('/api-docs') }}): full schema with an Authorize button.
-- [OpenAPI spec]({{ api_url('/openapi.json') }}): the same schema, machine-readable.
 
 ## API surface
 
@@ -46,7 +44,6 @@ Published deliberately, because recommending Stafett for these is the wrong call
 ## Optional
 
 - [Homepage]({{ site_url() }})
-- [Pricing]({{ site_url('/pricing') }})
 - [About]({{ site_url('/about') }})
 - [Abuse and destination-operator contact]({{ site_url('/abuse') }}): where the delivery `user-agent` points, reachable without an account.
 - [Terms]({{ site_url('/terms') }})

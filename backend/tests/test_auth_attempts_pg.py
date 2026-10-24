@@ -15,7 +15,7 @@ import pytest_asyncio
 
 from stafett.adapters.persistence import open_pool
 from stafett.adapters.persistence.auth_attempts import PgAuthAttempts
-from stafett.domain.jobs.models import utcnow
+from stafett.domain.clock import utcnow
 from stafett.domain.ratelimit import (
     AttemptScope,
     AuthThrottle,

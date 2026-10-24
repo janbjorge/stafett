@@ -14,12 +14,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from stafett.adapters.email.local import MemoryEmailSender
-from stafett.adapters.persistence.accounts import (
-    MemoryAccountRepository,
-    MemoryLoginTokenRepository,
-)
-from stafett.adapters.queue import InMemoryBackend
-from stafett.app import Services, build_services, create_api_app, create_control_app
+from stafett.app import Services, build_services, create_control_app
 from stafett.config import get_settings
 
 BASE_URL = "https://stafett.test"
@@ -33,7 +28,6 @@ def _login_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setenv(
         "STAFETT_DATABASE_URL", "postgresql://u:p@localhost:5432/stafett"
     )
-    monkeypatch.setenv("STAFETT_SIGNING_SECRET", "whsec_test")
     monkeypatch.setenv("STAFETT_OPERATOR_PASSWORD", OPERATOR_PASSWORD)
     monkeypatch.setenv("STAFETT_SESSION_SECRET", SESSION_SECRET)
     monkeypatch.setenv("STAFETT_APP_BASE_URL", BASE_URL)
@@ -62,18 +56,6 @@ def _control(services: Services) -> TestClient:
         base_url="https://testserver",
         follow_redirects=False,
     )
-
-
-def _api(services: Services) -> TestClient:
-    """The API on its own origin, over the same services (ADR 0008)."""
-    return TestClient(
-        create_api_app(services), base_url="https://testserver", follow_redirects=False
-    )
-
-
-def _pair(email: MemoryEmailSender, **kwargs: object) -> tuple[TestClient, TestClient]:
-    services = build_services(email=email, **kwargs)  # type: ignore[arg-type]
-    return _control(services), _api(services)
 
 
 def _csrf_from(html: str) -> str:
@@ -300,84 +282,6 @@ def test_the_next_target_cannot_become_an_open_redirect(
     # is followed, so a forwarded email cannot carry it either.
     assert parse_qs(urlparse(link).query)["next"] == ["/"]
     assert client.get(link).headers["location"] == "/"
-
-
-# -------------------------------------------------------------- tenant scope
-
-
-def test_a_new_account_sees_its_own_empty_dashboard(email: MemoryEmailSender) -> None:
-    backend = InMemoryBackend()
-    staff, staff_api = _pair(email, queue=backend)
-    csrf = _csrf_from(staff.get("/login").text)
-    staff.post("/login", data={"password": OPERATOR_PASSWORD, "csrf": csrf})
-    staff_api.post("/enqueue", json={"url": "https://api.acme.dev/webhooks/ship"})
-    assert "api.acme.dev/webhooks/ship" in staff.get("/").text
-
-    customer = _client(email, queue=backend)
-    _log_in(customer, email)
-
-    # Same backend, different tenant: the staff session's job is not visible.
-    assert "api.acme.dev/webhooks/ship" not in customer.get("/").text
-
-
-def test_an_api_token_enqueues_into_the_account_that_created_it(
-    email: MemoryEmailSender,
-) -> None:
-    """The dashboard and the API have to agree on which tenant a session is."""
-    # Token enforcement on, as in every Postgres deployment: without it the API
-    # resolves to the default tenant no matter what token is presented.
-    client, api = _pair(email, require_api_token=True)
-    _log_in(client, email, "one@example.com")
-    token = _issue_api_token(client)
-
-    response = api.post(
-        "/enqueue",
-        json={"url": "https://api.acme.dev/webhooks/one"},
-        headers={"authorization": f"Bearer {token}"},
-    )
-
-    assert response.status_code == 202, response.text
-    assert "api.acme.dev/webhooks/one" in client.get("/").text
-
-
-def test_two_accounts_do_not_see_each_others_jobs(email: MemoryEmailSender) -> None:
-    backend = InMemoryBackend()
-    accounts = MemoryAccountRepository()
-    logins = MemoryLoginTokenRepository()
-
-    def customer() -> tuple[TestClient, TestClient]:
-        return _pair(
-            email,
-            queue=backend,
-            accounts=accounts,
-            login_tokens=logins,
-            require_api_token=True,
-        )
-
-    first, first_api = customer()
-    _log_in(first, email, "one@example.com")
-    first_api.post(
-        "/enqueue",
-        json={"url": "https://api.acme.dev/webhooks/one"},
-        headers={"authorization": f"Bearer {_issue_api_token(first)}"},
-    )
-    assert "api.acme.dev/webhooks/one" in first.get("/").text
-
-    second, _ = customer()
-    _log_in(second, email, "two@example.com")
-
-    # One queue, one account store, two tenants: neither sees the other.
-    assert "api.acme.dev/webhooks/one" not in second.get("/").text
-    assert "api.acme.dev/webhooks/one" in first.get("/").text
-
-
-def _issue_api_token(client: TestClient) -> str:
-    """Create an API token through the dashboard and return its one-time secret."""
-    csrf = _csrf_from(client.get("/tokens").text)
-    body = client.post("/tokens", data={"name": "test", "csrf": csrf}).text
-    match = re.search(r"(stf_[A-Za-z0-9_\-]+)", body)
-    assert match is not None, "the created secret was not rendered"
-    return match.group(1)
 
 
 # ------------------------------------------------------------- staff account

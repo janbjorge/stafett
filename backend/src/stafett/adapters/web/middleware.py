@@ -8,15 +8,9 @@ from __future__ import annotations
 
 import orjson
 from starlette.exceptions import HTTPException as StarletteHTTPException
-from starlette.middleware.gzip import GZipMiddleware
 from starlette.responses import Response
 from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
-
-from stafett.adapters.events import SSE_MEDIA_TYPE
-
-# Responses under this prefix are Server-Sent Events and must not be compressed.
-SSE_PATH_PREFIX = "/events/"
 
 STATIC_CACHE_CONTROL = "public, max-age=31536000, immutable"
 
@@ -35,10 +29,6 @@ DEFAULT_CACHE_CONTROL = "no-store"
 # from fonts.gstatic.com, so both need naming: style-src and font-src do not
 # inherit from each other. Neither can execute script.
 #
-# 'inline-speculation-rules' permits the <script type="speculationrules"> block
-# that prefetches job-detail pages. It allows that JSON block only; it does not
-# permit any executable inline script.
-#
 # Note that style-src also governs style *attributes*, so templates cannot use
 # inline styles either: dynamic sizing goes through CSS classes.
 FONT_STYLE_ORIGIN = "https://fonts.googleapis.com"
@@ -52,7 +42,7 @@ CONTENT_SECURITY_POLICY = "; ".join(
         "img-src 'self' data:",
         f"style-src 'self' {FONT_STYLE_ORIGIN}",
         f"font-src 'self' {FONT_FILE_ORIGIN}",
-        "script-src 'self' 'inline-speculation-rules'",
+        "script-src 'self'",
         "connect-src 'self'",
         "object-src 'none'",
         "frame-ancestors 'none'",
@@ -121,9 +111,8 @@ class RequestSizeLimitMiddleware:
     A declared ``Content-Length`` over the cap is refused without reading the
     body at all. A chunked body, or one whose declared length lies, is
     counted as it streams and cut off at the same threshold, which matters
-    because FastAPI buffers the whole body before any validator runs. The
-    semantic 1 MiB payload contract stays in the enqueue schema (ADR 0004);
-    this layer only shields the process.
+    because FastAPI buffers the whole body before any validator runs. This
+    layer only shields the process.
     """
 
     def __init__(self, app: ASGIApp, *, max_bytes: int = MAX_REQUEST_BYTES) -> None:
@@ -190,46 +179,6 @@ async def _send_too_large(send: Send) -> None:
         }
     )
     await send({"type": "http.response.body", "body": _TOO_LARGE_BODY})
-
-
-class SseSafeGZipMiddleware:
-    """Compress responses, but never an SSE stream.
-
-    Starlette's ``GZipMiddleware`` compresses a streaming body without flushing
-    per chunk, so an event-stream would sit in the compressor's buffer and the
-    client would never see a live update. The decision has to be made before the
-    response exists, so the response content-type is not available to key on:
-    only the request is.
-
-    Two request shapes are excluded. The dashboard stream lives under a known
-    path prefix. ``GET /jobs/{id}`` has no dedicated path: it serves JSON or a
-    stream depending on ``Accept``, and that header is the same thing the route
-    itself negotiates on, so keying on it here cannot disagree with the route.
-    """
-
-    def __init__(self, app: ASGIApp, *, minimum_size: int = 500) -> None:
-        self.app = app
-        self.compressed = GZipMiddleware(app, minimum_size=minimum_size)
-
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] == "http" and not _streams_events(scope):
-            await self.compressed(scope, receive, send)
-            return
-        await self.app(scope, receive, send)
-
-
-def _streams_events(scope: Scope) -> bool:
-    if str(scope.get("path", "")).startswith(SSE_PATH_PREFIX):
-        return True
-    for name, value in scope.get("headers", ()):
-        if name.lower() != b"accept":
-            continue
-        offered = value.decode("latin-1")
-        return any(
-            part.split(";", 1)[0].strip() == SSE_MEDIA_TYPE
-            for part in offered.split(",")
-        )
-    return False
 
 
 class ImmutableStaticFiles(StaticFiles):

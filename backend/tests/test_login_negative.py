@@ -31,7 +31,7 @@ from stafett.adapters.persistence.accounts import (
 from stafett.adapters.web import routes as web_routes
 from stafett.domain.accounts import LOGIN_SECRET_PREFIX
 from stafett.domain.auth import digest_secret
-from stafett.domain.jobs.models import utcnow
+from stafett.domain.clock import utcnow
 from tests.dashboard import (
     OPERATOR_PASSWORD,
     client,
@@ -349,8 +349,8 @@ def test_no_control_plane_action_is_reachable_without_a_session(
 
 def test_the_route_lists_are_not_empty() -> None:
     """A collector that found nothing would make both parametrized tests vacuous."""
-    assert len(_guarded_routes("GET")) >= 5
-    assert len(_guarded_routes("POST")) >= 5
+    assert len(_guarded_routes("GET")) >= 2
+    assert len(_guarded_routes("POST")) >= 1
 
 
 # ------------------------------------------------------------------ helpers

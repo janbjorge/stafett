@@ -28,7 +28,6 @@ def _origins(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setenv(
         "STAFETT_DATABASE_URL", "postgresql://u:p@localhost:5432/stafett"
     )
-    monkeypatch.setenv("STAFETT_SIGNING_SECRET", "whsec_test")
     monkeypatch.setenv("STAFETT_SITE_BASE_URL", SITE_ORIGIN)
     monkeypatch.setenv("STAFETT_APP_BASE_URL", APP_ORIGIN)
     monkeypatch.setenv("STAFETT_API_BASE_URL", API_ORIGIN)
@@ -147,22 +146,13 @@ def test_the_web_app_maps_each_configured_origin() -> None:
     assert router.routes["stafett.test"] is site
     assert router.primary is control
     assert router.default is site
-    # The API is its own service unless the preview passes one in.
     assert "api.stafett.test" not in router.routes
-
-
-def test_the_api_origin_is_mapped_only_when_a_preview_passes_one_in() -> None:
-    control, site = create_control_app(), create_site_app()
-    api = _named("api")
-    router = create_web_app(control=control, site=site, api=api)
-
-    assert router.routes["api.stafett.test"] is api
 
 
 def test_the_control_plane_wins_a_host_collision(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Unset site and API origins both fall back to the control plane's.
+    """An unset site origin falls back to the control plane's.
 
     A single-origin deployment must still reach the dashboard, so the fallback
     cannot let the site quietly take the host over.

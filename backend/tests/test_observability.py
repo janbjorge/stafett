@@ -2,47 +2,36 @@
 
 from __future__ import annotations
 
-import httpx2
 import pytest
 from fastapi.testclient import TestClient
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from opentelemetry.sdk.trace import TracerProvider
 from starlette.requests import Request
 
-from stafett.adapters.http import HttpxCallbackClient, StandardWebhooksSigner
 from stafett.adapters.observability import (
     EXCLUDED_URLS,
     TOKEN_ENV,
     _drop_request_arguments,
     configure_observability,
 )
-from stafett.app import create_api_app
-from stafett.domain.jobs.models import TenantId
+from stafett.app import create_control_app
 
 # W3C trace context, plus the response-side name OpenTelemetry defines for it.
 TRACE_HEADERS = frozenset({"traceparent", "tracestate", "traceresponse", "baggage"})
 
 
-def enqueue_request() -> Request:
-    return Request(
-        {"type": "http", "method": "POST", "path": "/enqueue", "headers": []}
-    )
+def login_request() -> Request:
+    return Request({"type": "http", "method": "POST", "path": "/login", "headers": []})
 
 
 def test_a_valid_request_records_none_of_its_arguments() -> None:
-    """The enqueue body is the destination, the forward headers, and the payload."""
+    """The login form carries an email and a password."""
     attributes: dict[str, object] = {
-        "values": {
-            "body": {
-                "url": "https://example.com/in?token=s3cret",
-                "headers": {"authorization": "Bearer downstream"},
-                "payload": {"email": "someone@example.com"},
-            }
-        },
+        "values": {"email": "someone@example.com", "password": "s3cret"},
         "errors": [],
     }
 
-    assert _drop_request_arguments(enqueue_request(), attributes) == {
+    assert _drop_request_arguments(login_request(), attributes) == {
         "validation_errors": []
     }
 
@@ -52,17 +41,17 @@ def test_a_rejected_request_records_where_it_failed_but_not_what_it_sent() -> No
         "values": {},
         "errors": [
             {
-                "type": "url_scheme",
-                "loc": ["body", "url"],
-                "msg": "URL scheme should be 'https'",
-                "input": "http://example.com/in?token=s3cret",
+                "type": "string_too_long",
+                "loc": ["body", "email"],
+                "msg": "String should have at most 254 characters",
+                "input": "s3cret@example.com",
             }
         ],
     }
 
-    recorded = _drop_request_arguments(enqueue_request(), attributes)
+    recorded = _drop_request_arguments(login_request(), attributes)
 
-    assert recorded == {"validation_errors": ["body.url: url_scheme"]}
+    assert recorded == {"validation_errors": ["body.email: string_too_long"]}
     assert "s3cret" not in repr(recorded)
 
 
@@ -79,37 +68,9 @@ def test_the_magic_link_route_is_never_a_span() -> None:
     assert "/login/verify" in EXCLUDED_URLS
 
 
-async def test_a_delivery_carries_no_trace_headers_to_the_destination() -> None:
-    """Trace and span ids are internal. A destination is a third party."""
-    sent: dict[str, str] = {}
-
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        sent.update(dict(request.headers))
-        return httpx2.Response(200)
-
-    provider = TracerProvider()
-    async with httpx2.AsyncClient(transport=httpx2.MockTransport(handler)) as http:
-        client = HttpxCallbackClient(
-            http,
-            StandardWebhooksSigner.from_secret(
-                "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"
-            ),
-        )
-        with provider.get_tracer("test").start_as_current_span("delivery"):
-            await client.post(
-                "https://hooks.example.com/in",
-                payload={},
-                headers={},
-                msg_id="job_1",
-                tenant_id=TenantId("ten_0123456789ab"),
-            )
-
-    assert not TRACE_HEADERS & sent.keys()
-
-
 def test_an_instrumented_response_carries_no_trace_headers() -> None:
     """Instrumentation must stay one-way: it reads requests, it writes nothing back."""
-    app = create_api_app()
+    app = create_control_app()
     FastAPIInstrumentor.instrument_app(app, tracer_provider=TracerProvider())
 
     response = TestClient(app).get("/health")

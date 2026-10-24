@@ -1,11 +1,8 @@
 {% extends "app_base.html" %}
 
 {#
-  Account, payment, and usage in one place (merged from the old standalone
-  billing page). Read-only where billing is concerned: there is no payment
-  provider wired up, so this page never starts a checkout or changes a plan.
-  Every number comes from the same meter the enqueue gate reads, so what is
-  shown here and what gets refused cannot drift apart.
+  The account. Keys and usage arrive here in E5; billing stays out of the MVP
+  (notes/self-host-epics.md, P1).
 #}
 
 {% block main %}
@@ -14,7 +11,6 @@
     <div class="eyebrow">Control plane</div>
     <h1>Profile</h1>
   </div>
-  <div class="timestamp">{{ billing.period | datestamp }} · month to date</div>
 </div>
 
 {% if delete_error %}
@@ -26,8 +22,7 @@
   {% if is_staff %}
   <div class="notice">
     Signed in with the operator password (ADR 0008): internal staff access
-    with no account of its own. The account and payment sections below do not
-    apply; usage still reads the default tenant, same as everywhere else.
+    with no account of its own, so the account section below does not apply.
   </div>
   {% if dev_impersonate_enabled %}
   <div class="notice">
@@ -49,157 +44,18 @@
   <table>
     <tbody>
       <tr><td>Email</td><td class="mono">{{ operator }}</td></tr>
-      <tr><td>Plan</td><td class="mono">{{ billing.plan.value | capitalize }}</td></tr>
     </tbody>
   </table>
   {% endif %}
-</div>
-
-<div>
-  <div class="eyebrow stack-label">Payment method</div>
-  <div class="notice">
-    Stafett is pre-alpha and the hosted preview is free: no payment provider
-    is connected, so there is nothing to set up yet. Card setup switches on
-    at launch. See the <a href="/pricing">price list</a> for what it costs.
-  </div>
-</div>
-
-{% if billing.enqueues_blocked %}
-<div class="flash flash-error">
-  {% if billing.status.value == 'past_due' %}
-  New enqueues are refused with <span class="mono">402</span> until the
-  outstanding balance of {{ billing.state.balance_cents | money }} is settled.
-  Jobs already accepted keep delivering.
-  {% else %}
-  The free plan's {{ billing.prices.free_attempts | compact }} attempts for this
-  month are used. New enqueues are refused with <span class="mono">429</span>
-  until the month rolls over. Jobs already accepted keep delivering, and you
-  cannot be billed on this plan.
-  {% endif %}
-</div>
-{% endif %}
-
-<div class="metrics">
-  <div class="metric">
-    <div class="eyebrow">Plan</div>
-    <div class="metric-value">{{ billing.plan.value | capitalize }}</div>
-  </div>
-  <div class="metric">
-    <div class="eyebrow">Delivery attempts</div>
-    <div class="metric-value">{{ billing.usage.attempts | compact }}</div>
-  </div>
-  <div class="metric">
-    <div class="eyebrow">Payload delivered</div>
-    <div class="metric-value">{{ billing.usage.delivered_bytes | bytesize }}</div>
-  </div>
-  <div class="metric">
-    <div class="eyebrow{{ ' eyebrow-amber' if billing.charge_pending }}">Accrued</div>
-    <div class="metric-value{{ ' amber' if billing.charge_pending }}">
-      {{ billing.accrued_cents | money }}
-    </div>
-  </div>
-</div>
-
-{% if billing.is_free_plan %}
-<div>
-  <div class="eyebrow stack-label">
-    Free allowance · {{ billing.free_attempts_remaining | compact }} of
-    {{ billing.prices.free_attempts | compact }} attempts left
-  </div>
-  {# Width comes from a CSS class, not an inline style, because style-src 'self'
-     covers style attributes too. Steps of 5%, like the overview sparkline. #}
-  <div class="meter" role="img"
-       aria-label="{{ billing.free_attempts_used_percent }}% of the free monthly attempts used">
-    <div class="meter-fill meter-w-{{ billing.free_attempts_used_step }}"></div>
-  </div>
-  <div class="notice">
-    The cap is hard. Past it, <span class="mono">POST /enqueue</span> is refused
-    with <span class="mono">429</span> until the month rolls over. You can
-    never receive a bill on this plan.
-  </div>
-</div>
-{% endif %}
-
-<div>
-  <div class="eyebrow stack-label">This month</div>
-  <table>
-    <thead>
-      <tr><th>Line</th><th>Counted</th><th>Rate</th><th>Amount</th></tr>
-    </thead>
-    <tbody>
-      <tr>
-        <td>Delivery attempts</td>
-        <td class="mono">{{ billing.usage.attempts | compact }}</td>
-        <td class="mono">
-          {{ billing.prices.attempt_cents_per_million | money }} per million,
-          first {{ billing.prices.free_attempts | compact }} free
-        </td>
-        <td class="mono">{{ billing.attempt_cents | money }}</td>
-      </tr>
-      <tr>
-        <td>Payload delivered</td>
-        <td class="mono">{{ billing.usage.delivered_bytes | bytesize }}</td>
-        <td class="mono">
-          {{ billing.prices.data_cents_per_gb | money }} per GB,
-          first {{ billing.prices.free_delivered_bytes | bytesize }} free
-        </td>
-        <td class="mono">{{ billing.data_cents | money }}</td>
-      </tr>
-      <tr>
-        <td>Brought forward</td>
-        <td class="mono">—</td>
-        <td class="mono">accrued, not yet charged</td>
-        <td class="mono">{{ billing.state.balance_cents | money }}</td>
-      </tr>
-      <tr>
-        <td><strong>Total owed</strong></td>
-        <td class="mono">—</td>
-        <td class="mono">—</td>
-        <td class="mono"><strong>{{ billing.total_owed_cents | money }}</strong></td>
-      </tr>
-    </tbody>
-  </table>
-</div>
-
-<div>
-  <div class="eyebrow stack-label">How this is counted</div>
-  <ul class="landing-list">
-    <li>
-      an attempt is one delivery try. Retries count, because deliveries are
-      at-least-once and every try does the same work;
-    </li>
-    <li>
-      payload is counted as bytes actually sent, so a retried message sends its
-      body again and that resend counts;
-    </li>
-    <li>
-      a balance accrues until it reaches
-      {{ billing.prices.charge_threshold_cents | money }} before a card is
-      charged. Accruing defers a charge, it does not waive one: the balance is
-      owed either way{% if billing.charge_pending %}, and this one has reached
-      the threshold{% endif %};
-    </li>
-    <li>
-      the counters are meters rather than an invoice: a worker killed
-      mid-attempt undercounts, so they never overstate what you owe.
-    </li>
-  </ul>
-  <div class="notice">
-    Stafett is pre-alpha and the hosted preview is free: no payment provider is
-    connected, so nothing here can charge a card. The
-    <a href="/pricing">price list</a> is what switches on at launch.
-  </div>
 </div>
 
 {% if not is_staff %}
 <div>
   <div class="eyebrow stack-label">Delete account</div>
   <div class="notice">
-    Deleting signs you out everywhere, revokes every API token, and blocks
+    Deleting signs you out everywhere and blocks
     <span class="mono">{{ operator }}</span> from logging in or signing up
-    again. The account is kept for 30 days before it is gone for good. Jobs
-    and billing history for this tenant are not touched by this button
-    either way.
+    again. The account is kept for 30 days before it is gone for good.
   </div>
   <form class="create-row" method="post" action="/profile/delete"
         data-confirm="Delete your account? You will be signed out and this email cannot log in or sign up again.">

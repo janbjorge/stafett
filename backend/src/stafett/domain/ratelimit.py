@@ -1,7 +1,6 @@
 """Brute-force limits on the login surface (ADR 0008).
 
-The enqueue limiter (``domain/jobs/limits.py``) keys on a tenant, which the
-login surface does not have yet — that is the whole point of logging in. So
+Login has no tenant yet — that is the whole point of logging in. So
 this keys on whatever identifies the caller, normally the client address, and
 counts *failures* rather than requests: a successful login clears the counter,
 so somebody typing their own password wrong twice is never punished for a
@@ -26,7 +25,7 @@ from math import ceil
 from typing import Protocol
 
 from stafett.domain.auth import digest_secret
-from stafett.domain.jobs.models import utcnow
+from stafett.domain.clock import utcnow
 
 
 class AttemptScope(enum.StrEnum):

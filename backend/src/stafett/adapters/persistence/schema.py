@@ -1,10 +1,10 @@
-"""Apply the Postgres schema on startup.
+"""Apply the portal's Postgres schema on startup.
 
-``backend/migrations/`` holds a single ``0001_schema.sql``: pgqueuer's own
-schema, vendored verbatim from ``pgq sql install``, followed by Stafett's
-tables. That generated half is not idempotent (bare ``CREATE TYPE`` and
-``CREATE TABLE``), so a file is applied once and recorded rather than re-run on
-every boot.
+``backend/migrations/`` holds a single ``0001_schema.sql``: the portal's
+tables (accounts, logins, auth attempts). It is not idempotent (bare
+``CREATE TABLE``), so a file is applied once and recorded rather than re-run
+on every boot. Customer installs never run this: their data plane is
+pgqueuer's, installed by ``pgq upgrade`` (ADR 0004).
 
 Pre-alpha: the file is edited in place and the local DB wiped, rather than
 appending a numbered fix-up (see AGENTS.md). The glob and the ledger stay so
@@ -34,7 +34,7 @@ CREATE TABLE IF NOT EXISTS stafett_schema_migrations (
 """
 
 
-async def install_jobs_schema(database_url: str) -> None:
+async def install_portal_schema(database_url: str) -> None:
     async with open_connection(database_url) as connection:
         await connection.execute(LEDGER_DDL)
         async with connection.transaction():
@@ -65,7 +65,7 @@ async def install_jobs_schema(database_url: str) -> None:
 
 
 def main() -> None:
-    asyncio.run(install_jobs_schema(os.environ["STAFETT_DATABASE_URL"]))
+    asyncio.run(install_portal_schema(os.environ["STAFETT_DATABASE_URL"]))
 
 
 if __name__ == "__main__":

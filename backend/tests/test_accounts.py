@@ -19,8 +19,9 @@ from stafett.domain.accounts import (
     SignupClosedError,
 )
 from stafett.domain.auth import digest_secret
+from stafett.domain.clock import utcnow
 from stafett.domain.email import EmailAddress
-from stafett.domain.jobs.models import is_public_tenant_id, utcnow
+from stafett.domain.tenants import is_public_tenant_id
 
 ADDRESS = EmailAddress("person@example.com")
 OTHER = EmailAddress("other@example.com")

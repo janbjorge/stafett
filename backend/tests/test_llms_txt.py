@@ -7,13 +7,12 @@ lists, and a trailing ``## Optional`` section an agent may skip.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from stafett.app import create_api_app, create_site_app
+from stafett.app import create_site_app
 from stafett.config import get_settings
 
 SITE_ORIGIN = "https://stafett.test"
@@ -30,7 +29,6 @@ def _settings(monkeypatch: pytest.MonkeyPatch, session_secret: str) -> Iterator[
     monkeypatch.setenv(
         "STAFETT_DATABASE_URL", "postgresql://u:p@localhost:5432/stafett"
     )
-    monkeypatch.setenv("STAFETT_SIGNING_SECRET", "whsec_test")
     monkeypatch.setenv("STAFETT_OPERATOR_PASSWORD", "operator-test-password")
     monkeypatch.setenv("STAFETT_SESSION_SECRET", session_secret)
     monkeypatch.setenv("STAFETT_SITE_BASE_URL", SITE_ORIGIN)
@@ -81,25 +79,13 @@ def test_llms_txt_publishes_when_not_to_use_stafett(body: str) -> None:
     assert "Kafka" in body
 
 
-@pytest.mark.parametrize(
-    ("origin", "app_factory"),
-    [(SITE_ORIGIN, create_site_app), (API_ORIGIN, create_api_app)],
-)
-def test_every_link_in_llms_txt_resolves(
-    body: str, origin: str, app_factory: Callable[[], FastAPI]
-) -> None:
-    """Guards against drift: a renamed or unpublished page fails here.
-
-    Each origin is checked against the app that actually answers it (ADR 0008),
-    so a link pointed at the wrong host fails here rather than in a browser.
-    """
+def test_every_link_in_llms_txt_resolves(body: str) -> None:
+    """Guards against drift: a renamed or unpublished page fails here."""
     # Markdown links only: the prose also names the API base URL, and that is
     # an origin rather than a page.
-    link = re.compile(rf"\]\({re.escape(origin)}(/[^)\s]*)?\)")
+    link = re.compile(rf"\]\({re.escape(SITE_ORIGIN)}(/[^)\s]*)?\)")
     paths = {match.group(1) or "/" for match in link.finditer(body)}
-    assert paths, f"llms.txt no longer links to {origin}"
-    if origin == SITE_ORIGIN:
-        assert "/docs/getting-started" in paths, "the quickstart link went missing"
-    client = TestClient(app_factory(), follow_redirects=False)
+    assert "/docs/getting-started" in paths, "the quickstart link went missing"
+    client = TestClient(create_site_app(), follow_redirects=False)
     for path in sorted(paths):
-        assert client.get(path).status_code == 200, f"{origin}{path}"
+        assert client.get(path).status_code == 200, f"{SITE_ORIGIN}{path}"

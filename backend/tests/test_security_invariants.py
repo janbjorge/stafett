@@ -60,37 +60,12 @@ ANONYMOUS_BY_DESIGN: Mapping[tuple[str, str], str] = {
 
 # Tables whose rows belong to exactly one tenant. A statement that names one of
 # these has to say which tenant it means.
-TENANT_SCOPED_TABLES = frozenset(
-    {
-        "stafett_jobs",
-        "stafett_job_state",
-        "stafett_api_tokens",
-        "stafett_accounts",
-        "stafett_tenant_usage",
-        "stafett_tenant_billing",
-    }
-)
+TENANT_SCOPED_TABLES = frozenset({"stafett_accounts"})
 
 # Queries that touch a tenant-scoped table without filtering on the tenant, and
 # why that is correct. Every entry is a place where the boundary is enforced
 # somewhere else; the reason says where.
 UNSCOPED_BY_DESIGN: Mapping[str, str] = {
-    "jobs.JobQueries.get_by_id": (
-        "worker path: the engine handed us this id, there is no request behind it"
-    ),
-    "jobs.JobQueries.get_by_engine_id": "keyed by pgqueuer's own job id",
-    "jobs.JobQueries.engine_id": "translates our id to the engine's, worker only",
-    "jobs.JobQueries.record_attempt": "worker write keyed by the job it just ran",
-    "jobs.JobQueries.touch": "worker write keyed by the job it just ran",
-    "delivery_log.AttemptQueries.list_for_job": (
-        "callers load the job tenant-scoped first (routes._load_job); the attempt "
-        "log has no tenant column of its own"
-    ),
-    "tokens.ApiTokenQueries.find_active": (
-        "the digest is the credential being authenticated: this query is what "
-        "resolves the tenant, so it cannot take one"
-    ),
-    "tokens.ApiTokenQueries.touch": "keyed by a token id that just authenticated",
     "accounts.AccountQueries.find_by_email": (
         "the address is the identity being resolved: this query is what produces "
         "a tenant, so it cannot filter on one"
@@ -139,16 +114,10 @@ def _control_plane_routes() -> list[APIRoute]:
 
 
 def _public_routes() -> list[APIRoute]:
-    """Everything served without a session: the site, plus the API explorer.
-
-    The explorer moved to the API origin with the schema it loads (ADR 0008),
-    but it is still an anonymous rendered page, so it stays under this guard
-    rather than falling out of every guard.
-    """
+    """Everything served without a session: the site."""
     return [
         route
-        for router in (web_routes.public_router, web_routes.api_docs_router)
-        for route in router.routes
+        for route in web_routes.public_router.routes
         if isinstance(route, APIRoute)
     ]
 
@@ -426,10 +395,8 @@ def test_the_collector_sees_the_queries_it_is_supposed_to_guard(
     """A collector that quietly finds nothing would make every guard vacuous."""
     names = {name for name, _, _ in queries}
     for expected in (
-        "read_models.JobReadQueries.page",  # f-string with a shared predicate
-        "read_models.JobReadQueries.metrics",
-        "jobs.JobQueries.get",
-        "tokens.ApiTokenQueries.list_active",
+        "accounts.AccountQueries.sessions_valid_from",
+        "accounts.AccountQueries.mark_deleted",
         "accounts.AccountQueries.find_by_email",
     ):
         assert expected in names, f"the SQL collector missed {expected}"

@@ -31,14 +31,10 @@ from stafett.adapters.web.session import (
     session_issued_at,
     touch_session,
 )
-from stafett.domain.jobs.models import TenantId, utcnow
+from stafett.domain.clock import utcnow
+from stafett.domain.tenants import TenantId
 
 _log = logging.getLogger(__name__)
-
-# An SSE connection stays open for hours without the operator touching
-# anything. Letting it refresh the idle claim would mean an open tab never
-# times out, which is precisely the case the idle timeout exists for.
-NON_REFRESHING_PREFIX = "/events/"
 
 
 class SessionFreshnessMiddleware:
@@ -57,7 +53,7 @@ class SessionFreshnessMiddleware:
             session.clear()
         elif await self._revoked(scope, session):
             session.clear()
-        elif not str(scope.get("path", "")).startswith(NON_REFRESHING_PREFIX):
+        else:
             touch_session(session, now=now)
 
         await self.app(scope, receive, send)

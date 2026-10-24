@@ -16,7 +16,7 @@ from stafett.domain.accounts import (
     LoginTokenRepository,
 )
 from stafett.domain.email import EmailAddress
-from stafett.domain.jobs.models import TenantId
+from stafett.domain.tenants import TenantId
 
 
 class SupportsAccountSql(Protocol):

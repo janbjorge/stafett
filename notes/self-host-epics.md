@@ -348,41 +348,47 @@ needed, once E1 and E2 are green. The portal stays.
 
 **Out of scope:** retiring anything live.
 
+**Status (2026-10-24):** done, pulled forward so `0001_schema.sql` matches
+the model. Deviation: the backend job API was deleted outright, not kept,
+because E2 moved enqueue and delivery into `worker/`. Not done here: the
+public site copy and `docs/` still describe the hosted product (E7).
+Lines (by shell): `backend/src` 9,372 → 3,803, `backend/tests` 10,890 → 5,203.
+
 **Actions:**
-- [ ] Job API: keep it (E2 made it single-tenant). Delete what only the
+- [x] Job API: keep it (E2 made it single-tenant). Delete what only the
   hosted version needed: tenant dependencies, the hosted OpenAPI explorer
   on the portal (`static/api-docs.js`, `/api-docs`), and `402`/`429`
   paths. The portal keeps the API origin for `/v1/usage` only.
-- [ ] Delete API tokens: the `ApiToken*` parts of `domain/auth.py`,
+- [x] Delete API tokens: the `ApiToken*` parts of `domain/auth.py`,
   `persistence/tokens.py`, and `stafett_api_tokens`. Keep
   `digest_secret`. `LicenseKey` (E5) replaces API tokens on the same page.
-- [ ] Delete the job dashboard:
+- [x] Delete the job dashboard:
   - `web/routes/jobs.py`, and the job templates and fragments.
   - `adapters/events.py` and the SSE feed.
   - `read_models.py`.
   - The job parts of `static/app.js`.
-- [ ] Delete the hosted parts of the job service:
+- [x] Delete the hosted parts of the job service:
   - Tenant and limit logic in `domain/jobs/service.py`; the single-tenant
     enqueue from E2 stays.
   - `views.py`, if nothing reads it.
   - Hosted `limits.py` (enqueue rate, active jobs).
   - `BillingGatedJobService`.
-- [ ] Delete the ledger: `persistence/jobs.py`, `PgQueuerBackend`, and
+- [x] Delete the ledger: `persistence/jobs.py`, `PgQueuerBackend`, and
   `stafett_jobs` with its triggers, view, and notify function.
-- [ ] Delete preview mode: `queue/memory.py` and `queue/memory_reads.py`.
-- [ ] Delete billing:
+- [x] Delete preview mode: `queue/memory.py` and `queue/memory_reads.py`.
+- [x] Delete billing:
   - `domain/billing.py` and `persistence/billing.py`.
   - `persistence/usage.py`, `stafett_tenant_billing`, and
     `stafett_tenant_usage`.
   - The `/pricing` page and the billing parts of `tokens_billing.py`.
 
   All of it is recoverable from the tag when the paid version starts.
-- [ ] Delete hop and tenant identity for destinations (old ADR 0032, see ADR 0005).
-- [ ] Delete the tests for everything above. Update
+- [x] Delete hop and tenant identity for destinations (old ADR 0032, see ADR 0005).
+- [x] Delete the tests for everything above. Update
   `test_security_invariants.py`'s route lists.
-- [ ] Delete `deploy/fly.api.toml`, and the `api` and `worker` services from
+- [x] Delete `deploy/fly.api.toml`, and the `api` and `worker` services from
   compose (E6 adds the new worker).
-- [ ] Measure the result:
+- [x] Measure the result:
   - Line counts before and after, by shell, recorded in the commit
     message.
   - `uv run mypy .` and `uv run ruff check .` are clean.

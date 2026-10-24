@@ -8,10 +8,9 @@ dead-letter queue.
 stafett.dev is the portal: registration, license keys, usage insight.
 **Status:** pre-alpha, mid-pivot (ADR 0001).
 
-The code still holds the hosted relay (tenants, API tokens, job dashboard,
-billing). E2 makes the enqueue API single-tenant, E4 cuts the rest, and ES
-simplifies what is left. Do not extend hosted-only code; read the epic that
-owns it first.
+`worker/` is the self-hosted image (E2). `backend/` is the portal; E4 cut the
+hosted relay from it (API tokens, job dashboard, billing). The public site
+copy and `docs/` still describe the hosted product until E7.
 
 ## Start here
 
@@ -39,7 +38,7 @@ uv run mypy .
 uv run pre-commit install                     # git hook, once per clone
 ```
 
-Postgres tests (`test_*_pg.py`, `test_pgqueuer_integration.py`) start a
+Postgres tests (`test_*_pg.py`) start a
 throwaway `postgres:17` testcontainer and need a running Docker daemon.
 `docker compose up` from the repo root runs the local stack.
 
@@ -47,14 +46,13 @@ throwaway `postgres:17` testcontainer and need a running Docker daemon.
 
 - `backend/src/stafett/domain/` — pure core. Never imports FastAPI, Pydantic,
   httpx2, pgqueuer, or adapters; `tests/test_architecture.py` enforces it.
-- `backend/src/stafett/adapters/` — `queue/` (pgqueuer worker, envelope),
-  `http/` (delivery transport, signing), `persistence/`, `web/` (portal:
-  Jinja2 + htmx), `email/`, `api/` (hosted HTTP API, cut in E4).
+- `worker/` — the self-hosted image: `STAFETT_ROLE=api` serves the HTTP API,
+  `STAFETT_ROLE=worker` delivers.
+- `backend/src/stafett/adapters/` — `persistence/`, `web/` (portal: Jinja2 +
+  htmx), `email/`, `api/` (health only; `/v1/usage` lands in E5).
 - `backend/src/stafett/app.py` — composition root.
-- `backend/migrations/` — the web interface's (portal's) schema,
-  `0001_schema.sql`, applied by `persistence/schema.py`. Pre-alpha: edit in
-  place. E4 drops the hosted relay's tables from it (pgqueuer's, jobs, API
-  tokens, billing); accounts and logins stay.
+- `backend/migrations/` — the portal's schema, `0001_schema.sql`, applied by
+  `persistence/schema.py`. Pre-alpha: edit in place.
   The data plane (customer installs) has no SQL files: `pgq upgrade` with
   `PGQUEUER_SCHEMA=stafett` installs and upgrades it (ADR 0004).
 - `backend/tests/dataplane/` — the data plane against a customer-shaped

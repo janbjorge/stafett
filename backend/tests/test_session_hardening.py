@@ -41,20 +41,18 @@ from stafett.app import (
     SESSION_COOKIE,
     SESSION_MAX_AGE_SECONDS,
     build_services,
-    create_api_app,
     create_control_app,
     create_site_app,
     session_cookie_policy,
 )
 from stafett.config import get_settings
-from stafett.domain.jobs.models import utcnow
+from stafett.domain.clock import utcnow
 from tests.dashboard import (
     CLIENT_ORIGIN,
     FIRST_ADDRESS,
     SESSION_SECRET,
     client,
     csrf_from,
-    issue_api_token,
     log_in_as,
     log_in_with_password,
     login_settings,
@@ -157,17 +155,15 @@ def test_the_cookie_flag_can_be_forced_for_a_proxy_that_terminates_tls(
 
 
 def test_only_the_control_plane_issues_a_cookie() -> None:
-    """The other two origins carry no session middleware at all (ADR 0008).
+    """The site carries no session middleware at all (ADR 0008).
 
     Nothing to keep in step, and nothing for a sibling origin to overwrite:
-    stafett.dev and api.stafett.dev never send Set-Cookie.
+    stafett.dev never sends Set-Cookie.
     """
     site = TestClient(create_site_app(), base_url="https://testserver")
-    api = TestClient(create_api_app(), base_url="https://testserver")
     control = client()
 
     assert _cookie_header(site.get("/")) == ""
-    assert _cookie_header(api.get("/api-docs")) == ""
     assert _cookie_header(control.get("/login")).startswith(session_cookie_policy()[0])
 
 
@@ -396,18 +392,15 @@ def test_deleting_needs_the_account_email_typed_back(
     assert session.get("/").status_code == 200
 
 
-def test_deleting_signs_out_revokes_tokens_and_blocks_relogin(
+def test_deleting_signs_out_and_blocks_relogin(
     email: MemoryEmailSender,
     accounts: MemoryAccountRepository,
     logins: MemoryLoginTokenRepository,
 ) -> None:
-    import asyncio
-
     services = build_services(email=email, accounts=accounts, login_tokens=logins)
     app = create_control_app(services, session_secret=SESSION_SECRET)
     session = TestClient(app, base_url=CLIENT_ORIGIN, follow_redirects=False)
     log_in_as(session, email, FIRST_ADDRESS)
-    token = issue_api_token(session)
     csrf = csrf_from(session.get("/profile").text)
 
     response = session.post(
@@ -420,9 +413,6 @@ def test_deleting_signs_out_revokes_tokens_and_blocks_relogin(
     # Signed out, on the same request's own cookie.
     assert session.get("/").status_code == 303
 
-    # The API token stopped working: revoked, not just orphaned.
-    assert asyncio.run(services.api_tokens.authenticate(token)) is None
-
     # Trying to come back in gets the same neutral page and no new mail: the
     # email is locked out, and that fact is not observable from outside.
     sent_before = len(email.sent)
@@ -431,16 +421,15 @@ def test_deleting_signs_out_revokes_tokens_and_blocks_relogin(
     assert len(email.sent) == sent_before
 
 
-def test_a_deleted_tenants_billing_history_survives_the_delete(
+def test_a_deleted_account_keeps_its_tenant(
     email: MemoryEmailSender,
     accounts: MemoryAccountRepository,
     logins: MemoryLoginTokenRepository,
 ) -> None:
-    """The abuse case: delete-then-recreate must not reset the free allowance.
+    """Delete-then-recreate must not mint a fresh tenant for the same email.
 
     It cannot, because sign-up for that address is blocked outright for 30
-    days rather than the tenant_id (and its billing counters) being freed up
-    for reuse.
+    days rather than the tenant_id being freed up for reuse.
     """
     import asyncio
 
@@ -491,13 +480,12 @@ def test_the_control_plane_installs_the_freshness_middleware() -> None:
 
 def test_the_other_origins_carry_no_session_middleware_to_guard() -> None:
     """Nothing to expire where nothing is ever issued (ADR 0008)."""
-    for app in (create_site_app(), create_api_app()):
-        installed = {
-            getattr(middleware.cls, "__name__", "")
-            for middleware in app.user_middleware
-        }
-        assert "SessionMiddleware" not in installed
-        assert "SessionFreshnessMiddleware" not in installed
+    installed = {
+        getattr(middleware.cls, "__name__", "")
+        for middleware in create_site_app().user_middleware
+    }
+    assert "SessionMiddleware" not in installed
+    assert "SessionFreshnessMiddleware" not in installed
 
 
 def test_the_public_site_registers_no_startup_work() -> None:

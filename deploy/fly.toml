@@ -15,14 +15,9 @@ swap_size_mb = 256
   dockerfile = "Dockerfile"
 
 [processes]
-  # In-memory preview: site, dashboard, and API in one process, split by host
-  # (ADR 0008). All three origins land here because two Machines cannot share
-  # in-process state — a token minted in the dashboard has to be the same object
-  # the API authenticates against. The API moves to deploy/fly.api.toml at the
-  # Postgres cutover.
-  #
-  # No Postgres and no delivery worker — queued jobs are not delivered, and
-  # auto-stop wipes all in-process state (jobs, tokens).
+  # In-memory preview: site and control plane in one process, split by host
+  # (ADR 0008). No Postgres, so auto-stop wipes all in-process state
+  # (accounts, sessions).
   # --no-control-socket matches the image CMD: gunicorn 25.1+ otherwise opens a
   # control socket under $HOME, which the nologin app user cannot create.
   web = "gunicorn stafett.app:memory_web_app -k uvicorn.workers.UvicornWorker -b 0.0.0.0:8000 --access-logfile - --graceful-timeout 25 --no-control-socket"

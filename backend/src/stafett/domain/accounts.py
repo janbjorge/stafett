@@ -6,7 +6,7 @@ redeeming it either logs the existing account in or mints a tenant for a new
 one. Nothing is created before the link is redeemed, so an unverified address
 can never own a tenant.
 
-Only the SHA-256 digest of a login secret is stored, like an API token: a
+Only the SHA-256 digest of a login secret is stored: a
 leaked table yields nothing that can be redeemed. The secret exists in the
 email and nowhere else.
 
@@ -23,14 +23,15 @@ from typing import NewType, Protocol
 from uuid import UUID, uuid4
 
 from stafett.domain.auth import digest_secret
+from stafett.domain.clock import utcnow
 from stafett.domain.email import EmailAddress
-from stafett.domain.jobs.models import TenantId, new_tenant_id, utcnow
+from stafett.domain.tenants import TenantId, new_tenant_id
 
 AccountId = NewType("AccountId", UUID)
 LoginTokenId = NewType("LoginTokenId", UUID)
 
-# Prefixed like an API token so the two are never confused in a support
-# conversation, and so a leaked-credential scanner can pattern-match both.
+# Prefixed so it is recognisable in a support conversation, and so a
+# leaked-credential scanner can pattern-match it.
 LOGIN_SECRET_PREFIX = "stl_"
 LOGIN_SECRET_ENTROPY_BYTES = 32
 
@@ -47,9 +48,9 @@ DEFAULT_LOGIN_INTERVAL = timedelta(minutes=1)
 # How long a self-service delete stays soft before the account row is purged
 # for good. Long enough that deleting and immediately signing up again cannot
 # be used to cycle the free plan's monthly allowance (ADR 0002): for 30 days
-# the email is simply locked out, with its tenant_id and billing history
-# untouched. Only after that window does the row disappear and the address
-# become free to sign up fresh.
+# the email is simply locked out, with its tenant_id and usage untouched. Only
+# after that window does the row disappear and the address become free to sign
+# up fresh.
 ACCOUNT_DELETE_RETENTION = timedelta(days=30)
 
 
@@ -295,8 +296,8 @@ class AccountService:
         """Deactivate the account behind ``tenant_id`` (a light delete).
 
         Kills every session and permanently blocks the email from logging in
-        or signing up again. The account row, its ``tenant_id``, and every
-        billing counter keyed on it are left in place on purpose — see
+        or signing up again. The account row, its ``tenant_id``, and the
+        usage keyed on it are left in place on purpose — see
         ``Account.deleted_at``.
         """
         now = utcnow()

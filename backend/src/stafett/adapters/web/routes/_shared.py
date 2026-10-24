@@ -17,16 +17,12 @@ from stafett.adapters.web.deps import (
 )
 from stafett.adapters.web.session import is_authenticated, operator_name, session_tenant
 from stafett.adapters.web.templating import asset_url, build_environment
-from stafett.config import Settings
-from stafett.domain.jobs.models import DEFAULT_TENANT_ID, TenantId
+from stafett.domain.tenants import DEFAULT_TENANT_ID, TenantId
 
 # Control plane, served at the root of its own origin (ADR 0008).
 router = APIRouter(include_in_schema=False)
 # Public marketing site and prose docs.
 public_router = APIRouter(include_in_schema=False)
-# The API origin's non-schema pages: the OpenAPI explorer, which belongs with
-# the schema it loads, and that origin's crawl policy.
-api_docs_router = APIRouter(include_in_schema=False)
 
 
 def robots(*, allow: bool) -> PlainTextResponse:
@@ -110,21 +106,9 @@ async def _render(
         static=static,
         csrf=csrf_token(request) if with_csrf else "",
         operator=operator_name(request),
-        url_for_events="/events/jobs" if _live_updates_available(request) else None,
         **context,
     )
     return HTMLResponse(body)
-
-
-def _live_updates_available(request: Request) -> bool:
-    """Whether this deployment has a Postgres listener behind the SSE endpoint.
-
-    The in-memory dev app has none, and a shell that advertises `sse-connect`
-    anyway leaves the browser reconnecting to a 501 forever. Without it the
-    tables fall back to the polling trigger they already carry.
-    """
-    plane = getattr(request.app.state, "control_plane", None)
-    return getattr(plane, "broker", None) is not None
 
 
 async def _render_text(template: str, /, **context: object) -> PlainTextResponse:
@@ -135,21 +119,3 @@ async def _render_text(template: str, /, **context: object) -> PlainTextResponse
     """
     body = await _environment.get_template(template).render_async(**context)
     return PlainTextResponse(body)
-
-
-async def _fragment(
-    request: Request, template: str, /, **context: object
-) -> HTMLResponse:
-    # A fragment re-renders its own hx-trigger, so it needs the same view of the
-    # live feed the enclosing page had: without it every refetch would rewrite
-    # the trigger back to the no-SSE polling interval.
-    body = await _environment.get_template(template).render_async(
-        static=static,
-        url_for_events="/events/jobs" if _live_updates_available(request) else None,
-        **context,
-    )
-    return HTMLResponse(body)
-
-
-def _page_size(settings: Settings) -> int:
-    return settings.dashboard_page_size

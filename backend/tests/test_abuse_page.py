@@ -12,10 +12,8 @@ from collections.abc import Iterator
 import pytest
 from fastapi.testclient import TestClient
 
-from stafett.adapters.http.callbacks import USER_AGENT
 from stafett.app import create_site_app
 from stafett.config import get_settings
-from stafett.domain.jobs.models import TENANT_HEADER
 
 SESSION_SECRET = "session-test-secret-with-enough-entropy"
 ABUSE_URL_PATH = "/abuse"
@@ -26,7 +24,6 @@ def _settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setenv(
         "STAFETT_DATABASE_URL", "postgresql://u:p@localhost:5432/stafett"
     )
-    monkeypatch.setenv("STAFETT_SIGNING_SECRET", "whsec_test")
     monkeypatch.setenv("STAFETT_OPERATOR_PASSWORD", "operator-test-password")
     monkeypatch.setenv("STAFETT_SESSION_SECRET", SESSION_SECRET)
     get_settings.cache_clear()
@@ -37,12 +34,6 @@ def _settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 def _client() -> TestClient:
     """The public site. The User-Agent points at that origin (ADR 0005)."""
     return TestClient(create_site_app(), follow_redirects=False)
-
-
-def test_the_user_agent_url_resolves_to_this_page() -> None:
-    """A contact URL that 404s is worse than none: it reads as a decoy."""
-    assert f"+https://stafett.dev{ABUSE_URL_PATH}" in USER_AGENT
-    assert _client().get(ABUSE_URL_PATH).status_code == 200
 
 
 def test_page_needs_no_session() -> None:
@@ -62,7 +53,6 @@ def test_page_gives_a_reporting_address() -> None:
 
 def test_page_explains_how_to_identify_our_traffic() -> None:
     body = _client().get(ABUSE_URL_PATH).text
-    assert TENANT_HEADER in body
     assert "webhook-id" in body
     assert "user-agent" in body
 
@@ -101,5 +91,5 @@ def test_page_carries_the_shared_public_header() -> None:
 def test_public_pages_link_to_the_abuse_page() -> None:
     """Reachable by navigation, not only by reading a request header."""
     client = _client()
-    for path in ("/", "/about", "/pricing", ABUSE_URL_PATH):
+    for path in ("/", "/about", ABUSE_URL_PATH):
         assert f'href="{ABUSE_URL_PATH}"' in client.get(path).text, path

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from stafett.domain.jobs.models import (
+from stafett.domain.tenants import (
     DEFAULT_TENANT_ID,
     TENANT_ID_PATTERN,
     is_public_tenant_id,

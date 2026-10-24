@@ -16,7 +16,7 @@ from stafett.config import get_settings
 SESSION_SECRET = "session-test-secret-with-enough-entropy"
 TERMS_URL_PATH = "/terms"
 PRIVACY_URL_PATH = "/privacy"
-NAV_PATHS = ("/", "/about", "/pricing", "/abuse", TERMS_URL_PATH, PRIVACY_URL_PATH)
+NAV_PATHS = ("/", "/about", "/abuse", TERMS_URL_PATH, PRIVACY_URL_PATH)
 
 
 @pytest.fixture(autouse=True)
@@ -24,7 +24,6 @@ def _settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setenv(
         "STAFETT_DATABASE_URL", "postgresql://u:p@localhost:5432/stafett"
     )
-    monkeypatch.setenv("STAFETT_SIGNING_SECRET", "whsec_test")
     monkeypatch.setenv("STAFETT_OPERATOR_PASSWORD", "operator-test-password")
     monkeypatch.setenv("STAFETT_SESSION_SECRET", SESSION_SECRET)
     get_settings.cache_clear()

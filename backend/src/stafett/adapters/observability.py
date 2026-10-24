@@ -1,4 +1,4 @@
-"""Telemetry output adapter: Logfire for the API and the delivery worker (ADR 0008)."""
+"""Telemetry output adapter: Logfire for the portal (ADR 0008)."""
 
 from __future__ import annotations
 
@@ -8,8 +8,6 @@ import os
 import logfire
 from fastapi import FastAPI
 from logfire.integrations.logging import LogfireLoggingHandler
-from pgqueuer.adapters.tracing.logfire import LogfireTracing
-from pgqueuer.ports.tracing import set_tracing_class
 from starlette.requests import Request
 from starlette.websockets import WebSocket
 
@@ -20,7 +18,6 @@ from stafett import __version__
 TOKEN_ENV = "LOGFIRE_TOKEN"
 
 API_SERVICE_NAME = "stafett-api"
-WORKER_SERVICE_NAME = "stafett-worker"
 
 # Routes that must not become spans. Two different reasons:
 #
@@ -29,9 +26,8 @@ WORKER_SERVICE_NAME = "stafett-worker"
 # documented never to touch. Excluding the route is the only thing that keeps
 # the credential out (ADR 0008: a login link is a credential, never logged).
 #
-# The rest are noise: /events/ is held open for as long as a dashboard tab is,
-# and a span that ends when the tab closes is a span that never exports.
-EXCLUDED_URLS = "/login/verify,/health,/static/,/events/"
+# The rest are noise.
+EXCLUDED_URLS = "/login/verify,/health,/static/"
 
 
 def configure_observability(*, service_name: str) -> bool:
@@ -58,11 +54,6 @@ def configure_observability(*, service_name: str) -> bool:
     logfire.instrument_asyncpg()
     logfire.instrument_system_metrics()
     logging.getLogger().addHandler(LogfireLoggingHandler())
-    # One global tracer, installed before the first enqueue or dequeue: the
-    # producer writes trace context into the job's headers and the consumer
-    # reads it back, which is what joins POST /enqueue to a delivery attempt
-    # happening in another process.
-    set_tracing_class(LogfireTracing())
 
     return True
 
@@ -85,11 +76,9 @@ def _drop_request_arguments(
 ) -> dict[str, object]:
     """Replace parsed endpoint arguments with the shape of their failures.
 
-    The arguments to ``POST /enqueue`` are the destination URL, the customer's
-    forward headers, and the payload: the three things the house rules say are
-    never logged. Scrubbing does not cover them, because it matches on names
-    and these are legitimate field names, so the values go wholesale and only
-    the validation outcome survives.
+    Form fields carry emails and passwords. Scrubbing does not cover them,
+    because it matches on names and these are legitimate field names, so the
+    values go wholesale and only the validation outcome survives.
     """
     errors = attributes.get("errors")
     if not isinstance(errors, list):

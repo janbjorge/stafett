@@ -46,8 +46,8 @@ from stafett.domain.email import (
     InvalidEmailAddressError,
     normalize_email,
 )
-from stafett.domain.jobs.models import TenantId
 from stafett.domain.ratelimit import AttemptScope, TooManyAttemptsError
+from stafett.domain.tenants import TenantId
 
 _log = logging.getLogger(__name__)
 
