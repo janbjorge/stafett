@@ -14,6 +14,14 @@ class Role(StrEnum):
     worker = "worker"
 
 
+class SetupSettings(BaseSettings):
+    """``stafett-worker setup`` needs the database and nothing else."""
+
+    model_config = SettingsConfigDict(extra="ignore")
+
+    database_url: PostgresDsn = Field(validation_alias="DATABASE_URL")
+
+
 class WorkerSettings(BaseSettings):
     model_config = SettingsConfigDict(extra="ignore")
 
@@ -28,6 +36,21 @@ class WorkerSettings(BaseSettings):
     # Only the worker signs, so API pods never hold the secret.
     signing_secret: SecretStr | None = Field(
         default=None, validation_alias="STAFETT_SIGNING_SECRET"
+    )
+    # Optional here so a missing key gets the "get a key" message at startup,
+    # not a validation error. Every role verifies it (ADR 0002).
+    license_key: SecretStr | None = Field(
+        default=None, validation_alias="STAFETT_LICENSE_KEY"
+    )
+    # Overridable so tests and staging can point at their own portal.
+    report_url: str = Field(
+        default="https://api.stafett.dev/v1/usage",
+        validation_alias="STAFETT_REPORT_URL",
+    )
+    report_interval_seconds: float = Field(
+        default=300.0,
+        gt=0,
+        validation_alias="STAFETT_REPORT_INTERVAL_SECONDS",
     )
     # Self-hosted users often deliver to internal services, which is the point
     # (ADR 0001). On, it refuses private, loopback, and metadata addresses.
@@ -91,6 +114,11 @@ class WorkerSettings(BaseSettings):
                 "STAFETT_SIGNING_SECRET is required when STAFETT_ROLE=worker"
             )
         return self.signing_secret
+
+    def required_license_key(self) -> SecretStr:
+        if self.license_key is None:
+            raise ValueError("STAFETT_LICENSE_KEY is not set")
+        return self.license_key
 
     @model_validator(mode="after")
     def _retry_delays_are_ordered(self) -> Self:

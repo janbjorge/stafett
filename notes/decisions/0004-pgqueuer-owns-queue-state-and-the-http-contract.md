@@ -85,8 +85,13 @@ server. Stafett does not rebuild them.
    Until then the docs tell users to keep the port off the public internet.
 10. **No Stafett migration runner.** Customer databases cannot be wiped, so
     schema changes go through `pgq upgrade`, never a hand-written file.
-    How E3's own tables (usage buckets, worker heartbeat) are created is
-    decided in E3.
+    E3's own two tables (usage buckets, worker heartbeat) are created by
+    `stafett-worker setup` (decided 2026-10-24): it runs pgqueuer's upgrade
+    in process, then idempotent `CREATE TABLE IF NOT EXISTS` statements. A
+    later change is another idempotent statement (`ADD COLUMN IF NOT
+    EXISTS`), never a numbered file. The Helm hook Job and the compose
+    one-shot run `setup`; runtime pods need no DDL rights and refuse to
+    start until it has run.
 
 ## Consequences
 

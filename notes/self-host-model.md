@@ -79,7 +79,7 @@ boundary invariants hold:
 
 | Flow | Path | Writes |
 |---|---|---|
-| Install, upgrade | Helm hook → `pgq upgrade` | pgqueuer DDL |
+| Install, upgrade | Helm hook → `stafett-worker setup` | pgqueuer's upgrade, then Stafett's two tables |
 | Enqueue | `POST /enqueue` → validate → envelope v1 → `Queries.enqueue`, one transaction → commit → `202 {id}` | queue row + `queued` log row |
 | Deliver | NOTIFY (or the poll) → dequeue → decode → signed POST | success: row deleted, log `successful` |
 | Retry | 5xx, 429, timeout, connect error, under the cap → `RetryRequested(delay)` | row re-queued, engine `attempts` + 1, log row with the reason |
@@ -107,16 +107,12 @@ Open:
 - **Ambiguous `503`.** A connection lost during `COMMIT` can leave the job
   committed after all. A retry with a `dedupe_key` answers `409`; without
   one it can queue twice.
-- **E3 tables.** Nothing creates Stafett's own usage and heartbeat tables
-  yet; there is no migration runner.
 - **A dead consumer.** A worker pod's `/healthz` answers `503` when the
   delivery loop has stopped, so liveness probes (E6) must point at it.
 - **Concurrency across replicas.** `STAFETT_CONCURRENCY` (minimum 2) is
   per worker process: pgqueuer's `max_concurrent_tasks`, not the
   entrypoint's `concurrency_limit`, which pgqueuer enforces across every
   replica. One receiver can see replicas × concurrency requests at once.
-- **Replica count in the report (E3).** Heartbeats should carry the role,
-  so the report counts API and worker replicas separately.
 
 ## Data plane (schema `stafett` in the customer's database)
 
@@ -135,7 +131,10 @@ so it is set explicitly: `PGQUEUER_CHANNEL=stafett_ch_pgqueuer`, for both
 | `stafett.pgqueuer_log` | pgqueuer | Append-only lifecycle: enqueue, every attempt, replay. The only history once a job succeeds. |
 
 | `stafett.usage` | Stafett | One row per 5-minute bucket with activity (see "Usage buckets"). The worker increments it outside the engine's transaction, the same meter semantics as ADR 0002. |
-| `stafett.workers` | Stafett | One heartbeat row per replica, with its role, pruned after 1 h. Gives the report its replica count (E3). |
+| `stafett.workers` | Stafett | One heartbeat row per process, with its role, refreshed every 10 s and deleted on clean shutdown. Rows unseen for 1 h are pruned. The report counts rows seen in the last minute, per role (E3). |
+
+`stafett-worker setup` creates both Stafett tables after pgqueuer's own
+upgrade (ADR 0004 rule 10). Pods refuse to start until it has run.
 
 **No Stafett-owned job table.** The `stafett_jobs` ledger exists for tenancy,
 UUID ids, per-tenant rate windows, and the change feed. None of those survive
@@ -259,7 +258,9 @@ The docs say to set both and keep it internal.
 | `DATABASE_URL` | yes | The only database setting (decided 2026-10-24). Queries and LISTEN both use it. Must be a direct connection: transaction poolers break LISTEN and are not supported. |
 | `STAFETT_ROLE` | yes, no default | `api` serves the HTTP API. `worker` runs delivery and serves only `/healthz`. Each deployment picks one (decided 2026-10-24). |
 | `STAFETT_SIGNING_SECRET` | `worker` only | Standard Webhooks `whsec_…` (ADR 0003) |
-| `STAFETT_LICENSE_KEY` | yes | Signed key from the portal, free in the MVP |
+| `STAFETT_LICENSE_KEY` | yes, both roles | Signed key from the portal, free in the MVP |
+| `STAFETT_REPORT_URL` | no, default `https://api.stafett.dev/v1/usage` | For tests and staging |
+| `STAFETT_REPORT_INTERVAL_SECONDS` | no, default `300` | |
 | `STAFETT_BLOCK_PRIVATE_URLS` | no, default `false` | Self-hosted users call internal services |
 | retry, timeout, and concurrency settings | no | Existing `RetryPolicy` fields |
 | API auth | no, off | Not in the MVP. Reserved for opt-in auth configuration (ADR 0004). |
@@ -413,7 +414,7 @@ Enqueue counts are not tracked in the MVP.
 {
   "worker_version": "0.1.0",
   "postgres_version": "17.2",
-  "replicas": 2,
+  "replicas": {"api": 2, "worker": 3},
   "buckets": [
     {"start": "2026-10-24T10:05:00Z", "attempts": 412, "delivered": 398,
      "retried": 11, "dead": 3, "delivered_bytes": 181230}

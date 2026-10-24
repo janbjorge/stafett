@@ -1,7 +1,7 @@
-"""Fixtures: a throwaway Postgres 17 with schema ``stafett`` from ``pgq upgrade``.
+"""Fixtures: a throwaway Postgres 17 set up by ``stafett-worker setup``.
 
-The schema comes from pgqueuer's own command, exactly as the Helm hook
-installs it, never from SQL in this repository (ADR 0004).
+The schema comes from the same command the Helm hook runs: pgqueuer's own
+upgrade, then Stafett's usage and heartbeat tables (ADR 0004).
 """
 
 from __future__ import annotations
@@ -15,11 +15,19 @@ from pathlib import Path
 from urllib.parse import quote, urlparse, urlunparse
 
 import asyncpg
+import jwt
+import pytest
 import pytest_asyncio
+from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+    Ed25519PrivateKey,
+    Ed25519PublicKey,
+)
 from testcontainers.core.container import DockerContainer
 from testcontainers.core.wait_strategies import HealthcheckWaitStrategy
 
 from stafett_worker.jobs import JobStore
+from stafett_worker.licensing import AUDIENCE, ISSUER, KEY_PREFIX
+from stafett_worker.schema import setup
 
 PGQ = Path(sys.executable).parent / "pgq"
 
@@ -122,8 +130,7 @@ async def template_db(postgres_container: str) -> str:
     finally:
         await admin.close()
     dsn = dsn_for(postgres_container, name)
-    code, output = await pgq(dsn, "upgrade")
-    assert code == 0, output
+    await setup(dsn)
     return dsn
 
 
@@ -149,3 +156,39 @@ async def pool(dsn: str) -> AsyncIterator[asyncpg.Pool]:
 @pytest_asyncio.fixture
 async def store(pool: asyncpg.Pool) -> JobStore:
     return JobStore(pool)
+
+
+class Issuer:
+    """Plays the portal: signs license keys with a throwaway Ed25519 key."""
+
+    kid = "test-kid"
+
+    def __init__(self) -> None:
+        self.private_key = Ed25519PrivateKey.generate()
+
+    @property
+    def trusted(self) -> dict[str, Ed25519PublicKey]:
+        return {self.kid: self.private_key.public_key()}
+
+    def claims(self) -> dict[str, object]:
+        return {
+            "iss": ISSUER,
+            "aud": AUDIENCE,
+            "sub": "customer-1",
+            "jti": "license-1",
+            "iat": 1_761_264_000,
+        }
+
+    def issue(self, claims: dict[str, object] | None = None) -> str:
+        token = jwt.encode(
+            self.claims() if claims is None else claims,
+            self.private_key,
+            algorithm="EdDSA",
+            headers={"kid": self.kid},
+        )
+        return KEY_PREFIX + token
+
+
+@pytest.fixture(scope="session")
+def issuer() -> Issuer:
+    return Issuer()

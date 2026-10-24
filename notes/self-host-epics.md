@@ -290,20 +290,33 @@ reports usage without ever touching delivery.
 
 **Out of scope:** the portal side (E5) and any pricing.
 
+**Status (2026-10-24):** code and tests done, not yet through CI.
+- `worker/` is one flat package, so the modules are
+  `stafett_worker/licensing.py`, `usage.py`, `report.py`, and `schema.py`
+  rather than `domain/` and `adapters/`.
+- Tables: `stafett-worker setup` runs pgqueuer's upgrade, then creates
+  `stafett.usage` and `stafett.workers` with `IF NOT EXISTS` (ADR 0004
+  rule 10). Pods refuse to start until it has run.
+- Both roles verify the key and heartbeat; only `worker` pods meter and
+  report. `replicas` is a count per role (ADR 0002 rule 13).
+- `stafett_worker/keys/` is empty: no production signing key exists yet,
+  so no real key verifies. E5 creates the key pair and commits the public
+  key there.
+
 **Actions:**
-- [ ] Add the `pyjwt[crypto]` dependency.
+- [x] Add the `pyjwt[crypto]` dependency.
   `domain/licensing.py` holds the pure types: `LicenseId` and
   `LicenseClaims`.
-- [ ] `adapters/licensing/verify.py`:
+- [x] `adapters/licensing/verify.py`:
   - Strip `stk_`. Decode pinned to `algorithms=["EdDSA"]`, the issuer and
     audience, and the required claims.
   - Select the public key by `kid` from a bundled `licensing/keys/*.pem`
     set.
   - Errors are custom exceptions (`InvalidLicenseError(reason)`). Never log
     the key itself, only `jti`.
-- [ ] Startup gate in the worker factory: missing or invalid key → exit 1
+- [x] Startup gate in the worker factory: missing or invalid key → exit 1
   with "get a key at https://stafett.dev". Valid key → log `jti` and `sub`.
-- [ ] Meter:
+- [x] Meter:
   - An in-process counter keyed by 5-minute `bucket_start`, counting
     attempts, delivered, retried, dead, and bytes. Incremented after each
     attempt from its `DeliveryOutcome`.
@@ -313,7 +326,7 @@ reports usage without ever touching delivery.
     acceptable (ADR 0002 semantics).
   - The `UsageMeterPort` stays. Its adapter changes from per-tenant rows
     in our database to `stafett.usage` in the customer's.
-- [ ] Report loop:
+- [x] Report loop:
   - An asyncio task every 5 min (configurable).
   - Reads changed buckets (`reported_at IS NULL OR updated_at >
     reported_at`), oldest first, at most 288. POSTs them to the portal with
@@ -328,11 +341,11 @@ reports usage without ever touching delivery.
   - Report URL: `STAFETT_REPORT_URL`, default
     `https://api.stafett.dev/v1/usage`. This lets tests and staging point
     elsewhere.
-- [ ] Multiple replicas:
+- [x] Multiple replicas:
   - Each replica adds to the same row, because counts are additive.
   - Only one replica reports per cycle: `pg_try_advisory_lock`, and skip
     if the lock is taken.
-- [ ] Tests:
+- [x] Tests:
   - Verification: valid key, `alg: none`, HS256 with the public key as the
     secret, unknown `kid`, wrong `aud`, wrong `iss`, missing `jti`, tampered
     payload.
@@ -547,7 +560,7 @@ what exists.
 - [ ] Signing:
   - The private key comes from Fly secret `STAFETT_LICENSE_SIGNING_KEY`
     (PEM) plus `STAFETT_LICENSE_SIGNING_KID`.
-  - The matching public key is committed under `licensing/keys/<kid>.pem`,
+  - The matching public key is committed under `worker/src/stafett_worker/keys/<kid>.pem`,
     which the worker image bundles.
   - Document a rotation runbook in `docs/` (internal) or `notes/`.
 - [ ] Keys page: `tokens_billing.py` becomes keys and usage.
@@ -630,8 +643,8 @@ plain manifest.
 - [ ] `deploy/Dockerfile`: add a `worker` target.
   - Only the worker's dependencies.
   - Non-root.
-  - `ENTRYPOINT` runs the worker. `pgq` is in the image, so the same image
-    runs `pgq upgrade` as the schema step.
+  - `ENTRYPOINT` runs the worker. The same image runs
+    `stafett-worker setup` as the schema step (ADR 0004 rule 10).
   - The portal target stays as it is.
 - [ ] CI:
   - Build the worker image on main and push it to
@@ -645,7 +658,7 @@ plain manifest.
 - [ ] `examples/kubernetes/stafett-worker.yaml`: Secret (`DATABASE_URL`,
   `STAFETT_SIGNING_SECRET`, `STAFETT_LICENSE_KEY`), two Deployments of
   the same image (`STAFETT_ROLE=api` and `STAFETT_ROLE=worker`, 1 replica
-  each, the API one with an init container running `pgq upgrade`), and a
+  each, the API one with an init container running `stafett-worker setup`), and a
   `ClusterIP` Service for the API only. No Ingress: the API has no auth (ADR 0004). The
   quickstart path.
 - [ ] `deploy/helm/stafett-worker/`: a small chart for real installs.
@@ -655,9 +668,9 @@ plain manifest.
   - Values: image tag, replicas per role, an existing Secret name or inline values
     for `DATABASE_URL`, the signing secret, and the license key,
     resources, Service type (default `ClusterIP`).
-  - A `pre-install,pre-upgrade` hook Job runs `pgq upgrade` with
-    `PGQUEUER_SCHEMA=stafett` and `PGQUEUER_CHANNEL=stafett_ch_pgqueuer`
-    before the Deployment rolls (ADR 0004). A failed Job fails the release.
+  - A `pre-install,pre-upgrade` hook Job runs `stafett-worker setup`
+    (pgqueuer's upgrade into `stafett`, then Stafett's two tables) before
+    the Deployment rolls (ADR 0004). A failed Job fails the release.
   - No Ingress template until opt-in auth exists.
 
   - Renders the same Secret, Deployment, and Service as the plain manifest;

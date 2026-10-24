@@ -53,8 +53,9 @@ throwaway `postgres:17` testcontainer and need a running Docker daemon.
 - `backend/src/stafett/app.py` — composition root.
 - `backend/migrations/` — the portal's schema, `0001_schema.sql`, applied by
   `persistence/schema.py`. Pre-alpha: edit in place.
-  The data plane (customer installs) has no SQL files: `pgq upgrade` with
-  `PGQUEUER_SCHEMA=stafett` installs and upgrades it (ADR 0004).
+  The data plane (customer installs) has no SQL files:
+  `stafett-worker setup` runs pgqueuer's upgrade into schema `stafett`, then
+  creates the usage and heartbeat tables with `IF NOT EXISTS` (ADR 0004).
 - `backend/tests/dataplane/` — the data plane against a customer-shaped
   database: `pgq upgrade`, coexistence, and pgqueuer's operator tools.
 - `docs/`

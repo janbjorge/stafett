@@ -63,8 +63,10 @@ key" and "Usage buckets".
     older than 7 days are deleted; unreported ones are kept.
 13. **Report: `POST https://api.stafett.dev/v1/usage`,** bearer key, every
     5 minutes in the background. Body: up to 288 changed buckets, oldest
-    first, plus `worker_version`, `postgres_version`, `replicas`. The key id
-    comes from the token, never from the body.
+    first, plus `worker_version`, `postgres_version`, and `replicas`, a
+    count per role (`{"api": n, "worker": m}`, from heartbeats seen in the
+    last minute). Only `worker` pods report, one per cycle under an
+    advisory lock. The key id comes from the token, never from the body.
 14. **Responses:** 2xx accepted, set `reported_at`; 401 unknown or revoked
     key, log an error each cycle and keep delivering; 422 bad body; 429 and
     5xx retry next cycle. A network error retries next cycle.

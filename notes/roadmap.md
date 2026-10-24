@@ -70,12 +70,17 @@ stops it.
 portal's orjson `json`/`jsonb` codec is removed (no portal JSON columns),
 and ADR 0007 rule 13 now forbids one. CI passed on `ded23a1`; gate ticked.
 
-**E2 progress (2026-10-24):** the code exists; the epic's status block
-tracks what is left. Done: API tests, `worker/` in pre-commit and CI, the end-to-end test,
-per-process concurrency. Transaction poolers are out of scope: `DATABASE_URL`
-must be a direct connection (decided 2026-10-24).
+**E2 (2026-10-24):** done, gate ticked at `5566d8f`. Transaction poolers
+are out of scope: `DATABASE_URL` must be a direct connection.
 
-**Next action:** E3, worker license key and usage reporting.
+**E3 (2026-10-24):** code and tests done, waiting on CI. Two decisions:
+`stafett-worker setup` creates Stafett's tables after pgqueuer's upgrade
+(ADR 0004 rule 10), and both roles need a valid key. No production signing
+key exists yet, so `stafett_worker/keys/` is empty and no real key verifies
+until E5 makes one.
+
+**Next action:** push E3, tick its gate when CI is green, then E5 (portal:
+register, keys, usage insight) or E6 (packaging).
 
 
 **Open:** `notes/` holds pricing and competitive analysis. The repo is
