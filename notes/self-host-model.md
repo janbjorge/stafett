@@ -41,13 +41,81 @@ boundary invariants hold:
    produce warnings and a bill. The one hard gate: the worker does not start
    without a key that has a valid signature.
 3. **Only counts and versions leave the customer's infrastructure.** The
-   report contains 5-minute usage buckets, the worker and Postgres versions,
-   and the replica count. It never contains payloads, URLs, headers, or job
-   ids.
+   worker calls the stafett.dev backend for two things only: pushing usage
+   metrics, and validating its license key (decided 2026-10-24). The report
+   contains 5-minute usage buckets, the worker and Postgres versions, and
+   the replica count. It never contains payloads, URLs, headers, or job ids.
 4. **Reporting is at-least-once and idempotent.** Counts accumulate in the
    customer's database in 5-minute buckets. Each bucket is sent as a running
    total and the portal keeps the max. A missed or duplicate report is
    corrected by the next one (see "Usage buckets").
+
+## How it connects (2026-10-24)
+
+```text
+ CUSTOMER NETWORK ─────────────────────────────────────────────────────────────┐
+                                                                              │
+  their apps ──POST /enqueue──►┌── STAFETT_ROLE=api ─┐ ┌── STAFETT_ROLE=worker ─┐ │
+  (any language)  ◄─202/409/───│ FastAPI :8000       │ │ pgqueuer entrypoint    │ │
+                    422/503    │ no auth (MVP)       │ │ "stafett.deliver"      │ │
+                               │ N replicas          │ │ sign + POST + retry    │ │
+                               │                     │ │ /healthz only; M repl. │ │
+                               └───┬─────────────────┘ └──▲───────────┬─────────┘ │
+                 DATABASE_URL only │ enqueue  LISTEN, dequeue │       │ signed POST │
+                                   ▼                          │       ▼             │
+                     ┌──── customer Postgres ──┴───┐   destination URL        │
+                     │ schema stafett (pgqueuer's) │   (their service or a    │
+                     │   pgqueuer      live jobs   │    third party)          │
+                     │   pgqueuer_log  history     │                          │
+                     │ channel stafett_ch_pgqueuer │                          │
+                     └──▲──────────────▲───────────┘                          │
+                        │ pgq upgrade  │ pgq failed / requeue / stale / web   │
+              Helm hook Job            operator                               │
+ ─────────────────────────────────────────────────────────────────────────────┘
+        │ usage metrics + license-key validation, nothing else
+        ▼
+   stafett.dev backend ── portal DB (accounts, logins, keys, usage)
+```
+
+| Flow | Path | Writes |
+|---|---|---|
+| Install, upgrade | Helm hook → `pgq upgrade` | pgqueuer DDL |
+| Enqueue | `POST /enqueue` → validate → envelope v1 → `Queries.enqueue`, one transaction → commit → `202 {id}` | queue row + `queued` log row |
+| Deliver | NOTIFY (or the poll) → dequeue → decode → signed POST | success: row deleted, log `successful` |
+| Retry | 5xx, 429, timeout, connect error, under the cap → `RetryRequested(delay)` | row re-queued, engine `attempts` + 1, log row with the reason |
+| Dead | 4xx, out of attempts, unsafe URL, unknown `v` → raise; `on_failure="hold"` | row `failed`, envelope kept |
+| Replay | `pgq requeue`, `pgq web` | row `queued`, engine `attempts` reset |
+| Cancel | `DELETE /jobs/{id}`, `pgq web` | queued only: log `canceled` |
+| Status | `GET /jobs/{id}`, derived from row and log | none |
+| Report | background loop → stafett.dev (E3) | Stafett-owned usage table |
+
+| Identity | Lives in | Notes |
+|---|---|---|
+| Job id, `bigint` | `pgqueuer.id` | The API handle. Restarts per database. |
+| `msg_id`, UUIDv7 | the envelope | Minted at enqueue, sent as `webhook-id`, the same across retries and replays. Unique across installs, so receivers that dedupe on it never drop a real delivery (decided 2026-10-24). |
+| Attempts shown | count of `pgqueuer_log` rows | Only climbs |
+| Retry budget | `pgqueuer.attempts` | A requeue resets it |
+| Signing secret, license key | worker environment | Never in the database |
+
+Two roles, one image (decided 2026-10-24). `STAFETT_ROLE` is required and
+has no default, so every install runs at least one `api` and one `worker`
+deployment. Enqueue scales with request rate; delivery scales with backlog
+and receiver latency. A crashed delivery loop never takes `POST /enqueue`
+down with it. API pods never hold the signing secret.
+
+Open:
+- **Ambiguous `503`.** A connection lost during `COMMIT` can leave the job
+  committed after all. A retry with a `dedupe_key` answers `409`; without
+  one it can queue twice.
+- **E3 tables.** Nothing creates Stafett's own usage and heartbeat tables
+  yet; there is no migration runner.
+- **A dead consumer.** A worker pod's `/healthz` answers `503` when the
+  delivery loop has stopped, so liveness probes (E6) must point at it.
+- **Concurrency across replicas.** `STAFETT_CONCURRENCY` is per worker
+  process (assumed, not yet checked in pgqueuer), so one receiver can see
+  replicas × concurrency requests at once.
+- **Replica count in the report (E3).** Heartbeats should carry the role,
+  so the report counts API and worker replicas separately.
 
 ## Data plane (schema `stafett` in the customer's database)
 
@@ -66,7 +134,7 @@ so it is set explicitly: `PGQUEUER_CHANNEL=stafett_ch_pgqueuer`, for both
 | `stafett.pgqueuer_log` | pgqueuer | Append-only lifecycle: enqueue, every attempt, replay. The only history once a job succeeds. |
 
 | `stafett.usage` | Stafett | One row per 5-minute bucket with activity (see "Usage buckets"). The worker increments it outside the engine's transaction, the same meter semantics as ADR 0002. |
-| `stafett.workers` | Stafett | One heartbeat row per worker replica, pruned after 1 h. Gives the report its replica count (E3). |
+| `stafett.workers` | Stafett | One heartbeat row per replica, with its role, pruned after 1 h. Gives the report its replica count (E3). |
 
 **No Stafett-owned job table.** The `stafett_jobs` ledger exists for tenancy,
 UUID ids, per-tenant rate windows, and the change feed. None of those survive
@@ -90,11 +158,13 @@ Replicas can run different versions during a rolling upgrade, so the
 envelope carries its own version:
 
 ```json
-{"v": 1, "url": "https://…", "payload": {…}, "headers": {"k": "v"}}
+{"v": 1, "msg_id": "<uuid7>", "url": "https://…", "payload": {…}, "headers": {"k": "v"}}
 ```
 
 Changes from today's `DeliveryEnvelope`:
 - Add `v`.
+- Add `msg_id`, minted at enqueue and sent as `webhook-id`.
+
 - Drop `hop`. Chain depth (old ADR 0032, see ADR 0005) prevented hosted loops between tenants.
   A customer sending to themselves is their own business.
 
@@ -185,9 +255,9 @@ The docs say to set both and keep it internal.
 
 | Variable | Required | Notes |
 |---|---|---|
-| `DATABASE_URL` | yes | Pooled is fine |
-| `LISTENER_DATABASE_URL` | no | Direct connection for LISTEN. Unset means polling only. |
-| `STAFETT_SIGNING_SECRET` | yes | Standard Webhooks `whsec_…` (ADR 0003) |
+| `DATABASE_URL` | yes | The only database setting (decided 2026-10-24). Queries and LISTEN both use it. Behind a transaction pooler LISTEN never fires, and pickup falls back to polling on the dequeue timeout. |
+| `STAFETT_ROLE` | yes, no default | `api` serves the HTTP API. `worker` runs delivery and serves only `/healthz`. Each deployment picks one (decided 2026-10-24). |
+| `STAFETT_SIGNING_SECRET` | `worker` only | Standard Webhooks `whsec_…` (ADR 0003) |
 | `STAFETT_LICENSE_KEY` | yes | Signed key from the portal, free in the MVP |
 | `STAFETT_BLOCK_PRIVATE_URLS` | no, default `false` | Self-hosted users call internal services |
 | retry, timeout, and concurrency settings | no | Existing `RetryPolicy` fields |

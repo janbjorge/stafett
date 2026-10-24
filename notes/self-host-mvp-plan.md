@@ -6,16 +6,16 @@ old ADRs 0024 (hosted relay is the product) and 0026 (proprietary source).
 
 ## The product in one sentence
 
-One container on your own Postgres: `POST /enqueue` a URL and a payload,
+One image on your own Postgres: `POST /enqueue` a URL and a payload,
 and Stafett delivers a signed HTTPS POST with retries, backoff, and a
 dead-letter queue. Nothing leaves your network.
 
 ```text
-your app ── POST /enqueue {url, payload} ──► stafett worker (one container)
+your app ── POST /enqueue {url, payload} ──► stafett, STAFETT_ROLE=api
                                                | commit, then 202
                                         your Postgres (schema "stafett")
                                                | LISTEN + SKIP LOCKED
-                                        stafett worker
+                                        stafett, STAFETT_ROLE=worker
                                                | signed POST, retries, backoff, DLQ
                                                v
                                         destination URL
@@ -42,12 +42,13 @@ We do not claim transactional enqueue (ADR 0001).
    - Replay, cancel, and inspection: pgqueuer's own `pgq` tools and
      `pgq web`, shipped in the image. No Stafett SQL functions, views, or
      roles.
-2. **Worker.** One container serves the API and runs the existing pgqueuer
-   entrypoint, `DeliveryService`, and `RetryPolicy`, plus Standard Webhooks
-   signing with one secret from the environment. Configuration is
-   environment variables only: `DATABASE_URL`, optional
-   `LISTENER_DATABASE_URL`, `STAFETT_SIGNING_SECRET`, `STAFETT_LICENSE_KEY`,
-   and the retry/timeout settings.
+2. **Worker.** One image, two roles, chosen by the required
+   `STAFETT_ROLE` (no default). `api` serves the HTTP API. `worker` runs
+   the pgqueuer entrypoint, delivery, and `RetryPolicy`, plus Standard
+   Webhooks signing with one secret from the environment, and serves only
+   `/healthz`. Configuration is environment variables only: one
+   `DATABASE_URL`, `STAFETT_ROLE`, `STAFETT_SIGNING_SECRET` (worker),
+   `STAFETT_LICENSE_KEY`, and the retry/timeout settings.
 3. **Schema install and upgrade.** pgqueuer's own `pgq upgrade`, run by a
    Helm `pre-install,pre-upgrade` hook Job (a one-shot service in compose).
    Stafett ships no SQL and no migration runner (ADR 0004):
@@ -58,7 +59,7 @@ We do not claim transactional enqueue (ADR 0001).
      customer's own pgqueuer.
 
 4. **Packaging.** A container image on ghcr, a `docker-compose.yml` example,
-   a plain Kubernetes manifest (one Secret, one Deployment) for the
+   a plain Kubernetes manifest (one Secret, an API and a worker Deployment) for the
    quickstart, and a small Helm chart for real installs.
 5. **Docs.**
    - README quickstart: run the container, `curl POST /enqueue`, see the
@@ -132,8 +133,10 @@ through Polar.
 ## Open risks
 
 - **LISTEN behind poolers.** pgbouncer transaction mode, the Supabase pooler,
-  and RDS Proxy break LISTEN. Mitigation: a direct listener DSN, or polling.
-  Step 8 checks this.
+  and RDS Proxy break LISTEN. The worker takes one database URL only, so
+  behind a pooler it polls on its dequeue timeout. Step 8 measures the
+  latency.
+
 - **Load on the customer's primary database.** Queue churn adds autovacuum
   work. Document the expected rate band (hundreds per second) and fillfactor
   advice.

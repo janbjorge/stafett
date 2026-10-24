@@ -1,0 +1,120 @@
+"""Composition root: a process is either the API or the delivery worker."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections.abc import AsyncIterator
+from contextlib import AsyncExitStack, asynccontextmanager
+from datetime import timedelta
+
+import asyncpg
+import httpx2
+import uvicorn
+from fastapi import FastAPI
+from pgqueuer import PgQueuer
+from pgqueuer.adapters.drivers.asyncpg import AsyncpgDriver
+
+from stafett_worker.api import create_api
+from stafett_worker.consumer import register_delivery
+from stafett_worker.delivery import Deliverer, RetryPolicy
+from stafett_worker.jobs import ENGINE, JobStore, engine_queries
+from stafett_worker.settings import Role, WorkerSettings
+from stafett_worker.signing import StandardWebhooksSigner
+
+# With LISTEN working, a new job is picked within milliseconds. Without it (a
+# transaction pooler in front), this is the polling interval.
+DEQUEUE_TIMEOUT = timedelta(seconds=5)
+
+
+def build_deliverer(settings: WorkerSettings, client: httpx2.AsyncClient) -> Deliverer:
+    return Deliverer(
+        client=client,
+        signer=StandardWebhooksSigner.from_secret(
+            settings.worker_signing_secret().get_secret_value()
+        ),
+        policy=RetryPolicy(
+            max_attempts=settings.max_delivery_attempts,
+            initial_delay=timedelta(seconds=settings.retry_initial_delay_seconds),
+            max_delay=timedelta(seconds=settings.retry_max_delay_seconds),
+            multiplier=settings.retry_backoff_multiplier,
+        ),
+        block_private_urls=settings.block_private_urls,
+    )
+
+
+def create_api_app(settings: WorkerSettings) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        async with asyncpg.create_pool(str(settings.database_url), min_size=1) as pool:
+            app.state.store = JobStore(pool)
+            yield
+
+    return create_api(lifespan)
+
+
+def create_worker_app(settings: WorkerSettings) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        async with AsyncExitStack() as stack:
+            connection = await asyncpg.connect(str(settings.database_url))
+            stack.push_async_callback(connection.close)
+            client = await stack.enter_async_context(
+                httpx2.AsyncClient(
+                    timeout=httpx2.Timeout(
+                        settings.delivery_timeout_seconds,
+                        connect=settings.delivery_connect_timeout_seconds,
+                    )
+                )
+            )
+
+            pgqueuer = PgQueuer(
+                connection=AsyncpgDriver(connection),
+                channel=ENGINE.channel,
+                queries=engine_queries(connection),
+            )
+            register_delivery(
+                pgqueuer,
+                build_deliverer(settings, client),
+                concurrency=settings.concurrency,
+            )
+
+            consumer = asyncio.create_task(
+                pgqueuer.qm.run(dequeue_timeout=DEQUEUE_TIMEOUT)
+            )
+            # /healthz reports a dead consumer, so the orchestrator restarts
+            # a process that still answers HTTP but no longer delivers.
+            app.state.consumer = consumer
+
+            try:
+                yield
+            finally:
+                pgqueuer.shutdown.set()
+                await consumer
+
+    # The worker serves only /healthz, for its liveness probe.
+    return create_api(lifespan, serve_jobs=False)
+
+
+def create_app(settings: WorkerSettings) -> FastAPI:
+    match settings.role:
+        case Role.api:
+            return create_api_app(settings)
+        case Role.worker:
+            return create_worker_app(settings)
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO)
+    settings = WorkerSettings()  # type: ignore[call-arg]
+    uvicorn.run(
+        create_app(settings),
+        host=settings.host,
+        port=settings.port,
+        # Scale with replicas, not uvicorn workers: one consumer per process.
+        workers=1,
+    )
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,151 @@
+"""Fixtures: a throwaway Postgres 17 with schema ``stafett`` from ``pgq upgrade``.
+
+The schema comes from pgqueuer's own command, exactly as the Helm hook
+installs it, never from SQL in this repository (ADR 0004).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import sys
+import uuid
+from collections.abc import AsyncIterator
+from pathlib import Path
+from urllib.parse import quote, urlparse, urlunparse
+
+import asyncpg
+import pytest_asyncio
+from testcontainers.core.container import DockerContainer
+from testcontainers.core.wait_strategies import HealthcheckWaitStrategy
+
+from stafett_worker.jobs import JobStore
+
+PGQ = Path(sys.executable).parent / "pgq"
+
+
+class StafettPostgresContainer(DockerContainer):
+    """Postgres container with a TCP ``pg_isready`` healthcheck wait strategy."""
+
+    def __init__(
+        self,
+        image: str = "postgres:17",
+        port: int = 5432,
+        username: str | None = None,
+        password: str | None = None,
+        dbname: str | None = None,
+    ) -> None:
+        super().__init__(image=image)
+        self.port = port
+        self.username = username or "test"
+        self.password = password or "test"
+        self.dbname = dbname or "test"
+
+        self.with_exposed_ports(port)
+        self.with_env("POSTGRES_USER", self.username)
+        self.with_env("POSTGRES_PASSWORD", self.password)
+        self.with_env("POSTGRES_DB", self.dbname)
+        # Image initdb logs "ready" before TCP accepts; docker's healthcheck
+        # waits until pg_isready succeeds over 127.0.0.1.
+        self._kwargs.setdefault(
+            "healthcheck",
+            {
+                "test": [
+                    "CMD",
+                    "pg_isready",
+                    "-h",
+                    "127.0.0.1",
+                    "-U",
+                    self.username,
+                ],
+                "interval": 500_000_000,  # docker durations are nanoseconds
+                "timeout": 2_000_000_000,
+                "retries": 120,
+            },
+        )
+        self.waiting_for(HealthcheckWaitStrategy())
+
+    def get_connection_url(self, host: str | None = None) -> str:
+        if self._container is None:
+            raise RuntimeError("container has not been started")
+
+        host = host or self.get_container_host_ip()
+        port = self.get_exposed_port(self.port)
+        quoted_password = quote(self.password, safe=" +")
+        return (
+            f"postgresql://{self.username}:{quoted_password}"
+            f"@{host}:{port}/{self.dbname}"
+        )
+
+
+def dsn_for(base_url: str, database: str) -> str:
+    return urlunparse(urlparse(base_url)._replace(path=f"/{database}"))
+
+
+async def pgq(dsn: str, *args: str) -> tuple[int, str]:
+    env = {
+        **os.environ,
+        "PGDSN": dsn,
+        "PGQUEUER_SCHEMA": "stafett",
+        "PGQUEUER_CHANNEL": "stafett_ch_pgqueuer",
+    }
+    process = await asyncio.create_subprocess_exec(
+        PGQ,
+        *args,
+        env=env,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.STDOUT,
+    )
+    stdout, _ = await process.communicate()
+    assert process.returncode is not None
+    return process.returncode, stdout.decode()
+
+
+@pytest_asyncio.fixture(scope="session", loop_scope="session")
+async def postgres_container() -> AsyncIterator[str]:
+    container = StafettPostgresContainer("postgres:17")
+    container.tmpfs["/var/lib/pg/data"] = "rw,size=1g"
+    container = container.with_command(
+        ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off"]
+    ).with_envs(PGDATA="/var/lib/pg/data")
+    with container as running:
+        yield running.get_connection_url()
+
+
+@pytest_asyncio.fixture(scope="session", loop_scope="session")
+async def template_db(postgres_container: str) -> str:
+    """One database with the schema installed, cloned for every test."""
+    name = f"template_{uuid.uuid4().hex}"
+    admin = await asyncpg.connect(dsn_for(postgres_container, "postgres"))
+    try:
+        await admin.execute(f"CREATE DATABASE {name}")
+    finally:
+        await admin.close()
+    dsn = dsn_for(postgres_container, name)
+    code, output = await pgq(dsn, "upgrade")
+    assert code == 0, output
+    return dsn
+
+
+@pytest_asyncio.fixture
+async def dsn(template_db: str) -> AsyncIterator[str]:
+    template = urlparse(template_db).path.strip("/")
+    name = f"test_{uuid.uuid4().hex}"
+    admin = await asyncpg.connect(dsn_for(template_db, "postgres"))
+    try:
+        await admin.execute(f"CREATE DATABASE {name} TEMPLATE {template}")
+        yield dsn_for(template_db, name)
+    finally:
+        await admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+        await admin.close()
+
+
+@pytest_asyncio.fixture
+async def pool(dsn: str) -> AsyncIterator[asyncpg.Pool]:
+    async with asyncpg.create_pool(dsn, min_size=1, max_size=4) as created:
+        yield created
+
+
+@pytest_asyncio.fixture
+async def store(pool: asyncpg.Pool) -> JobStore:
+    return JobStore(pool)

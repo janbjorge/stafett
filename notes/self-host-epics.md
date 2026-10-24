@@ -204,7 +204,10 @@ row, with no ledger and no tenant.
     `402`, and `429`. The caller arrives through one FastAPI dependency
     that returns an anonymous caller today, so opt-in auth later changes
     only that dependency.
-  - One process serves the API and runs the pgqueuer consumer.
+  - Two roles, one image (decided 2026-10-24): `STAFETT_ROLE=api` serves
+    the API; `STAFETT_ROLE=worker` runs the consumer and serves only
+    `/healthz`. The role is required, with no default. The signing secret
+    is required only for `worker`.
 - [ ] `DeliveryEnvelope`:
   - Add `v: Literal[1]`. Drop `hop`.
   - Decoding an unknown `v` raises a non-retryable error, so the job dies
@@ -235,11 +238,9 @@ row, with no ledger and no tenant.
   runs only when it is on.
 - [ ] Settings: a `WorkerSettings` with only the worker's variables (model
   doc table). The worker starts with only those variables set.
-- [ ] Polling fallback:
-  - With no `LISTENER_DATABASE_URL`, the worker runs on the pooled
-    connection.
-  - Confirm pgqueuer still dequeues on its timeout when LISTEN is
-    unavailable, and record the latency.
+- [ ] One database URL (decided 2026-10-24): `DATABASE_URL` serves queries
+  and LISTEN. Behind a transaction pooler LISTEN never fires; confirm
+  pgqueuer still dequeues on its timeout, and record the latency.
 - [ ] Tests:
   - Port `test_delivery`, `test_backoff`, `test_signing`,
     `test_replay_history`, `test_dedupe`, `test_delay`, and `test_envelope`
@@ -610,20 +611,23 @@ plain manifest.
     `ghcr.io/janbjorge/stafett` with the `edge` tag.
   - Release tags `vX.Y.Z` push `X.Y.Z` and `latest`.
   - Publishing is externally visible: confirm the first push.
-- [ ] `examples/quickstart/docker-compose.yml`: Postgres 17, the worker,
+- [ ] `examples/quickstart/docker-compose.yml`: Postgres 17, an `api` and a `worker` service,
   and a tiny receiver that verifies signatures. Running
   `docker compose up` plus one `curl -X POST localhost:8000/enqueue` shows
   a delivery. The worker port is published on `127.0.0.1` only.
 - [ ] `examples/kubernetes/stafett-worker.yaml`: Secret (`DATABASE_URL`,
-  `STAFETT_SIGNING_SECRET`, `STAFETT_LICENSE_KEY`), a Deployment with 1
-  replica with an init container running `pgq upgrade`, and a `ClusterIP`
-  Service for the API. No Ingress: the API has no auth (ADR 0004). The
+  `STAFETT_SIGNING_SECRET`, `STAFETT_LICENSE_KEY`), two Deployments of
+  the same image (`STAFETT_ROLE=api` and `STAFETT_ROLE=worker`, 1 replica
+  each, the API one with an init container running `pgq upgrade`), and a
+  `ClusterIP` Service for the API only. No Ingress: the API has no auth (ADR 0004). The
   quickstart path.
 - [ ] `deploy/helm/stafett-worker/`: a small chart for real installs.
-  - Values: image tag, replicas, an existing Secret name or inline values
-    for the DSNs, signing secret, and license key, an optional
-    `LISTENER_DATABASE_URL`, resources, Service type (default
-    `ClusterIP`).
+  - Two Deployments, `api` and `worker`, each with its own replicas,
+    resources, and probes. Liveness on `/healthz` for both. The signing
+    secret is mounted only into `worker`.
+  - Values: image tag, replicas per role, an existing Secret name or inline values
+    for `DATABASE_URL`, the signing secret, and the license key,
+    resources, Service type (default `ClusterIP`).
   - A `pre-install,pre-upgrade` hook Job runs `pgq upgrade` with
     `PGQUEUER_SCHEMA=stafett` and `PGQUEUER_CHANNEL=stafett_ch_pgqueuer`
     before the Deployment rolls (ADR 0004). A failed Job fails the release.
@@ -694,7 +698,8 @@ registration.
   local retention. State what it never sends. Reuse
   the text on the privacy page.
 - [ ] `docs/deployment.md`: compose, Kubernetes, the managed Postgres table
-  from E6, the listener DSN, and the expected throughput band.
+  from E6, polling behind poolers, and the expected throughput band.
+
 - [ ] `docs/troubleshooting.md`:
   - LISTEN behind poolers
   - report errors (401, network)

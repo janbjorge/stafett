@@ -1,9 +1,10 @@
 # Stafett — Guide for AI Coding Agents
 
 Stafett is a self-hosted webhook delivery worker on the customer's own
-Postgres. Apps call `POST /enqueue` on a container the customer runs; the
-same container commits the job before answering `202`, then delivers a
-signed HTTPS POST with retries, backoff, and a dead-letter queue.
+Postgres. Apps call `POST /enqueue` on a container the customer runs; it
+commits the job before answering `202`. A second deployment of the same
+image delivers a signed HTTPS POST with retries, backoff, and a
+dead-letter queue.
 stafett.dev is the portal: registration, license keys, usage insight.
 **Status:** pre-alpha, mid-pivot (ADR 0001).
 
@@ -98,8 +99,15 @@ Only counts and versions leave the customer's network.
 library (ADR 0003). License keys are JWT EdDSA with the algorithm pinned
 (ADR 0002).
 
-**LISTEN needs a direct, non-pooled connection.** pgbouncer transaction mode
-breaks listeners.
+**One database URL.** The worker takes only `DATABASE_URL`, for queries and
+LISTEN. pgbouncer transaction mode breaks LISTEN, so behind a pooler the
+worker polls on its dequeue timeout; never add a second DSN to fix that.
+
+**stafett.dev gets metrics and key validation, nothing else (ADR 0001).**
+
+**Two roles, no default.** `STAFETT_ROLE` is `api` or `worker`, and every
+deployment picks one. Never add an `all` mode.
+
 
 **Never log payloads, destination URLs, headers, signing keys, license keys,
 or login links.** Telemetry carries no customer data (ADR 0008).

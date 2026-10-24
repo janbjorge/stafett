@@ -41,7 +41,11 @@ server. Stafett does not rebuild them.
    derived at read time: a live queue row wins, otherwise the newest log row
    decides. Never add a column that restates engine state.
 4. **The delivery request is a versioned envelope** in the queue payload:
-   `{"v": 1, "url": …, "payload": …, "headers": {…}}`. pgqueuer's own
+   `{"v": 1, "msg_id": …, "url": …, "payload": …, "headers": {…}}`.
+   `msg_id` is a UUID minted at enqueue and sent as `webhook-id`: engine
+   ids restart per database, so two installs posting to one receiver would
+   collide in its dedupe store (ADR 0003). pgqueuer's own
+
    `headers` column stays NULL. The worker decodes strictly and drops
    unknown keys. An unknown `v` is dead on the first attempt with reason
    `unknown envelope version`, never retried forever. The version matters

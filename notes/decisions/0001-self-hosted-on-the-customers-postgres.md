@@ -37,7 +37,9 @@ The full model is `notes/self-host-model.md`. The plan and epics are
    schema `stafett` there. Their apps enqueue over HTTP
    (`POST /enqueue`, ADR 0004). The container commits the job before it
    answers, so a `202` means the job is durable and an error means nothing
-   was queued. The same container delivers.
+   was queued. The same image delivers. Each deployment picks a role,
+   `STAFETT_ROLE=api` or `worker`, with no default, so enqueue and
+   delivery scale apart (decided 2026-10-24).
 2. **Delivery never waits on stafett.dev.** The worker verifies its license
    key offline. Usage reporting is a background loop and never runs inside
    an attempt (ADR 0002).
@@ -87,7 +89,11 @@ The full model is `notes/self-host-model.md`. The plan and epics are
 - Load lands on the customer's primary database. Docs state the expected
   rate band and autovacuum advice.
 - LISTEN breaks behind transaction poolers (pgbouncer, Supabase pooler, RDS
-  Proxy). The worker takes a separate direct listener DSN, or polls.
+  Proxy). The worker takes one database URL only; behind a pooler it polls
+  on its dequeue timeout.
+- The stafett.dev backend receives usage metrics and license-key
+  validation, nothing else.
+
 - Validation gate before launch, over 90 days after launch: go
   at 10+ reported deployments, issues from strangers, 500+ stars; kill on
   negligible inbound, then fold `stafett.deliver` into pgqueuer.

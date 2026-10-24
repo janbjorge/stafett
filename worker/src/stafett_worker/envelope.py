@@ -1,0 +1,58 @@
+"""The delivery request, stored in pgqueuer's payload column (ADR 0004).
+
+Replicas of different versions share one queue during a rolling upgrade, so
+the envelope carries its own version. A version this worker does not know is
+dead on its first attempt, never retried forever.
+
+``msg_id`` is minted at enqueue and sent as ``webhook-id``. It is a UUID, not
+the engine's job id: engine ids restart per database, and two installs (or a
+reinstalled schema) posting to one receiver would collide in its dedupe store
+and lose deliveries (ADR 0003).
+
+A queue row outlives the process that wrote it, so decoding validates it like
+any other input. Unknown keys are dropped, so an older reader ignores a field
+a newer writer added within the same version.
+"""
+
+from __future__ import annotations
+
+import uuid
+from typing import Literal
+
+import orjson
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
+
+VERSION: Literal[1] = 1
+
+
+class UnknownEnvelopeVersionError(Exception):
+    def __init__(self, version: object) -> None:
+        super().__init__(f"unknown envelope version {version!r}")
+        self.version = version
+
+
+class DeliveryEnvelope(BaseModel):
+    model_config = ConfigDict(frozen=True, strict=True, extra="ignore")
+
+    v: Literal[1] = VERSION
+    msg_id: str
+    url: str
+    payload: JsonValue = None
+    headers: dict[str, str] = Field(default_factory=dict)
+
+    @classmethod
+    def new(
+        cls, *, url: str, payload: JsonValue, headers: dict[str, str]
+    ) -> DeliveryEnvelope:
+        return cls(msg_id=str(uuid.uuid7()), url=url, payload=payload, headers=headers)
+
+    def encode(self) -> bytes:
+        return self.model_dump_json().encode()
+
+    @classmethod
+    def decode(cls, raw: bytes) -> DeliveryEnvelope:
+        document = orjson.loads(raw)
+        version = document.get("v") if isinstance(document, dict) else None
+        if version != VERSION:
+            raise UnknownEnvelopeVersionError(version)
+        return cls.model_validate(document)
