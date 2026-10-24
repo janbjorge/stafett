@@ -54,10 +54,11 @@ boundary invariants hold:
 ### Storage
 
 All objects live in one schema, `stafett`. pgqueuer's objects go there through
-`PGQUEUER_SCHEMA=stafett` (supported by the pinned pgqueuer:
+`PGQUEUER_SCHEMA=stafett` (pgqueuer 1.6:
 `pgqueuer/domain/settings.py`, `DBSettings.db_schema`). A customer's own
 pgqueuer in `public` does not collide. The NOTIFY channel is database-global,
-so it also gets a prefix.
+so it is set explicitly: `PGQUEUER_CHANNEL=stafett_ch_pgqueuer`, for both
+the install SQL and the worker.
 
 | Object | Owner | Role |
 |---|---|---|

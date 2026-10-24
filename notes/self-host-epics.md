@@ -140,11 +140,14 @@ table here.
 - [ ] New directory `backend/dataplane/migrations/`, numbered and
   append-only:
   - `0001_pgqueuer.sql`: generated with
-    `PGQUEUER_SCHEMA=stafett uv run --frozen pgq sql install` between
-    markers, like today.
+    `PGQUEUER_SCHEMA=stafett PGQUEUER_CHANNEL=stafett_ch_pgqueuer uv run
+    --frozen pgq sql install` between markers, like today. Requires
+    pgqueuer 1.6 (pinned `>=1.6`), which qualifies every object with the
+    schema.
   - `0002_stafett.sql`: functions, views, roles, and `stafett.usage`.
-  - Confirm the channel name gets a prefix, because channels are
-    database-global.
+  - The channel must be set explicitly. Channels are database-global, and
+    the default `ch_pgqueuer` would clash with a customer's own pgqueuer.
+    The worker sets the same `PGQUEUER_CHANNEL`.
 - [ ] Runner: replace `persistence/schema.py` for the data plane.
   - `pg_advisory_lock` on a fixed key.
   - `stafett.schema_version (version int PRIMARY KEY, applied_at)`.
@@ -158,8 +161,14 @@ table here.
   - Mirrors pgqueuer's insert plus the `queued` log row (`qb.py`
     `build_enqueue_query`).
   - Dedupe uses the skip arbiter clause and returns NULL on conflict.
-  - The URL must be `http` or `https` and at most 2048 characters. Payload
-    and header size limits are ported from `domain/jobs/limits.py`.
+  - Invalid input raises, so the caller's bug fails their transaction
+    loudly. Only a dedupe conflict returns NULL.
+  - Limits ported from `adapters/api/schemas.py`: URL `http` or `https` and
+    at most 2048 characters, payload at most 1 MiB, at most 50 headers,
+    each value at most 4096 bytes, reserved and denied header names
+    rejected.
+  - Headers go in the envelope. pgqueuer's own `headers` column stays
+    NULL.
 - [ ] `stafett.replay(id)`: pgqueuer's `requeue_jobs` UPDATE plus its log
   row. `WHERE status = 'failed'`. Returns whether a row changed.
 - [ ] `stafett.cancel(id)`: queued only, using pgqueuer's cancel semantics
@@ -176,6 +185,8 @@ table here.
 - [ ] Tests (`backend/tests/dataplane/`, testcontainer Postgres 17):
   - SQL enqueue and Python `Queries.enqueue` produce identical queue and
     log rows. This is the contract test that gates pgqueuer upgrades.
+    Compare the decoded envelope, not payload bytes: `jsonb` text and
+    orjson space differently.
   - A rolled-back enqueue leaves no rows. A committed enqueue leaves one.
   - A duplicate `dedupe_key` returns NULL and the caller's transaction
     still commits.
