@@ -1,0 +1,845 @@
+# Self-hosted pivot: epics
+
+**Date:** 2026-10-24
+**Status:** proposal. Each epic becomes a GitHub issue (label `epic`, its
+actions as a checklist) once approved.
+**Model:** `notes/self-host-model.md`. **Plan and validation gate:**
+`notes/self-host-mvp-plan.md`.
+
+## Scope decision (2026-10-24)
+
+The MVP is a free product that people still register for. As the user put it:
+"I still want some kind insight metrics to useage, or have them register,
+so we at some point can have ppl. migrate to paid keys."
+
+- **In the MVP:**
+  - The worker and the SQL contract.
+  - Registration on stafett.dev.
+  - A free license key for every install (the worker needs one to start).
+  - Usage reporting: counts and versions only.
+  - A keys and usage page for users, and an operator overview for us.
+- **Deferred (paid version, at the end of this file):**
+  - Prices, Polar checkout, and the free-allowance enforcement.
+  - P0, the Polar-as-portal question.
+
+  Keys and reporting exist now, so going paid later means switching on
+  billing over data we already have. No user has to migrate.
+
+## Dependency order
+
+```text
+E0 decide ─┬─► E1 data plane SQL ─► E2 worker delivery ─┬─► E4 cut ─► ES simplify ─► E6 package ─► E8 launch
+           ├─► E3 worker key + usage ───────────────────┤                                ▲
+           └─► E5 portal: register, keys, usage ────────┴─► E7 docs and site ────────────┘
+```
+
+- E1 and E2 must pass before E4 deletes anything.
+- E3 and E5 share one contract: the key format and `POST /v1/usage`. ADR
+  0051 fixes it, so the two can proceed in parallel.
+- ES restructures the worker after E4.
+- Sizes are relative: S (about a day), M (a few days), L (a week or more).
+  They are guesses, not estimates.
+
+## Cross-cutting rules for every epic
+
+- **Two deliverables.**
+  - The worker image (customer-run).
+  - The portal (we run it on Fly, `web_app`, as today).
+
+  The worker image contains no portal code or dependencies.
+- **Delivery never depends on the portal.** The usage report is a
+  background loop. A portal outage, a revoked key, or a blocked egress only
+  produce log lines.
+- **Only counts and versions leave the customer's infrastructure.** The
+  report never contains payloads, URLs, headers, or job ids. The docs state
+  exactly what is sent.
+- **Migrations:**
+  - Data-plane migrations append from day one. Customer databases cannot
+    be wiped.
+  - The portal database stays pre-alpha (edit `0001` in place) until it
+    has users.
+- **Telemetry:** the worker has no Logfire. The portal keeps Logfire (ADR
+  0044).
+- **House rules stay in force.** Each epic that changes an invariant updates
+  AGENTS.md in the same commit:
+  - commit to main
+  - triple-quoted SQL
+  - a test for every delivery path
+  - at-least-once copy (ADR 0031)
+
+---
+
+## E0: Decide and freeze (S)
+
+**Goal:** the pivot is on record and the hosted state is recoverable before
+any code moves.
+
+**In scope:** a tag, two ADRs, license, issue triage, and the agent docs.
+**Out of scope:** code changes.
+
+**Actions:**
+- [ ] `git tag hosted-final` on main and push the tag. This is an
+  externally visible step, so preview it first.
+- [ ] ADR 0050, "Self-hosted on the customer's Postgres":
+  - It supersedes ADRs 0024 and 0026.
+  - It suspends ADRs 0017, 0039, and 0049 until the paid version: billing
+    is deferred.
+  - It amends ADR 0036 (no Stafett job table), ADR 0032 (hop dropped),
+    and ADR 0004 (no shared tier).
+  - It records the MVP's invariants:
+    - Delivery depends only on the customer's Postgres and the
+      destination.
+    - Only counts and versions leave their infrastructure.
+    - Delivery is at-least-once.
+- [ ] Decide the license in ADR 0050. The proposal is Apache-2.0 for the
+  whole repository. A free, self-hosted tool needs an OSI license to be
+  adopted. A later paid version can still add a proprietary portal beside it.
+  This replaces `LICENSE` and closes #14.
+- [ ] ADR 0051, "License keys and usage reporting": the contract between E3
+  and E5, specified tightly enough that each side can build against it
+  separately.
+  - JWT EdDSA, pinned, with claims (model doc). Every tier needs a key.
+    Keys never expire.
+  - `POST /v1/usage` with the bearer key. The body is up to 288 5-minute
+    buckets plus versions and replicas (model doc, "Usage buckets"). The key
+    id comes from the token, not from the body.
+  - Responses the worker must handle:
+    - 2xx: accepted
+    - 401: unknown or revoked key
+    - 422: bad body
+    - 429 and 5xx: retry next cycle
+  - Semantics: each bucket is a running total, and the portal keeps the
+    max per (key, bucket, counter).
+- [ ] Triage the open issues using the table at the end of this file.
+  Closing and editing issues is externally visible, so draft first and
+  apply after approval.
+- [ ] Rewrite the AGENTS.md overview, codebase map, and invariants for two
+  contexts. Update the roadmap handoff block to point here.
+
+**Done when:** the tag exists, ADRs 0050 and 0051 are accepted, issues are
+triaged, and AGENTS.md describes the new shape.
+
+---
+
+## E1: Data plane schema and SQL contract (L)
+
+**Goal:** `stafett.enqueue()` works inside a customer transaction against a
+real Postgres, before any worker change.
+
+**In scope:**
+- the `stafett` schema
+- vendored pgqueuer DDL
+- functions, views, and roles
+- the versioned migration runner
+- contract tests
+
+**Out of scope:** worker changes (E2). E3 only adds the `stafett.usage`
+table here.
+
+**Actions:**
+- [ ] New directory `backend/dataplane/migrations/`, numbered and
+  append-only:
+  - `0001_pgqueuer.sql`: generated with
+    `PGQUEUER_SCHEMA=stafett uv run --frozen pgq sql install` between
+    markers, like today.
+  - `0002_stafett.sql`: functions, views, roles, and `stafett.usage`.
+  - Confirm the channel name gets a prefix, because channels are
+    database-global.
+- [ ] Runner: replace `persistence/schema.py` for the data plane.
+  - `pg_advisory_lock` on a fixed key.
+  - `stafett.schema_version (version int PRIMARY KEY, applied_at)`.
+  - Apply each missing file in its own transaction.
+  - Refuse a database whose version is newer than the image.
+  - The worker runs it at startup. `stafett-migrate` is also available as
+    a one-shot for teams that migrate separately.
+- [ ] `stafett.enqueue(url, payload, delay, dedupe_key, headers)`:
+  - `SECURITY DEFINER` with `SET search_path = stafett, pg_temp`.
+  - Builds envelope v1 as `bytea`.
+  - Mirrors pgqueuer's insert plus the `queued` log row (`qb.py`
+    `build_enqueue_query`).
+  - Dedupe uses the skip arbiter clause and returns NULL on conflict.
+  - The URL must be `http` or `https` and at most 2048 characters. Payload
+    and header size limits are ported from `domain/jobs/limits.py`.
+- [ ] `stafett.replay(id)`: pgqueuer's `requeue_jobs` UPDATE plus its log
+  row. `WHERE status = 'failed'`. Returns whether a row changed.
+- [ ] `stafett.cancel(id)`: queued only, using pgqueuer's cancel semantics
+  (`mark_job_as_cancelled`). Returns a boolean.
+- [ ] Views:
+  - `stafett.jobs`: port the `stafett_job_state` CASE logic, keyed on
+    engine id.
+  - `stafett.dead`
+  - `stafett.attempts`: port `delivery_log.py`'s attempt filter.
+- [ ] Roles: `stafett_worker` (owner), `stafett_enqueuer`,
+  `stafett_operator`. Create them with `NOLOGIN`, and skip creation if they
+  already exist, because managed Postgres may restrict `CREATE ROLE`. Find
+  out which providers allow it during E6's matrix.
+- [ ] Tests (`backend/tests/dataplane/`, testcontainer Postgres 17):
+  - SQL enqueue and Python `Queries.enqueue` produce identical queue and
+    log rows. This is the contract test that gates pgqueuer upgrades.
+  - A rolled-back enqueue leaves no rows. A committed enqueue leaves one.
+  - A duplicate `dedupe_key` returns NULL and the caller's transaction
+    still commits.
+  - `replay` works only on failed rows. `cancel` works only on queued rows.
+  - Runner: two concurrent runners apply once, a rerun does nothing, and a
+    newer database is refused.
+  - Roles: `stafett_enqueuer` can call `enqueue` and cannot `SELECT` from
+    `stafett.pgqueuer`.
+
+**Done when:** all of the above tests pass in CI, and a psql session can
+enqueue a job that a stock `pgq` worker picks up.
+
+---
+
+## E2: Worker delivers from the engine row (M)
+
+**Goal:** the worker delivers jobs written by SQL, with no ledger and no
+tenant.
+
+**In scope:**
+- envelope v1
+- the `Job` model
+- the worker factory
+- reason strings
+- private-URL toggle
+- worker settings split
+
+**Out of scope:** license and usage (E3), and deleting old code (E4).
+
+**Actions:**
+- [ ] `DeliveryEnvelope`:
+  - Add `v: Literal[1]`. Drop `hop`.
+  - Decoding an unknown `v` raises a non-retryable error, so the job dies
+    on its first attempt with reason `unknown envelope version`.
+- [ ] `Job`:
+  - `id` becomes the engine `bigint` (NewType `JobId` over `int`).
+  - Remove `tenant_id` and `hop`.
+  - `attempts` comes from the log count, and `cycle_attempts` from the
+    engine row. Same as today.
+- [ ] `pgqueuer_worker.py`:
+  - Build `Job` from the engine job plus one log-count query.
+  - Remove `PgQueuerBackend.get_by_engine_id`. The meter wiring moves to
+    E3.
+  - Point at the `stafett` schema with `DBSettings(db_schema="stafett")`.
+    Set it explicitly, not through the environment.
+- [ ] Reasons: one function maps a `DeliveryOutcome` to a fixed string:
+  - `HTTP <code>`
+  - `timeout`
+  - `connect error`
+  - `unsafe url`
+  - `unknown envelope version`
+
+  Retry and DLQ both use it, and the `stafett.dead` view shows it.
+- [ ] Headers: drop the tenant id header that `domain/jobs/models.py` sends
+  to destinations, and check the header policy for other hosted-only
+  headers. Keep the Standard Webhooks headers (ADR 0016).
+- [ ] `STAFETT_BLOCK_PRIVATE_URLS` defaults to `false`, and `url_safety`
+  runs only when it is on.
+- [ ] Settings: a `WorkerSettings` with only the worker's variables (model
+  doc table). The worker starts with only those variables set.
+- [ ] Polling fallback:
+  - With no `LISTENER_DATABASE_URL`, the worker runs on the pooled
+    connection.
+  - Confirm pgqueuer still dequeues on its timeout when LISTEN is
+    unavailable, and record the latency.
+- [ ] Tests:
+  - Port `test_delivery`, `test_backoff`, `test_signing`,
+    `test_replay_history`, `test_dedupe`, `test_delay`, and `test_envelope`
+    to jobs written by SQL.
+  - Add an end-to-end test: SQL enqueue, then a real worker, then a local
+    receiver checks the signature, for both retry→DLQ→replay and success.
+
+**Done when:** the end-to-end test passes, and every delivery-path test
+(retry, backoff, signature, DLQ, replay) is green against SQL-enqueued jobs.
+
+---
+
+## E3: Worker license key and usage reporting (M)
+
+**Goal:** the worker refuses to start without a valid key, then meters and
+reports usage without ever touching delivery.
+
+**In scope:**
+- key verification
+- the in-process usage counter (5-minute buckets)
+- `stafett.usage` writes
+- the report loop
+
+**Out of scope:** the portal side (E5) and any pricing.
+
+**Actions:**
+- [ ] Add the `pyjwt[crypto]` dependency.
+  `domain/licensing.py` holds the pure types: `LicenseId` and
+  `LicenseClaims`.
+- [ ] `adapters/licensing/verify.py`:
+  - Strip `stk_`. Decode pinned to `algorithms=["EdDSA"]`, the issuer and
+    audience, and the required claims.
+  - Select the public key by `kid` from a bundled `licensing/keys/*.pem`
+    set.
+  - Errors are custom exceptions (`InvalidLicenseError(reason)`). Never log
+    the key itself, only `jti`.
+- [ ] Startup gate in the worker factory: missing or invalid key → exit 1
+  with "get a key at https://stafett.dev". Valid key → log `jti` and `sub`.
+- [ ] Meter:
+  - An in-process counter keyed by 5-minute `bucket_start`, counting
+    attempts, delivered, retried, dead, and bytes. Incremented after each
+    attempt from its `DeliveryOutcome`.
+  - Flush every 10 s:
+    `INSERT ... ON CONFLICT (bucket_start) DO UPDATE SET attempts = stafett.usage.attempts + EXCLUDED.attempts, ...`.
+  - A crash loses at most one flush interval. That undercount is
+    acceptable (ADR 0039 semantics).
+  - The `UsageMeterPort` stays. Its adapter changes from per-tenant rows
+    in our database to `stafett.usage` in the customer's.
+- [ ] Report loop:
+  - An asyncio task every 5 min (configurable).
+  - Reads changed buckets (`reported_at IS NULL OR updated_at >
+    reported_at`), oldest first, at most 288. POSTs them to the portal with
+    an `httpx2` client separate from delivery.
+  - Deletes reported buckets older than 7 days.
+  - Adds `worker_version`, `postgres_version` (from `SHOW server_version`),
+    and `replicas`. The replica count comes from a heartbeat row per worker in
+    `stafett.workers`, pruned after 1 h.
+  - On 2xx, set `reported_at` on the buckets sent. On 401, log an error. On anything else, log
+    a warning and wait for the next cycle.
+  - It never raises into the worker, and is cancelled cleanly on shutdown.
+  - Report URL: `STAFETT_REPORT_URL`, default
+    `https://api.stafett.dev/v1/usage`. This lets tests and staging point
+    elsewhere.
+- [ ] Multiple replicas:
+  - Each replica adds to the same row, because counts are additive.
+  - Only one replica reports per cycle: `pg_try_advisory_lock`, and skip
+    if the lock is taken.
+- [ ] Tests:
+  - Verification: valid key, `alg: none`, HS256 with the public key as the
+    secret, unknown `kid`, wrong `aud`, wrong `iss`, missing `jti`, tampered
+    payload.
+  - Startup refuses to start without a key.
+  - Counter: attempts land in the right bucket across a 5-minute boundary.
+    Two workers add to the same bucket.
+  - Reporter:
+    - Only changed buckets are sent.
+    - A 500, then a 2xx, loses nothing.
+    - A one-day backlog drains over cycles.
+    - A 401 does not stop delivery.
+    - Reporting never blocks delivery: the endpoint hangs while a delivery
+      completes.
+
+**Done when:** a worker with a test key delivers, the `stafett.usage`
+buckets match the attempts made, and a fake portal receives them.
+
+---
+
+## E4: Cut the hosted surface (M)
+
+**Goal:** remove everything that only the hosted job relay and billing
+needed, once E1 and E2 are green. The portal stays.
+
+**In scope:** deletions and their tests.
+
+**Kept** (E5 builds on these):
+- The site.
+- The control plane: login links, sessions, CSRF, auth attempts, and the
+  operator password.
+- Accounts, email, and Logfire for the portal.
+- `hosts.py`, `deploy/fly.toml`, and the CI deploy job.
+
+**Out of scope:** retiring anything live.
+
+**Actions:**
+- [ ] Delete the job API:
+  - `adapters/api/jobs.py`, `schemas.py`, and the enqueue dependencies.
+  - The OpenAPI explorer (`static/api-docs.js`, `/api-docs`).
+
+  Keep `api/health.py` and the API origin for `/v1/usage`.
+- [ ] Delete API tokens: the `ApiToken*` parts of `domain/auth.py`,
+  `persistence/tokens.py`, and `stafett_api_tokens`. Keep
+  `digest_secret`. `LicenseKey` (E5) replaces API tokens on the same page.
+- [ ] Delete the job dashboard:
+  - `web/routes/jobs.py`, and the job templates and fragments.
+  - `adapters/events.py` and the SSE feed.
+  - `read_models.py`.
+  - The job parts of `static/app.js`.
+- [ ] Delete the hosted job service:
+  - `JobService` and enqueue in `domain/jobs/service.py`.
+  - `views.py`, if nothing reads it.
+  - Hosted `limits.py` (enqueue rate, active jobs).
+  - `BillingGatedJobService`.
+- [ ] Delete the ledger: `persistence/jobs.py`, `PgQueuerBackend`, and
+  `stafett_jobs` with its triggers, view, and notify function.
+- [ ] Delete preview mode: `queue/memory.py` and `queue/memory_reads.py`.
+- [ ] Delete billing:
+  - `domain/billing.py` and `persistence/billing.py`.
+  - `persistence/usage.py`, `stafett_tenant_billing`, and
+    `stafett_tenant_usage`.
+  - The `/pricing` page and the billing parts of `tokens_billing.py`.
+
+  All of it is recoverable from the tag when the paid version starts.
+- [ ] Delete hop and tenant identity for destinations (ADR 0032 code).
+- [ ] Delete the tests for everything above. Update
+  `test_security_invariants.py`'s route lists.
+- [ ] Delete `deploy/fly.api.toml`, and the `api` and `worker` services from
+  compose (E6 adds the new worker).
+- [ ] Measure the result:
+  - Line counts before and after, by shell, recorded in the commit
+    message.
+  - `uv run mypy .` and `uv run ruff check .` are clean.
+  - Run the affected test files only.
+
+**Done when:** no module imports a deleted one, `test_architecture.py` passes,
+and line counts are recorded.
+
+---
+
+## ES: Major simplification (L)
+
+**Goal:** the smallest worker that does the job. E4 deletes hosted features.
+ES restructures what is left, so it reads like a small tool rather than a
+hollowed-out platform.
+
+**Targets** (guesses to check by shell after the work, not measurements):
+- Worker source under 1,500 lines.
+- Tests under 2,500 lines.
+- AGENTS.md under 100 lines.
+- One worker image, and one portal deploy.
+
+**Starting point (measured 2026-10-24, before E4):**
+
+| Area | Lines |
+|---|---|
+| Domain | 2,134 |
+| Web adapter | 5,987 (templates 1,706, static 1,829) |
+| Tests | 10,517 |
+| `app.py` | 646 |
+| `config.py` | 337 (25 settings) |
+| AGENTS.md | 287 |
+
+Code has 21 `Protocol` classes. There are 49 ADRs.
+
+**Actions:**
+- [ ] S2: flat worker package.
+  - Keep the delivery policy pure: retry decision, backoff, and reasons.
+  - Remove every `Protocol` that has one production implementation and
+    existed only for the in-memory backend.
+  - Tests use `httpx2.MockTransport` and a real Postgres instead of fake
+    ports.
+  - Target layout: one flat worker package of about eight modules, kept
+    apart from the portal package.
+
+    | Module | Holds |
+    |---|---|
+    | `settings` | Worker settings |
+    | `envelope` | Envelope v1 |
+    | `delivery` | Policy and attempt |
+    | `signing` | Standard Webhooks signing |
+    | `migrate` | Schema runner |
+    | `license` | Key verification |
+    | `usage` | Meter and report loop |
+    | `main` | Entrypoint |
+
+  - AGENTS.md's hexagonal rules and ADRs 0006/0007 get an amending note.
+- [ ] S3: split the composition roots.
+  - The worker gets `main.py`.
+  - The portal keeps `app.py`, trimmed to site, control, and the usage API.
+  - `config.py` splits into `WorkerSettings` and `PortalSettings`.
+- [ ] S3b: trim the portal to its pages:
+  - landing
+  - docs
+  - login
+  - keys and usage
+  - account
+  - the operator overview
+
+  Delete templates, CSS, and JS that nothing renders. Measure CSS and
+  template lines before and after.
+- [ ] S4: tests.
+  - Rebuild around one end-to-end harness: SQL enqueue, then the real
+    worker, then a local receiver that verifies the signature.
+  - Keep focused unit tests only for pure policy: backoff, retry decision,
+    and envelope decode.
+  - Delete the test helpers left over from the dashboard and the in-memory
+    engine (`dashboard.py`, `engine_state.py`, `polling.py`) unless the
+    harness reuses them.
+  - `test_architecture.py` checks the new rule: `delivery` imports no I/O
+    library.
+- [ ] S5: dependencies.
+  - The worker image installs only what the worker imports. FastAPI,
+    Jinja2, gunicorn, Logfire, and the email libraries become a `portal`
+    dependency group.
+  - Drop anything neither side imports.
+- [ ] S6: notes and ADRs.
+  - Move hosted-era notes to `notes/archive/hosted/`. That covers pricing,
+    the hosted pivot risks, roadmap gates, and the brand and site notes.
+  - Add `notes/decisions/README.md`, an index listing each ADR as active,
+    superseded, or archived.
+  - Rewrite AGENTS.md to the target length: overview, commands, five or so
+    invariants, and style. Everything else links to an ADR.
+- [ ] S7: measure.
+  - Line counts after the work, by shell, against the starting table.
+  - The count of `Protocol` classes and of settings.
+  - Record the results in the roadmap handoff.
+
+**Done when:** the worker package matches the target layout, the targets
+are met or the gap is explained in the roadmap, and AGENTS.md describes only
+what exists.
+
+---
+
+## E5: Portal: register, keys, usage insight (L)
+
+**Goal:**
+- A person can register, get a free key, and see their installs' usage.
+- We can see every account, key, active install, and volume, which is the
+  base for converting users to paid keys later.
+
+**In scope:**
+- `CustomerId`
+- `LicenseKey`
+- the report endpoint
+- usage per key
+- the keys and usage page
+- the operator overview
+
+**Out of scope:** prices, checkout, Polar, and enforcing allowances
+(deferred, P1). The job dashboard stays out too.
+
+**Actions:**
+- [ ] Rename `TenantId` to `CustomerId` across the portal, its tables, and
+  the session. It is one mechanical commit, using the LSP to find
+  references.
+- [ ] `LicenseKey`:
+  - `domain/licensing.py` adds `LicenseKey`, `LicenseKeyRepository`, and
+    `LicenseKeyService` (issue, list, revoke).
+  - Table `stafett_license_keys`: `id`, `customer_id`, `name`,
+    `issued_at`, `revoked_at`, `last_report_at`, and `signing_kid`. It does
+    not store the key.
+- [ ] Signing:
+  - The private key comes from Fly secret `STAFETT_LICENSE_SIGNING_KEY`
+    (PEM) plus `STAFETT_LICENSE_SIGNING_KID`.
+  - The matching public key is committed under `licensing/keys/<kid>.pem`,
+    which the worker image bundles.
+  - Document a rotation runbook in `docs/` (internal) or `notes/`.
+- [ ] Keys page: `tokens_billing.py` becomes keys and usage.
+  - Create a key (shown once) and revoke a key.
+  - List keys with their last report, worker version, replicas, and
+    attempts this month and last month.
+- [ ] Usage charts on the keys page, per account and per key, aggregated
+  from 5-minute buckets:
+  - The last 24 h by hour.
+  - The last 30 days by day.
+  - The last 6 hours at 5 minutes.
+  - Server-rendered SVG. SVG attributes are not inline styles, so this
+    fits the strict CSP (verify with the CSP test).
+  - Delivered, retried, and dead are stacked.
+  - CSRF and the session guard as today (ADR 0041).
+  - Update `test_security_invariants.py`.
+- [ ] Usage endpoint `POST /v1/usage`:
+  - Runs on the API origin, served from the web process through
+    `hosts.py`. That keeps one deployable and leaves ADR 0047's origin
+    split intact.
+  - Verifies the bearer key with the shared verifier, then rejects a
+    revoked key with 401.
+  - Stores into `stafett_usage_buckets` (model doc, "Usage buckets") with
+    `ON CONFLICT (license_id, bucket_start) DO UPDATE SET attempts =
+    GREATEST(...)` for each counter.
+  - Every row carries `customer_id`, copied from the verified key's row,
+    never from the body. Add an index on `(customer_id, bucket_start)`.
+  - Rejects a bucket that is not aligned to 5 minutes, or that lies more
+    than 10 minutes in the future (422).
+  - Deletes buckets older than 90 days, opportunistically on insert like
+    the login-token sweep, or with a daily job.
+  - Rate-limited per key. This absorbs #17.
+- [ ] Operator overview (staff only, behind the existing operator login,
+  ADR 0022). These are the insight metrics. Per account:
+  - email and signup date
+  - keys
+  - active installs (keys that reported in the last 7 days)
+  - the same charts, across all accounts and per account
+  - attempts this month and last month
+  - worker versions in use
+
+  Totals at the top. Add a CSV export, so outreach to heavy users can start
+  before any paid plan exists.
+- [ ] Signup consent: registration says what we store (email, usage counts,
+  versions) and links the privacy page (E7).
+- [ ] Onboarding: after first login, show the key with a copy-paste
+  `docker run` line. This step is what makes "every tier needs a key"
+  bearable: register to first delivery should take minutes.
+- [ ] Tests:
+  - Key issue, list, and revoke, including tenant isolation for keys.
+  - Endpoint: valid, revoked, tampered, `alg: none`, replayed lower total
+    (the stored max wins), and rate limit.
+  - Usage:
+    - Two keys for one customer sum per bucket.
+    - Customer A's page never shows customer B's buckets.
+    - A body cannot set `customer_id`.
+  - The operator overview requires the operator login.
+
+**Done when:** a real worker started with a key from the staging portal
+shows up on the keys page with correct usage within one report interval.
+
+---
+
+## E6: Packaging and release (M)
+
+**Goal:** `docker run` plus a `DATABASE_URL`, a signing secret, and a free key is the whole install,
+on the managed Postgres people actually use.
+
+**In scope:**
+- the worker image
+- compose and the Kubernetes manifest
+- CI release
+- the managed Postgres matrix
+
+**Out of scope:** Helm (until someone asks).
+
+**Actions:**
+- [ ] `deploy/Dockerfile`: add a `worker` target.
+  - Only the worker's dependencies.
+  - Non-root.
+  - `ENTRYPOINT` runs migrations and then the worker.
+  - The portal target stays as it is.
+- [ ] CI:
+  - Build the worker image on main and push it to
+    `ghcr.io/janbjorge/stafett` with the `edge` tag.
+  - Release tags `vX.Y.Z` push `X.Y.Z` and `latest`.
+  - Publishing is externally visible: confirm the first push.
+- [ ] `examples/quickstart/docker-compose.yml`: Postgres 17, the worker,
+  and a tiny receiver that verifies signatures. Running
+  `docker compose up` plus one `psql` call shows a delivery.
+- [ ] `examples/kubernetes/stafett-worker.yaml`: Secret (`DATABASE_URL`,
+  `STAFETT_SIGNING_SECRET`, `STAFETT_LICENSE_KEY`) plus a Deployment with 1
+  replica.
+- [ ] Managed Postgres matrix. Run enqueue, deliver, DLQ, and replay on:
+
+  | Provider | Connection |
+  |---|---|
+  | Supabase | pooler (transaction mode) |
+  | Supabase | direct |
+  | Neon | pooled and direct |
+  | AWS RDS | |
+
+  Record:
+  - whether `CREATE ROLE` works
+  - whether LISTEN works
+  - polling latency without LISTEN
+
+  The results go in a docs table. Each run uses accounts the user creates,
+  which needs approval.
+- [ ] Local `docker-compose.yml`: replace the hosted services with `db`,
+  `portal`, `worker`, and `receiver`. The worker reports to the local
+  portal.
+- [ ] CI keeps the portal deploy job (#12, gate it).
+
+**Done when:** a clean machine goes from zero to a verified delivery using
+only the README, and the matrix table is filled.
+
+---
+
+## E7: Docs and site (M)
+
+**Goal:** the site and docs describe the self-hosted worker, free with
+registration.
+
+**In scope:**
+- README and `docs/`
+- the landing page
+- the privacy page
+
+**Out of scope:** pricing and terms of sale (paid version).
+
+**Actions:**
+- [ ] README: the pitch ("a pg_net that actually retries", with
+  transactional enqueue), the quickstart from E6, and a link to register.
+- [ ] Landing page:
+  - Self-hosted copy, "free during beta".
+  - "Typically once", at-least-once (ADR 0031).
+  - A register call to action.
+  - Remove the hosted and pricing copy.
+- [ ] `docs/getting-started.md`: register, copy the key, run the worker,
+  enqueue from SQL, verify a signature.
+- [ ] `docs/api-reference.md` becomes the SQL reference: functions, views,
+  roles, and envelope v1.
+- [ ] `docs/configuration.md`: the worker variables. Outbound HTTPS to
+  `api.stafett.dev` is a requirement (air-gapped is out of scope).
+- [ ] `docs/usage-reporting.md`, new. Show exactly what the worker sends:
+  5-minute buckets with an example body, the 5-minute interval, and 7-day
+  local retention. State what it never sends. Reuse
+  the text on the privacy page.
+- [ ] `docs/deployment.md`: compose, Kubernetes, the managed Postgres table
+  from E6, the listener DSN, and the expected throughput band.
+- [ ] `docs/troubleshooting.md`:
+  - LISTEN behind poolers
+  - report errors (401, network)
+  - reading `stafett.dead`
+- [ ] Tutorials:
+  - 03 (outbox in any language) becomes the lead tutorial.
+  - Rework 01 (Stripe) and 02 (Next.js) to call SQL `enqueue`, or drop
+    them.
+- [ ] Privacy page: we now store emails and usage counts. Update it (#13
+  for Logfire's region, #29 for doc corrections).
+
+**Done when:** no public page mentions `POST /enqueue`, API tokens, the
+hosted queue, or prices. The getting-started guide works verbatim on a clean
+machine.
+
+---
+
+## E8: Launch and measure (S, then 90 days)
+
+**Goal:** a go/kill answer within 90 days.
+
+**Actions:**
+- [ ] Write the go/kill numbers into the roadmap before posting (plan
+  "Validation gate").
+- [ ] Posts:
+  - Show HN
+  - Supabase Discord and GitHub discussions
+  - r/PostgreSQL
+  - a mention in the pgqueuer README
+
+  Draft each one first and post only after approval.
+- [ ] Track weekly in `notes/launch-log.md`, from the operator overview
+  plus GitHub:
+  - registrations
+  - active installs (reported in the last 7 days)
+  - attempts per week
+  - the top 10 accounts by volume (paid-conversion candidates)
+  - stars
+  - issues from strangers
+- [ ] Decide at day 90: go (start the paid version, P0–P1), or fold
+  delivery into pgqueuer.
+
+**Done when:** the day-90 decision is recorded as an ADR.
+
+---
+
+## Open issue triage (proposal, from issue titles only)
+
+"Defer (paid)" means: add a `paid-later` label and keep the issue open
+without a milestone.
+
+| # | Title (short) | Proposal |
+|---|---|---|
+| 5 | Fly Postgres + listener DSN | **Keep (E5)**: the portal needs its database. Drop the listener half. |
+| 6 | Worker on Fly, web to prod | **Edit (E5)**: the portal goes to production. The worker is the customer's. |
+| 7 | Production smoke | **Edit (E6)**: image release smoke, the matrix, and a report reaching the portal |
+| 8 | Verify Resend domain | **Keep (E5)**: registration emails |
+| 9 | "never stored" claim on job page | **Close**: the job dashboard is removed |
+| 10 | Readiness check touches pool | **Keep (E5)** |
+| 11 | Free-cap dead end | **Close**: no billing in the MVP. P1 covers allowances. |
+| 12 | Gate CI deploy job | **Keep (E6)** |
+| 13 | Logfire EU region | **Keep (E7)**: portal only |
+| 14 | LICENSE placeholder | **Absorb (E0)**: license decision |
+| 15 | Dashboard parity | **Close**: the job dashboard is removed |
+| 16 | Data retention and erasure | **Edit**: accounts and usage rows (E5), plus `pgqueuer_log` retention in the customer database (E1 follow-up) |
+| 17 | Rate-limit unauth API | **Absorb (E5)**: the usage endpoint, per key |
+| 18 | Split impersonation flag | **Keep (E5)** |
+| 19 | 100% coverage on auth files | **Keep (E5)**: add license verification |
+| 20 | Numbered forward migrations | **Absorb (E1)**: the data plane does it from day one |
+| 21 | Minimum docs set | **Absorb (E7)** |
+| 22 | Pricing page defects | **Close**: the pricing page is removed in E4. P1 rebuilds it. |
+| 23 | Abuse controls for live delivery | **Close**: customers deliver from their own infrastructure |
+| 24 | Delivery failures in worker traces | **Close**: no worker telemetry. Reasons go to `stafett.dead`. |
+| 25 | Postgres RLS | **Close**: no shared job data |
+| 26 | Billing writer | **Defer (paid)**: P1 |
+| 27 | Lawyer review, insurance | **Edit**: privacy review now (E7, we store emails and usage). Terms of sale defer to P1. |
+| 28 | Dispatch fairness | **Close**: no shared queue |
+| 29 | Doc corrections, abuse pages | **Absorb (E7)** |
+
+Milestones: replace `beta`, `beta-hardening`, and `paid-ga` with
+`self-host-mvp` (E0–E8) and `paid` (P0–P1).
+
+---
+
+## Deferred: paid version
+
+Not in the MVP (2026-10-24). Revisit after E8's 90-day gate says go.
+Keys, accounts, and usage reporting are already in the MVP (E3, E5), so this
+is billing only.
+
+### P0: Polar as the portal (decide first when the paid version starts)
+
+
+Polar already provides most of what E5 would build. These come from
+retrieved Polar docs, 2026-10-24:
+- **License keys as a product benefit.** Issued automatically on purchase
+  or subscription, with a custom prefix. Subscription keys stay valid while
+  the subscription is active and are revoked when it ends. Customers can
+  view, copy, and rotate keys in Polar's customer portal. Validation is an
+  online call:
+  `POST /v1/customer-portal/license-keys/validate` with `organization_id`
+  in the body. The page describes no offline mode.
+  Source: https://polar.sh/docs/features/benefits/license-keys
+- **Usage billing:** events go to meters, which go to metered prices.
+  Customers see usage and estimated charges in the customer portal. Polar
+  does not block usage at a quota. Blocking is the application's job, which
+  matches our soft allowance.
+  Sources: https://polar.sh/docs/features/usage-based-billing/introduction,
+  https://polar.sh/features/usage-billing
+
+If adopted, the shape becomes:
+
+```text
+customer ──checkout / login / keys / invoices──► Polar (customer portal)
+worker ──key + usage──► usage relay (~150 lines, no database) ──events──► Polar
+```
+
+What P0 would remove from our side:
+- Accounts, login links, sessions, CSRF, and auth attempts.
+- Email and Resend.
+- The operator password and impersonation.
+- The keys page and the billing pages.
+- `PriceBook`, `stafett_tenant_*`, and the portal database itself.
+- Logfire, unless the relay needs it.
+- The `TenantId` → `CustomerId` rename. There is nothing left to rename.
+
+The MVP portal (E5) would shrink to the relay. This is a migration, so weigh it against what E5 already built.
+
+What P0 reverses or changes, so it must be decided deliberately:
+
+1. **The key changes from an offline JWT (decided 2026-10-24) to a Polar
+   key validated online.** The worker can no longer verify a key without a
+   network call. Proposal:
+   - At startup, the worker accepts a key that has the right prefix and
+     validates it in the background through the relay.
+   - The last good validation is cached in `stafett.license`.
+   - An invalid key logs errors and keeps delivering (invariant 2).
+   - This drops the hard startup gate for anything but a missing key.
+2. **ADR 0049's rule "Stafett owns the meter, never ingest attempts as
+   Polar events" is reversed.**
+3. **The relay is needed because Polar's event ingestion requires an
+   organization access token.** That token must never ship in a customer's
+   image. This is retrieved from a third-party API listing, not Polar's own
+   docs; verify it.
+4. **The relay converts running totals into events.** It needs either
+   Polar's idempotency key on events, or a small store of the last total
+   per (key, period). Unverified: check whether Polar events accept an
+   external id. If they do, the relay stays without a database.
+5. **Free tier:** confirm a $0 Polar product can grant a license key
+   benefit. Unverified.
+6. **The landing page becomes static.** A GitHub Pages page or the README
+   replaces the site app. Polar hosts checkout and the customer portal.
+
+If P0 is rejected, P1 builds on the MVP portal as written.
+
+
+### P1: Billing (M)
+
+**Goal:** turn on paid keys over the accounts, keys, and usage the MVP
+already collects.
+
+**Actions:**
+- [ ] Settle the self-hosted price (model doc, open decision 1).
+- [ ] Restore the billing domain from `hosted-final` (`domain/billing.py`,
+  `PriceBook`, `BillingSnapshot`). `BillingPort.state` sums
+  `stafett_license_usage` across an account's keys.
+- [ ] Billing writer (#26): Polar checkout, the webhook into
+  `apply_entitlement`, and period rollover (ADR 0049).
+- [ ] Free allowance handling (model "Enforcing the free allowance"):
+  - At 1×, a banner and one email per period.
+  - At 2×, the account is marked `past_due`.
+  - Nothing ever blocks.
+- [ ] Pricing page, and terms of sale (#27).
+- [ ] Tests: the 1× and 2× thresholds, and webhook entitlement.
+
+**Done when:** an account over the free allowance can pay through Polar,
+and its plan shows on the keys page.
