@@ -1,4 +1,4 @@
-"""Metered usage, the price book, and the enqueue billing gate (ADR 0039)."""
+"""Metered usage, the price book, and the enqueue billing gate (ADR 0002)."""
 
 from __future__ import annotations
 
@@ -282,7 +282,7 @@ def _client(services: Services | None = None, **kwargs: object) -> TestClient:
 
 
 def _api(**kwargs: object) -> TestClient:
-    """The job API on its own origin (ADR 0047)."""
+    """The job API on its own origin (ADR 0008)."""
     return TestClient(
         create_api_app(build_services(**kwargs)),  # type: ignore[arg-type]
         follow_redirects=False,

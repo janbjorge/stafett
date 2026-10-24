@@ -1,4 +1,4 @@
-"""Bad credentials never produce a session (ADR 0022, ADR 0037).
+"""Bad credentials never produce a session (ADR 0008, ADR 0008).
 
 The positive flow is covered in `test_login_flow.py`. This file is the other
 half: for every way a credential can be wrong — guessed, stale, replayed,
@@ -265,7 +265,7 @@ def test_stafett_never_logs_a_presented_link_secret(
     Scoped to our own loggers on purpose. A magic link puts the secret in a URL,
     so an HTTP access log — the test client's, a proxy's, uvicorn's — records it
     by construction. That is inherent to the mechanism and is why the token is
-    single-use and short-lived (ADR 0037); what we control is that no Stafett
+    single-use and short-lived (ADR 0008); what we control is that no Stafett
     log line adds another copy.
     """
     token = f"{LOGIN_SECRET_PREFIX}do-not-log-this-secret"

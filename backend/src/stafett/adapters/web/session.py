@@ -16,7 +16,7 @@ SESSION_CSRF_KEY = "csrf"
 # request parameter: it is the only thing separating one customer's jobs
 # and tokens from another's.
 SESSION_TENANT_KEY = "tenant"
-# Set for the operator-password login (ADR 0022), which is internal staff
+# Set for the operator-password login (ADR 0008), which is internal staff
 # access rather than a customer account.
 SESSION_STAFF_KEY = "staff"
 # When the session was created, and when it was last used. Both are epoch
@@ -44,7 +44,7 @@ def read_session(request: Request) -> Mapping[str, object]:
     """This request's session, or an empty one where there is no middleware.
 
     The public site runs without ``SessionMiddleware`` so it can never issue a
-    cookie (ADR 0047), and ``request.session`` asserts rather than degrades.
+    cookie (ADR 0008), and ``request.session`` asserts rather than degrades.
     Reads go through here; writes still require the middleware, which is
     correct, because only the control plane writes.
     """

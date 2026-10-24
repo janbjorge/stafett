@@ -1,4 +1,4 @@
-"""Forward-header policy at the enqueue boundary (ADR 0034).
+"""Forward-header policy at the enqueue boundary (ADR 0005).
 
 Stafett delivers from its own IPs, so a caller-supplied ``X-Forwarded-For``
 would let one tenant forge client identity at a third party's origin. These

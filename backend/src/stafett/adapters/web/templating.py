@@ -134,7 +134,7 @@ def clocktime(value: datetime | None) -> str:
 def datestamp(value: datetime | date | None) -> str:
     """``2026-08-01``, localised for a moment and left alone for a plain date.
 
-    A billing period is a calendar date with no time on it (ADR 0039), so there
+    A billing period is a calendar date with no time on it (ADR 0002), so there
     is nothing to convert; converting a moment is what keeps job timestamps
     readable. ``datetime`` is a subclass of ``date``, so it is tested first.
     """
@@ -189,7 +189,7 @@ def latency(value: object) -> str:
 
 
 def money(cents: object) -> str:
-    """Integer cents as ``$1.23``. Prices are USD (ADR 0039)."""
+    """Integer cents as ``$1.23``. Prices are USD (ADR 0002)."""
     try:
         amount = int(cents)  # type: ignore[call-overload]
     except TypeError, ValueError:
@@ -236,7 +236,7 @@ def build_environment(*, auto_reload: bool = False) -> Environment:
         bytesize=bytesize,
     )
     # Cross-origin links: the site, the control plane, and the API each answer
-    # on their own host (ADR 0047), so a template that points at another one
+    # on their own host (ADR 0008), so a template that points at another one
     # cannot use a root-relative path.
     environment.globals.update(
         site_url=site_url,

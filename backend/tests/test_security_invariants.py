@@ -1,4 +1,4 @@
-"""Executable security invariants for the control plane (ADR 0022/0037).
+"""Executable security invariants for the control plane (ADR 0008).
 
 Two properties that every future change has to keep, expressed as guards rather
 than as examples:
@@ -141,7 +141,7 @@ def _control_plane_routes() -> list[APIRoute]:
 def _public_routes() -> list[APIRoute]:
     """Everything served without a session: the site, plus the API explorer.
 
-    The explorer moved to the API origin with the schema it loads (ADR 0047),
+    The explorer moved to the API origin with the schema it loads (ADR 0008),
     but it is still an anonymous rendered page, so it stays under this guard
     rather than falling out of every guard.
     """

@@ -1,4 +1,4 @@
-"""Nothing crosses between accounts (ADR 0033, ADR 0037).
+"""Nothing crosses between accounts (ADR 0001, ADR 0008).
 
 Soft tenancy means the boundary is a `tenant_id` predicate and a session claim
 rather than a separate database, so the boundary is only as good as its worst
@@ -290,7 +290,7 @@ def test_the_billing_page_reports_only_this_tenants_usage(
 
 # --------------------------------------------------------------- public API
 #
-# These call the API origin (ADR 0047), which shares this tenant's services with
+# These call the API origin (ADR 0008), which shares this tenant's services with
 # the dashboard but authenticates by bearer token rather than by cookie.
 
 

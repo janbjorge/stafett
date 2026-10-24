@@ -1,6 +1,6 @@
 """The public /terms and /privacy pages (tier 1 pre-signup minimum).
 
-See notes/tier1-legal-drafts.md for the source draft and its status.
+The source draft was notes/tier1-legal-drafts.md (at commit a576927).
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ def _settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 
 
 def _client() -> TestClient:
-    """The public site. These pages live nowhere else (ADR 0047)."""
+    """The public site. These pages live nowhere else (ADR 0008)."""
     return TestClient(create_site_app(), follow_redirects=False)
 
 

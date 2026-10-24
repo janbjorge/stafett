@@ -10,7 +10,7 @@ Only the SHA-256 digest of a login secret is stored, like an API token: a
 leaked table yields nothing that can be redeemed. The secret exists in the
 email and nowhere else.
 
-The operator password (ADR 0022) is unaffected — it remains the internal staff
+The operator password (ADR 0008) is unaffected — it remains the internal staff
 way in, and works when no email provider is configured.
 """
 
@@ -46,7 +46,7 @@ DEFAULT_LOGIN_INTERVAL = timedelta(minutes=1)
 
 # How long a self-service delete stays soft before the account row is purged
 # for good. Long enough that deleting and immediately signing up again cannot
-# be used to cycle the free plan's monthly allowance (ADR 0039): for 30 days
+# be used to cycle the free plan's monthly allowance (ADR 0002): for 30 days
 # the email is simply locked out, with its tenant_id and billing history
 # untouched. Only after that window does the row disappear and the address
 # become free to sign up fresh.
@@ -76,7 +76,7 @@ class Account:
     # billed against that tenant are kept rather than removed: deleting the row
     # outright would let the same address sign up again and mint a fresh
     # tenant with a fresh free-plan allowance, resetting usage that must not
-    # reset (ADR 0039). A deleted account can never log in or sign up again.
+    # reset (ADR 0002). A deleted account can never log in or sign up again.
     deleted_at: datetime | None = None
 
 

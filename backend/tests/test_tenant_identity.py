@@ -1,4 +1,4 @@
-"""Tenant ids are minted opaque, because deliveries publish them (ADR 0035)."""
+"""Tenant ids are minted opaque, because deliveries publish them (ADR 0001)."""
 
 from __future__ import annotations
 

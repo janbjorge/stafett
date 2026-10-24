@@ -1,8 +1,8 @@
 # Self-hosted MVP plan
 
 **Date:** 2026-10-24
-**Status:** binding; ADR 0050 accepted 2026-10-24. It replaces the hosted
-ADRs 0024 (hosted relay is the product) and 0026 (proprietary source).
+**Status:** binding; ADR 0001 accepted 2026-10-24. It replaces the hosted
+old ADRs 0024 (hosted relay is the product) and 0026 (proprietary source).
 
 ## The product in one sentence
 
@@ -93,7 +93,7 @@ is visible. Only billing is deferred (2026-10-24).
 
 | Epic | Scope |
 |---|---|
-| E0 | Decide and freeze (ADRs 0050, 0051) |
+| E0 | Decide and freeze (ADRs 0001, 0002) |
 | E1 | Data plane SQL |
 | E2 | Worker delivery |
 | E3 | Worker license key and usage reporting |
@@ -108,11 +108,11 @@ Deferred: P0 (Polar as the portal) and P1 (billing).
 
 ## Validation gate
 
-Write the numbers down before launch. Reuse the brief's 90-day frame:
+Write the numbers down before launch. Measure for 90 days after launch:
 
 - **Go:** 10+ reported deployments, issues from strangers, 500+ stars.
 - **Kill:** negligible inbound after 90 days. Then fold `stafett.deliver`
-  into pgqueuer as a feature, as the brief already prescribes.
+  into pgqueuer as a feature.
 
 ## Charging
 

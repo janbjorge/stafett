@@ -1,4 +1,4 @@
-"""Enqueue admission control (ADR 0030): rate limit plus backlog cap.
+"""Enqueue admission control (ADR 0004): rate limit plus backlog cap.
 
 Wired only in front of the public API path by the composition root.
 """

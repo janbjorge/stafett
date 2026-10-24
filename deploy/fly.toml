@@ -16,7 +16,7 @@ swap_size_mb = 256
 
 [processes]
   # In-memory preview: site, dashboard, and API in one process, split by host
-  # (ADR 0047). All three origins land here because two Machines cannot share
+  # (ADR 0008). All three origins land here because two Machines cannot share
   # in-process state — a token minted in the dashboard has to be the same object
   # the API authenticates against. The API moves to deploy/fly.api.toml at the
   # Postgres cutover.

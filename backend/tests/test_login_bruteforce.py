@@ -1,4 +1,4 @@
-"""Guessing is bounded, and a legitimate login is not (ADR 0042).
+"""Guessing is bounded, and a legitimate login is not (ADR 0008).
 
 Three budgets, all keyed on the client address: the operator password, link
 requests, and link redemptions. Each test guesses until the budget is gone and

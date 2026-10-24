@@ -1,9 +1,9 @@
-"""Which forward headers a caller may set, and which Stafett owns (ADR 0034).
+"""Which forward headers a caller may set, and which Stafett owns (ADR 0005).
 
 Two separate rules live here so they cannot drift apart:
 
-* **Reserved** — namespaces Stafett injects itself (hop counting per ADR 0032,
-  Standard Webhooks signing per ADR 0016, tenant attribution per ADR 0034). A
+* **Reserved** — namespaces Stafett injects itself (hop counting per ADR 0005,
+  Standard Webhooks signing per ADR 0003, tenant attribution per ADR 0005). A
   caller that could set these would forge chain depth, signatures, or the
   identity we hand to a destination operator.
 * **Denied** — headers that describe who originated a request. Stafett is a
@@ -39,7 +39,7 @@ DENIED_HEADER_NAMES = frozenset(
         # destination's virtual-host routing and cache keys somewhere else.
         "host",
         # Stafett's own User-Agent has to win: it is how a destination
-        # operator finds out who to complain to (ADR 0034).
+        # operator finds out who to complain to (ADR 0005).
         "user-agent",
     }
 )
@@ -62,7 +62,7 @@ def strip_denied(headers: dict[str, str]) -> dict[str, str]:
     """Drop denied headers from an already-stored header map.
 
     The enqueue boundary rejects these outright, so this only matters for rows
-    written before ADR 0034 or by some future non-API path. Delivery is the
+    written before ADR 0005 or by some future non-API path. Delivery is the
     last place to catch them, and a queued spoof is still a spoof.
     """
     return {name: value for name, value in headers.items() if not is_denied(name)}

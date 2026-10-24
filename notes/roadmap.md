@@ -2,7 +2,7 @@
 
 **Status:** pivoting from the hosted HTTP relay to a self-hosted worker on the
 customer's own Postgres (2026-10-24). The hosted build is frozen at commit
-`a576927`; read its phases, ADRs 0001-0049, and old notes there with
+`a576927`; read its phases, old ADRs 0001-0049, and old notes there with
 `git show a576927:<path>`.
 
 **Plan:** `self-host-mvp-plan.md` (what and why), `self-host-model.md` (the
@@ -23,15 +23,16 @@ section at the end of a working session; keep it short and factual.
 - pgqueuer pinned to 1.6 (`backend/pyproject.toml`). The vendored half of
   `backend/migrations/0001_schema.sql` is regenerated from 1.6; the 1.3 DDL
   lacked the `slot` column and failed the Postgres tests.
-- ADR reset: ADRs 0001-0049 deleted, replaced by 0050-0058, which carry
+- ADR reset: old ADRs 0001-0049 deleted, replaced by a fresh 0001-0009, which carry
   only the rules that survive the pivot. `decisions/README.md` maps old
-  numbers to new ones. Hosted-only notes deleted (recoverable at
-  `a576927`).
+  numbers to new ones. Hosted-era notes deleted, including the data
+  model, GDPR, legal drafts, product brief, and pricing model (recoverable
+  at `a576927`). E1 and E7 write fresh ones where needed.
 
 **Not done from E0:**
 - `hosted-final` tag: not created. The user declined it for now; `a576927`
   is the recovery point.
-- License: Apache-2.0 is the proposal in ADR 0050; `LICENSE` is unchanged
+- License: Apache-2.0 is the proposal in ADR 0001; `LICENSE` is unchanged
   and #14 is open.
 - Issue triage (table at the end of `self-host-epics.md`): not started.
   Draft first, apply after approval.

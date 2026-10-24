@@ -1,14 +1,14 @@
-# 0058: Billing is deferred to the paid version
+# 0009: Billing is deferred to the paid version
 
 **Status:** accepted (2026-10-24)
 
-**Replaces:** ADR 0017 (hosted billing when monetization unlocks), 0049
+**Replaces (old numbering):** ADR 0017 (hosted billing when monetization unlocks), 0049
 (Polar is the billing provider). Read them at `a576927`.
 
 ## Context
 
 The MVP is free (decided 2026-10-24). Customers register and every install
-has a key, so usage is collected from day one (ADR 0051). Prices, checkout,
+has a key, so usage is collected from day one (ADR 0002). Prices, checkout,
 and the free-allowance handling come with the paid version (epic P1, or P0
 if Polar becomes the portal). This ADR keeps the rules worth carrying so
 the billing writer is not invented under pressure.
@@ -29,12 +29,12 @@ the billing writer is not invented under pressure.
 5. **Provider ids are opaque.** `provider_customer_id` and
    `provider_subscription_id`, never `polar_*`.
 6. **Call Polar over httpx2.** Do not add the Polar SDK.
-7. **Billing never stops delivery or enqueue** (ADR 0050 invariant 3).
+7. **Billing never stops delivery or enqueue** (ADR 0001 invariant 3).
    Over the allowance means a banner, an email, and at 2× `past_due`.
 
 ## Open
 
-- **Who owns the meter.** ADR 0049 said Stafett owns it and never ingests
+- **Who owns the meter.** old ADR 0049 said Stafett owns it and never ingests
   attempts as Polar usage events. Option P0 in `notes/self-host-epics.md`
   reverses that: a relay turns running totals into Polar events. Decide
   when the paid version starts.
@@ -47,4 +47,5 @@ the billing writer is not invented under pressure.
 - The hosted billing code (`domain/billing.py`, `PriceBook`,
   `BillingSnapshot`) is cut with the relay and restored from `a576927` when
   P1 starts.
-- `notes/pricing/README.md` stays as the price reference until then.
+- The price list lives in `domain/billing.py` (`PriceBook`) until then. The
+  hosted cost model behind it (`notes/pricing/`) is at `a576927`.

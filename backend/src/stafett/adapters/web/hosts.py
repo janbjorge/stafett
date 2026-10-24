@@ -1,6 +1,6 @@
 """Serve several ASGI apps from one process, picked by the request's host.
 
-Stafett answers on three origins (ADR 0047): the public site, the control
+Stafett answers on three origins (ADR 0008): the public site, the control
 plane, and the job API. They are separate apps because they share no session
 and almost no surface, but a preview deployment runs all of them on one
 Machine, and the web service runs two of them on every Machine. This is the

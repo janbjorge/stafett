@@ -17,7 +17,7 @@ from stafett.domain.jobs.ports.output import CallbackClientPort
 MAX_RESPONSE_SNIPPET_BYTES = 512
 
 # Deliveries leave our IPs, so to a destination operator this traffic is
-# Stafett (ADR 0034). The contact URL is the one thing in the request that
+# Stafett (ADR 0005). The contact URL is the one thing in the request that
 # tells them where to complain, so it ships on every attempt.
 USER_AGENT = f"Stafett/{__version__} (+https://stafett.dev/abuse)"
 
@@ -44,7 +44,7 @@ class HttpxCallbackClient(CallbackClientPort):
             "content-type": "application/json",
             "user-agent": USER_AGENT,
             # The tenant id itself, which is publishable because it is minted
-            # opaque and carries nothing about the account (ADR 0035).
+            # opaque and carries nothing about the account (ADR 0001).
             TENANT_HEADER: str(tenant_id),
             **self.signer.sign_headers(msg_id, body),
         }

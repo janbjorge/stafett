@@ -1,4 +1,4 @@
-"""Delivery hop counting and reserved header prefixes (ADR 0032)."""
+"""Delivery hop counting and reserved header prefixes (ADR 0005)."""
 
 from __future__ import annotations
 

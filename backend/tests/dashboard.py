@@ -73,7 +73,7 @@ def login_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 
 
 def client(**kwargs: object) -> TestClient:
-    """A control-plane client. Its routes sit at the root (ADR 0047)."""
+    """A control-plane client. Its routes sit at the root (ADR 0008)."""
     return control_client(build_services(**kwargs))  # type: ignore[arg-type]
 
 
@@ -106,7 +106,7 @@ def csrf_from(html: str) -> str:
 
 
 def log_in_with_password(session: TestClient) -> TestClient:
-    """Staff login (ADR 0022). Acts as the default tenant."""
+    """Staff login (ADR 0008). Acts as the default tenant."""
     csrf = csrf_from(session.get("/login").text)
     response = session.post(
         "/login", data={"password": OPERATOR_PASSWORD, "csrf": csrf}
@@ -168,7 +168,7 @@ class Tenant:
     """One logged-in customer and the handles needed to act as them.
 
     Two clients, because the dashboard and the API are separate origins
-    (ADR 0047): ``session`` carries the cookie, ``api`` carries the bearer
+    (ADR 0008): ``session`` carries the cookie, ``api`` carries the bearer
     token. They share one set of services, so what one writes the other sees.
     """
 

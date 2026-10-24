@@ -1,4 +1,4 @@
-"""The failed-attempt ledger against a real Postgres (ADR 0042).
+"""The failed-attempt ledger against a real Postgres (ADR 0008).
 
 This is the store that makes the login limits mean anything across gunicorn
 workers, so its window arithmetic and its key separation are worth proving
@@ -62,7 +62,7 @@ async def test_attempts_outside_the_window_are_not_counted(
 
 
 async def test_the_window_lower_bound_is_inclusive(ledger: PgAuthAttempts) -> None:
-    """Half-open on the far end (ADR 0038): an attempt on the boundary counts once."""
+    """Half-open on the far end (ADR 0006): an attempt on the boundary counts once."""
     now = utcnow()
     boundary = now - WINDOW
     await ledger.record(AttemptScope.password, SUBJECT, boundary)

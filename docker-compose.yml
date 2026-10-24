@@ -34,7 +34,7 @@ services:
       db:
         condition: service_healthy
 
-  # Three origins in production (ADR 0047), three services here. Locally they
+  # Three origins in production (ADR 0008), three services here. Locally they
   # are told apart by port rather than by host: *.localhost is resolved by some
   # browsers but not by curl, and an /etc/hosts entry is not something a clone
   # should need. The host router that fronts them on Fly is unit-tested instead.
@@ -55,7 +55,7 @@ services:
       ]
     environment: &origins
       # Loopback, so plaintext is allowed and the session cookie stays
-      # non-Secure — a Secure cookie over http:// is never sent back (ADR 0042).
+      # non-Secure — a Secure cookie over http:// is never sent back (ADR 0008).
       STAFETT_SITE_BASE_URL: http://localhost:8000
       STAFETT_APP_BASE_URL: http://localhost:8001
       STAFETT_API_BASE_URL: http://localhost:8002
@@ -69,7 +69,7 @@ services:
       # gunicorn workers will reject each other's session cookies.
       STAFETT_OPERATOR_PASSWORD: local_dev_only
       STAFETT_SESSION_SECRET: local_dev_only_session_secret_change_me
-      # Passwordless customer login (ADR 0037). No Resend key locally: links
+      # Passwordless customer login (ADR 0008). No Resend key locally: links
       # are written to the app container's log instead of being emailed
       # (`docker compose logs -f app`), which is a working credential in a log
       # and therefore development-only. Set STAFETT_RESEND_API_KEY and

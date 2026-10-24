@@ -1,4 +1,4 @@
-"""Metered usage, the price book, and the enqueue billing gate (ADR 0039).
+"""Metered usage, the price book, and the enqueue billing gate (ADR 0002).
 
 Two numbers decide what a month costs: delivery attempts and bytes actually
 delivered. Both are counted per tenant per calendar month into a single row, so
@@ -14,7 +14,7 @@ free cap is a guard rail rather than an accounting boundary.
 Money is integer cents everywhere. Never a float, and never Postgres ``money``,
 which carries no currency and rounds to the server's ``lc_monetary``.
 
-Checkout is a ``PaymentProvider`` port (ADR 0049), the same shape as
+Checkout is a ``PaymentProvider`` port (ADR 0009), the same shape as
 ``EmailSender``: hosted URLs in, no vendor types. Entitlement is ``Plan`` /
 ``BillingStatus`` plus opaque provider ids. The meter stays here.
 """
@@ -31,14 +31,14 @@ from stafett.domain.jobs.ports.input import JobServicePort
 from stafett.domain.jobs.ports.output import UsageMeterPort
 from stafett.domain.jobs.views import JobState
 
-# The published price list (`/pricing`, notes/pricing/README.md). Kept here as
+# The published price list (`/pricing`, notes/pricing/ at a576927). Kept here as
 # the single source the dashboard and the gate both read, so a page can never
 # quote a rate the gate does not enforce.
 FREE_ATTEMPTS_PER_MONTH = 50_000
 ATTEMPT_CENTS_PER_MILLION = 800
 
 # Decimal GB, not GiB: the page says "per GB", and every vendor whose egress
-# this resells bills decimal (notes/pricing/units.py GB_DECIMAL).
+# this resells bills decimal (notes/pricing/units.py GB_DECIMAL, at a576927).
 BYTES_PER_GB = 1_000_000_000
 FREE_DELIVERED_BYTES_PER_MONTH = BYTES_PER_GB
 DATA_CENTS_PER_GB = 30
@@ -112,7 +112,7 @@ class BillingState:
     # reached the charge threshold.
     balance_cents: int = 0
     # Opaque ids at whatever PaymentProvider is wired. Named without a
-    # vendor so a provider swap does not rename columns (ADR 0049).
+    # vendor so a provider swap does not rename columns (ADR 0009).
     provider_customer_id: str | None = None
     provider_subscription_id: str | None = None
     usage: UsageTotals = field(default_factory=UsageTotals)
@@ -239,7 +239,7 @@ class Entitlement:
 
 class PaymentProvider(Protocol):
     """Hosted checkout and portal URLs. Vendor choice is a composition-root
-    branch (ADR 0049); this port does not name one.
+    branch (ADR 0009); this port does not name one.
     """
 
     async def checkout_url(self, tenant_id: TenantId) -> str: ...
@@ -297,7 +297,7 @@ class BillingGatedJobService:
     a billing state into lost deliveries, and the overshoot is bounded by the
     backlog the tenant had at the moment it was cut off.
 
-    Like ADR 0030's limits this is read-then-insert, so concurrent enqueues can
+    Like ADR 0004's limits this is read-then-insert, so concurrent enqueues can
     overshoot the cap by a few jobs.
     """
 

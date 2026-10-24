@@ -1,8 +1,8 @@
-# 0055: Postgres hygiene: the wiki list, single-column keys, Postgres's clock
+# 0006: Postgres hygiene: the wiki list, single-column keys, Postgres's clock
 
 **Status:** accepted (2026-10-24)
 
-**Replaces:** ADR 0038 (the "Don't Do This" list is a schema rule), ADR 0040
+**Replaces (old numbering):** ADR 0038 (the "Don't Do This" list is a schema rule), ADR 0040
 (no composite primary keys), ADR 0043 (Postgres's clock is authoritative).
 Read them at `a576927`.
 

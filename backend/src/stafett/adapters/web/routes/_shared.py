@@ -20,7 +20,7 @@ from stafett.adapters.web.templating import asset_url, build_environment
 from stafett.config import Settings
 from stafett.domain.jobs.models import DEFAULT_TENANT_ID, TenantId
 
-# Control plane, served at the root of its own origin (ADR 0047).
+# Control plane, served at the root of its own origin (ADR 0008).
 router = APIRouter(include_in_schema=False)
 # Public marketing site and prose docs.
 public_router = APIRouter(include_in_schema=False)
@@ -33,7 +33,7 @@ def robots(*, allow: bool) -> PlainTextResponse:
     """A crawl policy for one whole origin.
 
     Each origin serves its own, because a robots file governs only the host that
-    served it (ADR 0047): the site's permissive policy says nothing about the
+    served it (ADR 0008): the site's permissive policy says nothing about the
     control plane, and the control plane's refusal says nothing about the site.
     """
     rule = "Allow: /" if allow else "Disallow: /"
@@ -56,8 +56,8 @@ def static(path: str) -> str:
 def current_tenant(request: Request) -> TenantId:
     """The tenant this page acts as.
 
-    A customer session carries the tenant its account owns (ADR 0037). The
-    operator-password session (ADR 0022) is internal staff access with no
+    A customer session carries the tenant its account owns (ADR 0008). The
+    operator-password session (ADR 0008) is internal staff access with no
     account behind it, so it keeps looking at the default tenant, which is
     also what the fully in-memory app and its tests run as.
 

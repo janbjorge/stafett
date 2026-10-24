@@ -1,4 +1,4 @@
-"""The public abuse page the delivery User-Agent points at (ADR 0034).
+"""The public abuse page the delivery User-Agent points at (ADR 0005).
 
 The person reading this page is a destination operator, not a customer, and
 often one whose service is under load. Everything asserted here is something
@@ -35,7 +35,7 @@ def _settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 
 
 def _client() -> TestClient:
-    """The public site. The User-Agent points at that origin (ADR 0034)."""
+    """The public site. The User-Agent points at that origin (ADR 0005)."""
     return TestClient(create_site_app(), follow_redirects=False)
 
 

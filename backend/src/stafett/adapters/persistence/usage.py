@@ -1,4 +1,4 @@
-"""Postgres counters for enqueue admission control (ADR 0030)."""
+"""Postgres counters for enqueue admission control (ADR 0004)."""
 
 from __future__ import annotations
 

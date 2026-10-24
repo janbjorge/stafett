@@ -1,4 +1,4 @@
-"""Brute-force limits on the login surface (ADR 0042).
+"""Brute-force limits on the login surface (ADR 0008).
 
 The enqueue limiter (``domain/jobs/limits.py``) keys on a tenant, which the
 login surface does not have yet — that is the whole point of logging in. So

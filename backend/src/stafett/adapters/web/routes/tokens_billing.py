@@ -102,7 +102,7 @@ async def profile_page(
 
     The usage half is read-only. There is no provider integration yet, so
     nothing here starts a checkout or changes a plan; it reports the meter the
-    enqueue gate acts on (ADR 0039).
+    enqueue gate acts on (ADR 0002).
     """
     _require_operator(request)
     return no_store(await _profile_view(request, plane))
@@ -120,7 +120,7 @@ async def delete_account(
     Revokes every API token and signs the account out everywhere, then blocks
     its email from logging in or signing up again for 30 days before the row
     is dropped for good. The tenant's jobs and billing history are
-    untouched: deleting them outright is not built yet (notes/gdpr.md), and
+    untouched: deleting them outright is not built yet (notes/gdpr.md at a576927), and
     keeping the tenant alive is also what stops a delete-then-recreate loop
     from resetting the free plan's monthly allowance.
     """

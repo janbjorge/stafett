@@ -1,8 +1,8 @@
-# 0053: pgqueuer owns queue state, and the SQL contract is a public API
+# 0004: pgqueuer owns queue state, and the SQL contract is a public API
 
 **Status:** accepted (2026-10-24)
 
-**Replaces:** ADR 0011 (layered request size limits), ADR 0028 (nest queue
+**Replaces (old numbering):** ADR 0011 (layered request size limits), ADR 0028 (nest queue
 knobs under `queue`), ADR 0029 (destination field is `url`), ADR 0030 (queue
 backend stays pgqueuer), ADR 0036 (pgqueuer owns queue state). Read them at
 `a576927`.
@@ -20,7 +20,7 @@ those survive.
 
 1. **pgqueuer on Postgres is the only queue engine.** No Redis, no second
    stateful system. Pin pgqueuer (`>=1.6`). Redis was evaluated and rejected
-   in ADR 0030: it brings back the dual write that transactional enqueue
+   in old ADR 0030: it brings back the dual write that transactional enqueue
    exists to remove.
 2. **The engine's schema is vendored.** Generate it with
    `PGQUEUER_SCHEMA=stafett PGQUEUER_CHANNEL=stafett_ch_pgqueuer uv run
@@ -60,7 +60,7 @@ those survive.
    - Limits: `url` is `http` or `https` and at most 2048 characters;
      `payload` at most 1 MiB (1,048,576 bytes); at most 50 headers, each
      value at most 4096 bytes; reserved and denied header names are
-     rejected (ADR 0054).
+     rejected (ADR 0005).
    - The SQL check is scheme and length only. Unsafe-destination checks
      stay in the worker, where DNS resolves.
 8. **The destination argument is `url`.** Stafett pushes to any endpoint:
@@ -93,5 +93,5 @@ those survive.
 - Callers in any language need no client library. The cost is that our SQL
   surface is as hard to change as an HTTP API.
 - Queue knobs are SQL arguments with defaults (`delay`, `dedupe_key`), so the
-  JSON nesting rule of ADR 0028 has nothing left to govern. There is no
+  JSON nesting rule of old ADR 0028 has nothing left to govern. There is no
   per-job priority.

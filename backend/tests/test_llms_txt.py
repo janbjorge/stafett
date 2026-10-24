@@ -90,7 +90,7 @@ def test_every_link_in_llms_txt_resolves(
 ) -> None:
     """Guards against drift: a renamed or unpublished page fails here.
 
-    Each origin is checked against the app that actually answers it (ADR 0047),
+    Each origin is checked against the app that actually answers it (ADR 0008),
     so a link pointed at the wrong host fails here rather than in a browser.
     """
     # Markdown links only: the prose also names the API base URL, and that is

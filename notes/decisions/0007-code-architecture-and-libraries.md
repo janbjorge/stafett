@@ -1,8 +1,8 @@
-# 0056: Code architecture and libraries
+# 0007: Code architecture and libraries
 
 **Status:** accepted (2026-10-24)
 
-**Replaces:** ADR 0003 (shield the backend from the queue engine), ADR 0006
+**Replaces (old numbering):** ADR 0003 (shield the backend from the queue engine), ADR 0006
 (queries and services), ADR 0007 (hexagonal architecture), ADR 0008 (NewType
 identifiers), ADR 0010 (context managers for resources), ADR 0013
 (testcontainers), ADR 0014 (httpx2), ADR 0015 (orjson), ADR 0019 (no globals,

@@ -18,7 +18,7 @@ JobId = NewType("JobId", uuid.UUID)
 TenantId = NewType("TenantId", str)
 
 # A tenant id leaves the building: it is sent verbatim to every destination as
-# TENANT_HEADER (ADR 0035). So it is minted, never chosen -- an account's email
+# TENANT_HEADER (ADR 0001). So it is minted, never chosen -- an account's email
 # or company name must not be able to become one. The human-facing name for an
 # account is separate and stays inside.
 TENANT_ID_PREFIX = "ten_"
@@ -58,7 +58,7 @@ class JobStatus(enum.StrEnum):
 
 MAX_DEDUPE_KEY_LENGTH = 256
 
-# Delivery chain depth (ADR 0032). Every outbound delivery carries
+# Delivery chain depth (ADR 0005). Every outbound delivery carries
 # HOP_HEADER; an enqueue that arrives with it is one hop deeper than the
 # delivery that triggered it, and depth beyond MAX_DELIVERY_HOPS is rejected
 # so an accidental enqueue loop cannot run away. No "x-" prefix: RFC 6648
@@ -66,7 +66,7 @@ MAX_DEDUPE_KEY_LENGTH = 256
 HOP_HEADER = "stafett-hops"
 MAX_DELIVERY_HOPS = 3
 
-# Stable per-tenant attribution carried on every delivery (ADR 0035) so a
+# Stable per-tenant attribution carried on every delivery (ADR 0001) so a
 # destination operator can name the sender in an abuse report and block one
 # tenant rather than all of Stafett. The value is the tenant id itself, which
 # is safe to publish only because TenantId is minted opaque -- see above.
@@ -80,7 +80,7 @@ class EnqueueJob:
     headers: Mapping[str, str] = field(default_factory=dict)
     delay_seconds: int = 0
     dedupe_key: str | None = None
-    # Chain depth (ADR 0032): 0 when enqueued from outside Stafett.
+    # Chain depth (ADR 0005): 0 when enqueued from outside Stafett.
     hop: int = 0
 
 
@@ -114,7 +114,7 @@ class Job:
     # When unset the engine dedupes on ``str(id)`` so a replay can still
     # re-enqueue with a qualified key.
     dedupe_key: str | None = None
-    # Delivery chain depth (ADR 0032), carried on every outbound POST as
+    # Delivery chain depth (ADR 0005), carried on every outbound POST as
     # HOP_HEADER so a handler that enqueues from inside a delivery can be
     # stopped before it loops.
     hop: int = 0

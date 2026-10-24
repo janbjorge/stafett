@@ -203,7 +203,7 @@ def _next_hop(request: Request) -> int:
     """Chain depth for this enqueue: one past the delivery that triggered it.
 
     The header is only present when the caller sits inside a delivery handler
-    and forwarded it (ADR 0032). Absent, negative, or unparsable values mean
+    and forwarded it (ADR 0005). Absent, negative, or unparsable values mean
     a fresh chain; being forgiving here can only under-count, and the cap is
     a loop guard rather than an accounting invariant.
     """

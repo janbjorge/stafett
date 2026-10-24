@@ -208,7 +208,7 @@ CREATE TRIGGER stafett_jobs_touch_updated_at
     FOR EACH ROW
     EXECUTE FUNCTION stafett_touch_updated_at();
 
--- Change feed for dashboard / API SSE (ADR 0020).
+-- Change feed for dashboard / API SSE (ADR 0008).
 -- API and worker are separate processes, so an in-process bus would miss
 -- worker-side transitions. Emitting from the DB covers every writer.
 --
@@ -312,7 +312,7 @@ CREATE UNIQUE INDEX stafett_api_tokens_digest_idx ON stafett_api_tokens (digest)
 CREATE INDEX stafett_api_tokens_tenant_created_idx
     ON stafett_api_tokens (tenant_id, created_at DESC);
 
--- Customer accounts (ADR 0037). One email owns exactly one tenant; the row is
+-- Customer accounts (ADR 0008). One email owns exactly one tenant; the row is
 -- created only when a login link is redeemed, so an unverified address never
 -- owns a tenant. Email is stored already lower-cased by the domain, so the
 -- unique index is on the column itself rather than an expression.
@@ -329,7 +329,7 @@ CREATE TABLE stafett_accounts (
     tenant_id TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL,
     last_login_at TIMESTAMPTZ,
-    -- Sessions issued at or before this instant are refused (ADR 0042). This
+    -- Sessions issued at or before this instant are refused (ADR 0008). This
     -- one column is what makes a signed cookie revocable without a server-side
     -- session store: logging out stamps it, and the freshness middleware reads
     -- it on every authenticated request.
@@ -379,7 +379,7 @@ CREATE INDEX stafett_login_tokens_email_idx
 -- to anchor on, so the index above is no use to it.
 CREATE INDEX stafett_login_tokens_expiry_idx ON stafett_login_tokens (expires_at);
 
--- Billing state per tenant (ADR 0039). One row, created lazily: a tenant that
+-- Billing state per tenant (ADR 0002). One row, created lazily: a tenant that
 -- has never been looked at reads as the free-plan defaults, so nothing has to
 -- write here before the first enqueue can be judged.
 --
@@ -400,7 +400,7 @@ CREATE TABLE stafett_tenant_billing (
     -- not reached the charge threshold. Deferred, not waived.
     balance_cents BIGINT NOT NULL DEFAULT 0
         CONSTRAINT stafett_tenant_billing_balance_check CHECK (balance_cents >= 0),
-    -- Opaque ids at the PaymentProvider (ADR 0049). Not polar_*: a vendor
+    -- Opaque ids at the PaymentProvider (ADR 0009). Not polar_*: a vendor
     -- swap rewrites the values, not the schema.
     provider_customer_id TEXT
         CONSTRAINT stafett_tenant_billing_provider_customer_uid
@@ -412,7 +412,7 @@ CREATE TABLE stafett_tenant_billing (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- Month-to-date meter (ADR 0039): delivery attempts and bytes delivered, the
+-- Month-to-date meter (ADR 0002): delivery attempts and bytes delivered, the
 -- two things the price bills.
 --
 -- Counted here rather than aggregated from pgqueuer_log on demand for two
@@ -427,7 +427,7 @@ CREATE TABLE stafett_tenant_billing (
 -- `serial`, per https://wiki.postgresql.org/wiki/Don%27t_Do_This.
 --
 -- The `id` column is read by nothing, and that is deliberate, not an oversight:
--- a primary key here is one column and never a tuple (ADR 0040). Read that
+-- a primary key here is one column and never a tuple (ADR 0006). Read that
 -- before dropping it.
 --
 -- `period` is the first day of the calendar month in UTC, so a tenant's month
@@ -446,7 +446,7 @@ CREATE TABLE stafett_tenant_usage (
     CONSTRAINT stafett_tenant_usage_period_key UNIQUE (tenant_id, period)
 );
 
--- Failed authentication attempts (ADR 0042). Counted across gunicorn workers,
+-- Failed authentication attempts (ADR 0008). Counted across gunicorn workers,
 -- which is why this is a table rather than a counter in a process.
 --
 -- The subject is a SHA-256 digest, never a client address or an email: this is

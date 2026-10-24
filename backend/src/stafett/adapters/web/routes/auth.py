@@ -142,7 +142,7 @@ async def login(
 async def _password_login(
     request: Request, services: LoginServices, password: str, target: str
 ) -> Response:
-    """Internal staff login (ADR 0022), now rate limited (ADR 0042).
+    """Internal staff login (ADR 0008), now rate limited (ADR 0008).
 
     One password protects the whole control plane, so an unlimited guess rate
     is the weakest thing on this surface. Failures are counted per client
@@ -232,7 +232,7 @@ async def _request_login_link(
 
     # Per address, the domain already refuses one link a minute: that protects
     # a third party from being mailed repeatedly. This is the other half: one
-    # client cycling through many addresses (ADR 0042).
+    # client cycling through many addresses (ADR 0008).
     subject = _client_subject(request)
     try:
         await services.throttle.guard(AttemptScope.link_request, subject)
@@ -307,7 +307,7 @@ async def verify_login(
     A GET that changes state, which is what a link in an email can be. The
     token is single-use, so a mail scanner that follows links burns it. The
     person then asks for another one, which is the accepted trade for one-click
-    login (ADR 0037).
+    login (ADR 0008).
     """
     target = _safe_next(next)
     subject = _client_subject(request)
@@ -360,7 +360,7 @@ async def impersonate(
 
     Only reachable from an already-authenticated operator-password session,
     and only while ``STAFETT_EMAIL_LOG_LINKS`` is set: the same flag that
-    marks this deployment as having no real email provider (ADR 0037). Turning
+    marks this deployment as having no real email provider (ADR 0008). Turning
     that flag off turns this off too, on purpose: it has no place once real
     customers exist.
     """
@@ -412,7 +412,7 @@ async def logout(
     Clearing the cookie only asks *this* browser to forget. A signed cookie
     already copied elsewhere would keep working until it aged out, so logging
     out stamps the account and the freshness middleware refuses anything issued
-    before that instant (ADR 0042). A staff password session has no account
+    before that instant (ADR 0008). A staff password session has no account
     behind it, so there is nothing to stamp.
     """
     _check_csrf(request, csrf)

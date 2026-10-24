@@ -1,5 +1,9 @@
 # pgqueuer — Strategy Dossier
 
+> **Research from August 2026, kept as-is.** The market map and personas still
+> inform the self-hosted direction (ADR 0001). Its MVP spec assumes HTTP
+> enqueue (`POST /enqueue`); the current scope is `self-host-mvp-plan.md`.
+
 **Subject:** Growth angles, competitive position, personas, open gaps, and MVP recommendation
 **Prepared:** August 2026
 **Scope:** Non-CPU-heavy async task offloading (webhooks, email, notifications, scheduled jobs, light data/AI pipeline steps)

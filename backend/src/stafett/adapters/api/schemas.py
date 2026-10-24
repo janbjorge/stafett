@@ -28,7 +28,7 @@ from stafett.domain.jobs.models import (
 from stafett.domain.jobs.views import JobState
 
 # App-level job-size contract: what Stafett will store and deliver. A coarser
-# whole-body cap belongs at the edge (nginx/Fly) — see ADR 0011.
+# whole-body cap belongs at the edge (nginx/Fly) — see ADR 0004.
 MAX_PAYLOAD_BYTES = 1_048_576  # 1 MiB, compact-JSON encoded
 MAX_URL_LENGTH = 2048
 MAX_HEADER_COUNT = 50
@@ -63,7 +63,7 @@ HttpsUrl = Annotated[
 
 
 class QueueOptions(BaseModel):
-    """How Stafett schedules and claims the job (ADR 0028)."""
+    """How Stafett schedules and claims the job (ADR 0004)."""
 
     model_config = ConfigDict(extra="forbid")
 

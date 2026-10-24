@@ -1,7 +1,7 @@
 # Self-hosted Stafett: domain model
 
 **Date:** 2026-10-24
-**Status:** proposal, input to ADR 0050 (self-hosted) and ADR 0051 (license keys: JWT EdDSA, usage reporting).
+**Status:** proposal, input to ADR 0001 (self-hosted) and ADR 0002 (license keys: JWT EdDSA, usage reporting).
 **Companion:** `notes/self-host-mvp-plan.md` (epics and order of work).
 
 > **Scope (2026-10-24, revised):** the MVP includes the data plane, the
@@ -9,7 +9,7 @@
 > reporting. Only billing is deferred: prices, Polar checkout, and the
 > "Enforcing the free allowance" section below (epic P1 in
 > `notes/self-host-epics.md`). The usage report also carries
-> `worker_version`, `postgres_version`, and `replicas` (ADR 0051), so
+> `worker_version`, `postgres_version`, and `replicas` (ADR 0002), so
 > invariant 3 reads "only counts and versions".
 
 ## Two contexts and one string between them
@@ -27,7 +27,7 @@
 Decided 2026-10-24:
 - Every tier needs a key, the free tier included.
 - The existing business model stays: a free allowance, then a price per
-  attempt and per GB (`notes/pricing/README.md`).
+  attempt and per GB (`PriceBook` in `domain/billing.py`; the cost model is at `a576927`).
 
 Metering a self-hosted worker means the worker reports usage to us. Four
 boundary invariants hold:
@@ -65,13 +65,13 @@ the install SQL and the worker.
 | `stafett.pgqueuer` | pgqueuer (vendored DDL) | One row per live job: queued, picked, or failed (held). **Deleted on success.** |
 | `stafett.pgqueuer_log` | pgqueuer | Append-only lifecycle: enqueue, every attempt, replay. The only history once a job succeeds. |
 | `stafett.schema_version` | Stafett | Applied migration numbers. |
-| `stafett.usage` | Stafett | One row per 5-minute bucket with activity (see "Usage buckets"). The worker increments it outside the engine's transaction, the same meter semantics as ADR 0051. |
+| `stafett.usage` | Stafett | One row per 5-minute bucket with activity (see "Usage buckets"). The worker increments it outside the engine's transaction, the same meter semantics as ADR 0002. |
 | functions and views below | Stafett | The public contract. |
 
 **No Stafett-owned job table.** The `stafett_jobs` ledger exists for tenancy,
 UUID ids, per-tenant rate windows, and the change feed. None of those survive
 the pivot. The engine's `bigint` id is the job id. It stays the same across
-retries and replays, because requeue updates the row in place. ADR 0053
+retries and replays, because requeue updates the row in place. ADR 0004
 ("pgqueuer owns queue state") becomes stricter: Stafett owns no job state at
 all.
 
@@ -94,7 +94,7 @@ different versions during an upgrade, so the envelope carries its own version:
 
 Changes from today's `DeliveryEnvelope`:
 - Add `v`.
-- Drop `hop`. Chain depth (old ADR 0032, see ADR 0054) prevented hosted loops between tenants.
+- Drop `hop`. Chain depth (old ADR 0032, see ADR 0005) prevented hosted loops between tenants.
   A customer sending to themselves is their own business.
 
 Decode stays strict and drops unknown keys. A `v` the worker does not know is
@@ -117,9 +117,9 @@ keyed on engine id.
 
 Existing invariants carry over unchanged:
 - Replay resets the engine counter. The visible attempt count comes from the
-  log and only ever goes up (ADR 0052).
+  log and only ever goes up (ADR 0003).
 - A dead delivery must raise.
-- Delivery is at-least-once (ADR 0052).
+- Delivery is at-least-once (ADR 0003).
 
 ### SQL contract (public API, versioned like an HTTP API)
 
@@ -173,7 +173,7 @@ Modelling decisions in this contract:
 |---|---|---|
 | `DATABASE_URL` | yes | Pooled is fine |
 | `LISTENER_DATABASE_URL` | no | Direct connection for LISTEN. Unset means polling only. |
-| `STAFETT_SIGNING_SECRET` | yes | Standard Webhooks `whsec_…` (ADR 0052) |
+| `STAFETT_SIGNING_SECRET` | yes | Standard Webhooks `whsec_…` (ADR 0003) |
 | `STAFETT_LICENSE_KEY` | yes | Signed key from the portal, free in the MVP |
 | `STAFETT_BLOCK_PRIVATE_URLS` | no, default `false` | Self-hosted users call internal services |
 | retry, timeout, and concurrency settings | no | Existing `RetryPolicy` fields |
@@ -209,9 +209,9 @@ Account 1──1 Customer 1──1 BillingState
 | Entity | Source | Fields / notes |
 |---|---|---|
 | `Account` | reuse `domain/accounts.py` | Email login link and sessions, unchanged. `tenant_id` becomes `customer_id`. |
-| `LoginToken`, auth attempts | reuse | Unchanged (ADR 0057) |
-| `BillingState`, `PriceBook`, `BillingSnapshot` | reuse unchanged (ADR 0058) | `free`/`metered`, balance, and charge threshold stay as they are |
-| `Entitlement`, `PaymentProvider` | reuse unchanged (ADR 0058) | |
+| `LoginToken`, auth attempts | reuse | Unchanged (ADR 0008) |
+| `BillingState`, `PriceBook`, `BillingSnapshot` | reuse unchanged (ADR 0009) | `free`/`metered`, balance, and charge threshold stay as they are |
+| `Entitlement`, `PaymentProvider` | reuse unchanged (ADR 0009) | |
 | `UsageBucket` | new | One row per (key, 5-minute bucket). See "Usage buckets". A customer's usage is the sum over its keys. Hours, days, and months are aggregates of buckets. |
 | `LicenseKey` | new; replaces `ApiToken` | `id`, `customer_id`, `name`, `issued_at`, `revoked_at`, `last_report_at`, `signing_kid`. It doubles as the bearer credential for the usage report endpoint. |
 
@@ -341,7 +341,7 @@ consecutive cycles, oldest first.
 **Portal side (`stafett_usage_buckets`):** every bucket belongs to a
 customer and a key (decided 2026-10-24: "these groups are per bucket per
 customer").
-- Columns: `id` identity primary key (ADR 0055), `customer_id`,
+- Columns: `id` identity primary key (ADR 0006), `customer_id`,
   `license_id`, `bucket_start`, the five counters, `received_at`.
 - `customer_id` is `NOT NULL`. It is copied from the verified key's
   `stafett_license_keys` row at insert, never taken from the request body.

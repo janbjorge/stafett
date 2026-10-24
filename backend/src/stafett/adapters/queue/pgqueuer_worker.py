@@ -85,7 +85,7 @@ async def worker_factory() -> AsyncIterator[PgQueuer]:
     settings = get_settings()
     # Before the pool and the delivery client exist: instrumentation patches
     # the classes, and the tracer has to be installed before the first dequeue
-    # for a delivery to land under the enqueue that caused it (ADR 0044).
+    # for a delivery to land under the enqueue that caused it (ADR 0008).
     configure_observability(service_name=WORKER_SERVICE_NAME)
     async with AsyncExitStack() as stack:
         pool = await stack.enter_async_context(open_pool(str(settings.database_url)))
@@ -115,7 +115,7 @@ async def worker_factory() -> AsyncIterator[PgQueuer]:
             HttpxCallbackClient(client, signer),
             policy,
             # The worker is where attempts happen, so it is where the meter is
-            # written (ADR 0039). The API process only ever reads it.
+            # written (ADR 0002). The API process only ever reads it.
             meter=PgBillingRepository(pool),
         )
         pgqueuer = PgQueuer.from_asyncpg_connection(listener)

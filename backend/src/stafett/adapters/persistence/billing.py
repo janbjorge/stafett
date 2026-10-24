@@ -1,4 +1,4 @@
-"""Billing state and the month-to-date usage meter (ADR 0039).
+"""Billing state and the month-to-date usage meter (ADR 0002).
 
 Two tables, both keyed so every access is a primary-key lookup: the enqueue
 gate reads on each request and the delivery worker writes on each attempt, so
@@ -159,7 +159,7 @@ class _Account:
 
 
 class MemoryBillingRepository(BillingPort):
-    """Ephemeral meter for tests and demos (mirrors ADR 0005).
+    """Ephemeral meter for tests and demos (mirrors ADR 0001).
 
     ``set_account`` is the test helper; production writes go through
     ``apply_entitlement`` so a webhook and a staff toggle share one path.

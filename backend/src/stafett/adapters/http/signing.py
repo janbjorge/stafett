@@ -1,4 +1,4 @@
-"""Standard Webhooks HMAC signing (ADR 0016).
+"""Standard Webhooks HMAC signing (ADR 0003).
 
 Uses the official ``standardwebhooks`` library — no hand-rolled crypto.
 """

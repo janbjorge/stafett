@@ -50,7 +50,7 @@ filterwarnings = ["error"]
 # No --cov in addopts on purpose. Coverage tracing segfaults under
 # testcontainers on 3.14, and the repo rule is that only scoped test files are
 # run locally, so a global flag would break both. The auth-coverage CI job
-# passes --cov explicitly for the files that are held at 100% (ADR 0042).
+# passes --cov explicitly for the files that are held at 100% (ADR 0008).
 
 [tool.coverage.run]
 branch = true
@@ -74,7 +74,7 @@ packages = ["stafett"]
 # Pydantic's own stubs type BaseModel/BaseSettings internals (__init__, etc.)
 # with Any, which trips disallow_any_explicit on every subclass regardless of
 # what the subclass itself declares. Scoped off only where that's the sole
-# source of the error (ADR 0006 mandates BaseModel at the API boundary).
+# source of the error (ADR 0007 mandates BaseModel at the API boundary).
 [[tool.mypy.overrides]]
 module = [
     "stafett.config",

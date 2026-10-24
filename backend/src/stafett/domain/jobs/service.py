@@ -117,7 +117,7 @@ class DeliveryService:
     queue: QueueBackend
     callbacks: CallbackClientPort
     policy: RetryPolicy
-    # Usage meter (ADR 0039). Optional because the in-memory app and most tests
+    # Usage meter (ADR 0002). Optional because the in-memory app and most tests
     # have nothing to bill; wired for every Postgres deployment. Which month
     # the count lands in is the meter's own business, not delivery's.
     meter: UsageMeterPort | None = None
@@ -191,7 +191,7 @@ class DeliveryService:
         if self.meter is not None:
             # After the attempt is recorded, and outside its transaction: a
             # meter that failed to write must not cost us the delivery record,
-            # and the counter is allowed to undercount (ADR 0039).
+            # and the counter is allowed to undercount (ADR 0002).
             await self.meter.record_attempt(
                 job.tenant_id, delivered_bytes=outcome.delivered_bytes
             )

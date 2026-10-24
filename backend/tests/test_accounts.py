@@ -44,7 +44,7 @@ async def test_first_redeem_creates_an_account_with_a_minted_tenant() -> None:
     assert account is not None
     assert account.email == ADDRESS
     # Minted, never derived from the address: the tenant id is published to
-    # every delivery destination (ADR 0035).
+    # every delivery destination (ADR 0001).
     assert is_public_tenant_id(account.tenant_id)
     assert ADDRESS not in account.tenant_id
 

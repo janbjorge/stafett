@@ -1,4 +1,4 @@
-# The API service: api.stafett.dev plus the delivery worker (ADR 0047).
+# The API service: api.stafett.dev plus the delivery worker (ADR 0008).
 #
 # Not deployed yet. The preview runs everything in one in-memory Machine
 # (deploy/fly.toml) because two Machines cannot share in-process state: a token

@@ -1,8 +1,8 @@
-# 0057: Portal web, authentication, and telemetry
+# 0008: Portal web, authentication, and telemetry
 
 **Status:** accepted (2026-10-24)
 
-**Replaces:** ADR 0018 (server-rendered control plane), ADR 0020 (live
+**Replaces (old numbering):** ADR 0018 (server-rendered control plane), ADR 0020 (live
 updates via LISTEN/NOTIFY), ADR 0022 (operator session and API tokens), ADR
 0023 (Inter from Google Fonts), ADR 0025 (self-hosted OpenAPI explorer and
 asset caching), ADR 0037 (passwordless login and the email port), ADR 0041

@@ -45,7 +45,7 @@ class ControlPlane:
 
 @dataclass(frozen=True, slots=True)
 class LoginServices:
-    """What the passwordless login routes need (ADR 0037).
+    """What the passwordless login routes need (ADR 0008).
 
     Separate from ``ControlPlane`` on purpose: these are reachable before a
     session exists, and the control plane's collaborators are not.
@@ -53,7 +53,7 @@ class LoginServices:
 
     accounts: AccountService
     email: EmailSender
-    # Brute-force limits on the login surface (ADR 0042). Lives here rather
+    # Brute-force limits on the login surface (ADR 0008). Lives here rather
     # than in the domain service because it keys on the client address, which
     # only the transport knows.
     throttle: AuthThrottle

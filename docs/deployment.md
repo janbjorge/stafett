@@ -8,7 +8,7 @@ unsafe destinations and API rate limits are in place.
 
 ## Origins and services
 
-Stafett answers on three hostnames (ADR 0047):
+Stafett answers on three hostnames (ADR 0008):
 
 | Host | Serves |
 | --- | --- |
@@ -187,7 +187,7 @@ fly secrets set --stage --app stafett \
 
 - `STAFETT_SIGNING_SECRET` signs outbound callbacks.
 - `STAFETT_OPERATOR_PASSWORD` protects the control plane for staff. Customers do
-  not use it; they sign in with an emailed link (ADR 0037).
+  not use it; they sign in with an emailed link (ADR 0008).
 - `STAFETT_SESSION_SECRET` signs dashboard sessions and must be identical on
   every app Machine.
 - `STAFETT_RESEND_API_KEY` and `STAFETT_EMAIL_FROM` enable customer login. The
@@ -204,7 +204,7 @@ Sign-up is open by default: any address that redeems a link gets an account and
 a freshly minted tenant. Set `STAFETT_SIGNUP_ENABLED=false` to keep login
 working for existing accounts only.
 
-### Session and rate-limit settings (ADR 0042)
+### Session and rate-limit settings (ADR 0008)
 
 - Every configured origin must be `https://` outside loopback. Config refuses a
   plaintext one: the login link it builds is a credential.

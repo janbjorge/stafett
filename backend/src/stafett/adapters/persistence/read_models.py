@@ -1,6 +1,6 @@
 """Aggregate read queries backing the control plane.
 
-Query classes take a connection (ADR 0006); the ``Pg*`` wrapper owns the pool
+Query classes take a connection (ADR 0007); the ``Pg*`` wrapper owns the pool
 and implements the domain's ``JobReadPort``.
 
 Status and attempt counts come from ``stafett_job_state``, which resolves a

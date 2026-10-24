@@ -1,4 +1,4 @@
-"""Host-based dispatch for the web service (ADR 0047).
+"""Host-based dispatch for the web service (ADR 0008).
 
 One process answers both stafett.dev and app.stafett.dev, so something has to
 decide which app a request belongs to. That decision is the only place a Host

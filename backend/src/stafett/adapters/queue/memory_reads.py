@@ -1,6 +1,6 @@
 """In-memory ``JobReadPort`` so the control plane runs without Postgres.
 
-Tests and demos only, same standing as ``InMemoryBackend`` (ADR 0005). The
+Tests and demos only, same standing as ``InMemoryBackend`` (ADR 0001). The
 aggregates here mirror the SQL in
 ``stafett.adapters.persistence.read_models`` closely enough that a template
 rendered against either adapter looks the same.

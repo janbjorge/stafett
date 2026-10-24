@@ -1,4 +1,4 @@
-"""Context-manager helpers for asyncpg resources (ADR 0010)."""
+"""Context-manager helpers for asyncpg resources (ADR 0007)."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import orjson
 
 
 async def install_orjson_codecs(connection: asyncpg.Connection) -> None:
-    """Route JSON / JSONB through orjson (ADR 0015)."""
+    """Route JSON / JSONB through orjson (ADR 0007)."""
 
     def encode(value: object) -> str:
         return orjson.dumps(value).decode()
@@ -47,7 +47,7 @@ async def open_pool(
 
 @asynccontextmanager
 async def open_connection(dsn: str) -> AsyncIterator[asyncpg.Connection]:
-    """Wrap asyncpg's Connection so call sites can ``async with`` (ADR 0010)."""
+    """Wrap asyncpg's Connection so call sites can ``async with`` (ADR 0007)."""
     connection = await asyncpg.connect(dsn)
     try:
         await install_orjson_codecs(connection)

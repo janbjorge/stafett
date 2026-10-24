@@ -1,4 +1,4 @@
-"""Telemetry must not carry what the house rules say is never logged (ADR 0044)."""
+"""Telemetry must not carry what the house rules say is never logged (ADR 0008)."""
 
 from __future__ import annotations
 
@@ -74,7 +74,7 @@ def test_no_token_means_no_telemetry_at_all(monkeypatch: pytest.MonkeyPatch) -> 
 
 
 def test_the_magic_link_route_is_never_a_span() -> None:
-    """Its query string is a live login token (ADR 0037), and a server span
+    """Its query string is a live login token (ADR 0008), and a server span
     records the whole URL, which is the one attribute scrubbing leaves alone."""
     assert "/login/verify" in EXCLUDED_URLS
 

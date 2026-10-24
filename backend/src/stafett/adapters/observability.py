@@ -1,4 +1,4 @@
-"""Telemetry output adapter: Logfire for the API and the delivery worker (ADR 0044)."""
+"""Telemetry output adapter: Logfire for the API and the delivery worker (ADR 0008)."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ WORKER_SERVICE_NAME = "stafett-worker"
 # /login/verify carries a live login token in its query string, and a server
 # span records the whole URL — the one attribute Logfire's scrubbing is
 # documented never to touch. Excluding the route is the only thing that keeps
-# the credential out (ADR 0037: a login link is a credential, never logged).
+# the credential out (ADR 0008: a login link is a credential, never logged).
 #
 # The rest are noise: /events/ is held open for as long as a dashboard tab is,
 # and a span that ends when the tab closes is a span that never exports.

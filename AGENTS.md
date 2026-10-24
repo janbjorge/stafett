@@ -4,7 +4,7 @@ Stafett is a self-hosted webhook delivery worker on the customer's own
 Postgres. The app calls `SELECT stafett.enqueue(url, payload)` inside its own
 transaction; one worker container delivers a signed HTTPS POST with retries,
 backoff, and a dead-letter queue. stafett.dev is the portal: registration,
-license keys, usage insight. **Status:** pre-alpha, mid-pivot (ADR 0050).
+license keys, usage insight. **Status:** pre-alpha, mid-pivot (ADR 0001).
 
 The code still holds the hosted relay (HTTP enqueue, tenants, job dashboard,
 billing). Epic E4 cuts it and ES simplifies what is left. Do not extend
@@ -17,7 +17,7 @@ hosted-only code; read the epic that owns it first.
 2. `notes/self-host-epics.md` — the epic you are working on.
 3. `notes/self-host-model.md` — the model: SQL contract, envelope, worker,
    license keys, usage buckets.
-4. `notes/decisions/README.md` — ADR index (0050 onward).
+4. `notes/decisions/README.md` — ADR index (numbering restarted at 0001).
 
 GitHub Issues is the backlog. Close an issue in the commit that resolves it
 (`Closes #N`).
@@ -60,7 +60,7 @@ throwaway `postgres:17` testcontainer and need a running Docker daemon.
 commit. Recovery from a non-fast-forward push is `--force-with-lease`;
 plain `--force` is banned.
 
-**Delivery is at-least-once (ADR 0052).** Copy may say "typically once"
+**Delivery is at-least-once (ADR 0003).** Copy may say "typically once"
 but keeps the term "at-least-once" and never claims exactly-once. Consumers
 dedupe on `webhook-id`.
 
@@ -68,46 +68,46 @@ dedupe on `webhook-id`.
 pgqueuer the job succeeded. Raising with `on_failure="hold"` parks it in the
 DLQ with its request intact for replay.
 
-**A replay must not rewrite history (ADR 0052).** Replay resets the retry
+**A replay must not rewrite history (ADR 0003).** Replay resets the retry
 budget; the attempt count comes from the append-only `pgqueuer_log` and only
 climbs.
 
-**pgqueuer owns queue state (ADR 0053).** No Stafett column restates status,
+**pgqueuer owns queue state (ADR 0004).** No Stafett column restates status,
 attempts, or schedule. The SQL functions and views are a versioned public
 API.
 
-**The customer's infrastructure is theirs (ADR 0050).** Delivery never waits
+**The customer's infrastructure is theirs (ADR 0001).** Delivery never waits
 on stafett.dev. License or billing state never blocks enqueue or delivery.
 Only counts and versions leave the customer's network.
 
 **Never invent crypto.** Signing is Standard Webhooks via the official
-library (ADR 0052). License keys are JWT EdDSA with the algorithm pinned
-(ADR 0051).
+library (ADR 0003). License keys are JWT EdDSA with the algorithm pinned
+(ADR 0002).
 
 **LISTEN needs a direct, non-pooled connection.** pgbouncer transaction mode
 breaks listeners.
 
 **Never log payloads, destination URLs, headers, signing keys, license keys,
-or login links.** Telemetry carries no customer data (ADR 0057).
+or login links.** Telemetry carries no customer data (ADR 0008).
 
 **SQL:** triple-quoted everywhere, including one-liners and tests. `TEXT`
 not `VARCHAR`, single-column primary keys, the Postgres clock is
-authoritative (ADR 0055). All database access is async (asyncpg).
+authoritative (ADR 0006). All database access is async (asyncpg).
 
-**Portal changes follow ADR 0057.** Read it before touching login, sessions,
+**Portal changes follow ADR 0008.** Read it before touching login, sessions,
 CSP, or origins; `tests/test_security_invariants.py` enforces part of it.
 
 **Every delivery path needs a test:** retry, backoff, signature, DLQ, replay.
 
 **Ask before adding surface area.** We build only what we advertise (ADR
-0056).
+0007).
 
 ## Style
 
 - Type hints everywhere, mypy strict, `typing.Any` banned; use `object` and
   narrow with `isinstance`.
 - `@dataclass(frozen=True, slots=True)` for domain and internal types.
-  Pydantic only at HTTP boundaries. Domain ids are NewTypes (ADR 0056).
+  Pydantic only at HTTP boundaries. Domain ids are NewTypes (ADR 0007).
 - JSON is `orjson`, HTTP is one pooled `httpx2.AsyncClient`.
 - Custom exception classes for domain errors, carrying the ids.
 - Logging: `_log = logging.getLogger(__name__)`, context in `extra={}`.

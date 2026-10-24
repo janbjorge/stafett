@@ -155,14 +155,14 @@ class Services:
     """Everything the two HTTP surfaces are assembled from.
 
     Built once and shared, because the control plane and the API are separate
-    apps (ADR 0047) that still act on one queue, one token store, and one
+    apps (ADR 0008) that still act on one queue, one token store, and one
     account store. In production each process builds its own set against the
     same Postgres; in tests and the in-memory preview one set is handed to both
     apps so a token minted in the dashboard authenticates against the API.
     """
 
-    # The API path only: billing-gated (ADR 0039) and, where configured, rate
-    # limited (ADR 0030). The control plane holds the ungated service, so a
+    # The API path only: billing-gated (ADR 0002) and, where configured, rate
+    # limited (ADR 0004). The control plane holds the ungated service, so a
     # replay of already-accepted work is never refused by an enqueue budget.
     api_jobs: JobServicePort
     api_tokens: ApiTokenService
@@ -192,14 +192,14 @@ def build_services(
     """Wire adapters to domain ports (ADR 0007).
 
     Called with no arguments this builds a fully in-memory set: useful for tests
-    and demos, never for the shared free tier (ADR 0005). Live updates are
+    and demos, never for the shared free tier (ADR 0001). Live updates are
     unavailable in that mode because there is no Postgres to listen to.
 
     ``require_api_token`` gates bearer-token enforcement on ``/enqueue`` and
     ``/jobs/{id}``. It is off by default so the in-memory app stays usable with
     no setup, and on for every Postgres deployment.
 
-    ``limits`` turns on enqueue admission control (ADR 0030) for the API path.
+    ``limits`` turns on enqueue admission control (ADR 0004) for the API path.
     Off by default for the same reason as the token gate; Postgres deployments
     get it from settings in ``open_production_services``.
     """
@@ -232,7 +232,7 @@ def build_services(
         attempt_log, read_model = attempts, reads
 
     job_service = JobService(backend)
-    # Billing gates the API path only (ADR 0039): a tenant over its free cap or
+    # Billing gates the API path only (ADR 0002): a tenant over its free cap or
     # past due is refused a new enqueue, while work already queued delivers.
     api_job_service: JobServicePort = BillingGatedJobService(
         job_service, billing_repository
@@ -279,7 +279,7 @@ def create_control_app(
     lifespan: Lifespan | None = None,
     session_secret: str | None = None,
 ) -> FastAPI:
-    """The control plane, served at the root of its own origin (ADR 0047).
+    """The control plane, served at the root of its own origin (ADR 0008).
 
     It owns the session, and therefore ``/login``, ``/login/verify``,
     ``/logout``, and the SSE feed: the cookie is ``__Host-`` prefixed, so no
@@ -314,7 +314,7 @@ def create_control_app(
     app.add_middleware(SecurityHeadersMiddleware)
     # Added before SessionMiddleware, so it runs *inside* it and sees the
     # decoded session. Empties anything idle, aged out, or revoked, which is
-    # what every existing guard already treats as logged out (ADR 0042).
+    # what every existing guard already treats as logged out (ADR 0008).
     app.add_middleware(SessionFreshnessMiddleware)
     cookie_name, secure_cookie = session_cookie_policy()
     app.add_middleware(
@@ -329,7 +329,7 @@ def create_control_app(
         same_site="lax",
         https_only=secure_cookie,
     )
-    # Outermost on purpose (ADR 0011): an oversized body is refused before the
+    # Outermost on purpose (ADR 0004): an oversized body is refused before the
     # session is decoded or anything else runs.
     app.add_middleware(RequestSizeLimitMiddleware)
     return app
@@ -340,7 +340,7 @@ def create_api_app(
     *,
     lifespan: Lifespan | None = None,
 ) -> FastAPI:
-    """The job API and its OpenAPI schema, on their own origin (ADR 0047).
+    """The job API and its OpenAPI schema, on their own origin (ADR 0008).
 
     No ``SessionMiddleware``: every caller here presents a bearer token, so a
     cookie would be a liability rather than a credential.
@@ -356,7 +356,7 @@ def create_api_app(
         description=API_DESCRIPTION,
         openapi_tags=OPENAPI_TAGS,
         contact={"name": "Stafett", "url": "https://stafett.dev"},
-        # Proprietary, not open source (ADR 0026). The schema is public, so this
+        # Proprietary, not open source (ADR 0001). The schema is public, so this
         # advertises the licence rather than granting one.
         license_info={"name": "Proprietary - All rights reserved"},
         lifespan=lifespan,
@@ -412,7 +412,7 @@ def create_web_app(
     site: ASGIApp,
     api: ASGIApp | None = None,
 ) -> HostRouter:
-    """One process serving the configured origins, picked by Host (ADR 0047).
+    """One process serving the configured origins, picked by Host (ADR 0008).
 
     ``api`` is passed only by the in-memory preview, where a separate Machine
     could not see tokens minted in this one's memory. The Postgres deployment
@@ -520,7 +520,7 @@ def build_email_sender(settings: Settings, client: httpx2.AsyncClient) -> EmailS
     """Pick the outbound email adapter this deployment is configured for.
 
     One place decides, so swapping Resend for another provider is a new adapter
-    plus a branch here — no route and no service changes (ADR 0037).
+    plus a branch here — no route and no service changes (ADR 0008).
     """
     if settings.resend_api_key is not None:
         assert settings.email_from is not None, "config requires it alongside the key"
@@ -550,7 +550,7 @@ def _settings_or_none() -> Settings | None:
 async def open_production_services() -> AsyncIterator[Services]:
     """Open every Postgres-backed collaborator for one process.
 
-    Each service builds its own set (ADR 0047), so the control plane and the
+    Each service builds its own set (ADR 0008), so the control plane and the
     API each hold a pool and a LISTEN connection. That is deliberate: the
     listener cannot be shared across processes, and both surfaces stream from
     the change feed.
@@ -578,15 +578,15 @@ async def open_production_services() -> AsyncIterator[Services]:
             login_tokens=PgLoginTokenRepository(pool),
             email=build_email_sender(settings, email_client),
             # Postgres-backed, so the budget is shared by every gunicorn worker
-            # rather than multiplied by them (ADR 0042).
+            # rather than multiplied by them (ADR 0008).
             auth_attempts=PgAuthAttempts(pool),
             billing=PgBillingRepository(pool),
             broker=broker,
             # Postgres deployments are the ones that can be reached from the
             # internet, so the API is credentialed there.
             require_api_token=True,
-            # Admission control (ADR 0030) is always on for Postgres
-            # deployments. The billing gate (ADR 0039) sits inside it, so the
+            # Admission control (ADR 0004) is always on for Postgres
+            # deployments. The billing gate (ADR 0002) sits inside it, so the
             # cheap counters refuse a flood before the billing lookup runs.
             limits=EnqueueLimits(
                 rate_per_minute=settings.enqueue_rate_per_minute,
@@ -635,7 +635,7 @@ memory_web_app = create_web_app(
 )
 
 # Import time is the right moment for a gunicorn deployment: workers import
-# this module after they fork (ADR 0044). Only the apps this module serves get
+# this module after they fork (ADR 0008). Only the apps this module serves get
 # instrumented — an app built by a factory elsewhere is a test or a demo, and
 # instrumenting it would export from a process that never asked for it.
 if configure_observability(service_name=API_SERVICE_NAME):

@@ -114,7 +114,7 @@ async def _log(
     *,
     error: str | None = None,
 ) -> None:
-    # The connection routes jsonb through orjson (ADR 0015), so this goes in as
+    # The connection routes jsonb through orjson (ADR 0007), so this goes in as
     # a dict; pre-encoding it would land a JSON string in the column.
     traceback: dict[str, object] | None = (
         None

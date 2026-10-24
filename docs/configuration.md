@@ -6,7 +6,7 @@ rather than assuming a value took effect.
 
 ## Origins
 
-Stafett answers on three hostnames (ADR 0047), and each one is configured
+Stafett answers on three hostnames (ADR 0008), and each one is configured
 separately because they are not interchangeable: one carries a session, one
 carries bearer tokens, and one carries neither.
 
@@ -88,6 +88,6 @@ somewhere sane.
 
 ## Observability
 
-Logfire is off unless `LOGFIRE_TOKEN` is set (ADR 0044). It is one-way and
+Logfire is off unless `LOGFIRE_TOKEN` is set (ADR 0008). It is one-way and
 carries no customer data; endpoint arguments are dropped wholesale and
 `/login/verify` is excluded, because a login link is a credential.

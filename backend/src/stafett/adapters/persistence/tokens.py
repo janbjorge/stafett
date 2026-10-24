@@ -21,7 +21,7 @@ class SupportsTokenSql(Protocol):
 
 
 class MemoryApiTokenRepository(ApiTokenRepository):
-    """Ephemeral token store for tests and demos (mirrors ADR 0005)."""
+    """Ephemeral token store for tests and demos (mirrors ADR 0001)."""
 
     def __init__(self) -> None:
         self._tokens: dict[ApiTokenId, ApiToken] = {}

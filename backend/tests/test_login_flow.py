@@ -1,4 +1,4 @@
-"""Passwordless login through the HTTP surface (ADR 0037).
+"""Passwordless login through the HTTP surface (ADR 0008).
 
 The email provider is a ``MemoryEmailSender``, so these read the link out of
 the captured message exactly as a person would read it out of their inbox.
@@ -65,7 +65,7 @@ def _control(services: Services) -> TestClient:
 
 
 def _api(services: Services) -> TestClient:
-    """The API on its own origin, over the same services (ADR 0047)."""
+    """The API on its own origin, over the same services (ADR 0008)."""
     return TestClient(
         create_api_app(services), base_url="https://testserver", follow_redirects=False
     )
@@ -117,7 +117,7 @@ def _log_in(
 def test_login_page_offers_the_email_form(email: MemoryEmailSender) -> None:
     body = _client(email).get("/login").text
     assert 'name="email"' in body
-    # The staff password stays available alongside it (ADR 0022).
+    # The staff password stays available alongside it (ADR 0008).
     assert 'name="password"' in body
 
 

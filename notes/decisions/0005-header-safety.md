@@ -1,8 +1,8 @@
-# 0054: Header safety
+# 0005: Header safety
 
 **Status:** accepted (2026-10-24)
 
-**Replaces:** ADR 0032 (delivery hop counting), ADR 0034 (attribution
+**Replaces (old numbering):** ADR 0032 (delivery hop counting), ADR 0034 (attribution
 headers, no client-IP headers). Also carries ADR 0044 §6 (no trace context
 on deliveries). Read them at `a576927`.
 
@@ -49,7 +49,7 @@ its own business.
 
 ## Consequences
 
-- Signature headers on a delivery are always ours (ADR 0052), and no
+- Signature headers on a delivery are always ours (ADR 0003), and no
   delivery claims a client IP.
 - A new dangerous header needs one change in `headers.py`. Stored rows are
   covered by the strip at delivery.

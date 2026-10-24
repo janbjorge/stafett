@@ -1,4 +1,4 @@
-"""PgTenantUsage counters against real Postgres (ADR 0030)."""
+"""PgTenantUsage counters against real Postgres (ADR 0004)."""
 
 from __future__ import annotations
 

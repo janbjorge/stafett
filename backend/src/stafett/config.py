@@ -95,7 +95,7 @@ class Settings(BaseSettings):
         validation_alias="STAFETT_SESSION_COOKIE_SECURE",
     )
 
-    # --- Origins (ADR 0047) ----------------------------------------------
+    # --- Origins (ADR 0008) ----------------------------------------------
     #
     # Absolute origin the control plane answers on, e.g.
     # https://app.stafett.dev. The request's own host is not trusted for this:
@@ -122,7 +122,7 @@ class Settings(BaseSettings):
         validation_alias="STAFETT_API_BASE_URL",
     )
 
-    # --- Passwordless login (ADR 0037) -----------------------------------
+    # --- Passwordless login (ADR 0008) -----------------------------------
     #
     # Resend API key. Unset means no provider, so magic-link login is off and
     # the login page says so; the operator password still works.
@@ -161,7 +161,7 @@ class Settings(BaseSettings):
         validation_alias="STAFETT_SIGNUP_ENABLED",
     )
 
-    # Header naming the real client address, for login rate limiting (ADR 0042).
+    # Header naming the real client address, for login rate limiting (ADR 0008).
     # Unset means the socket address is used. Set this ONLY when a proxy you
     # control rewrites the header on every request: any client can send
     # X-Forwarded-For, so trusting it unconditionally would let an attacker
@@ -206,7 +206,7 @@ class Settings(BaseSettings):
         validation_alias="STAFETT_DELIVERY_CONNECT_TIMEOUT_SECONDS",
     )
 
-    # Enqueue admission control (ADR 0030), applied per tenant on
+    # Enqueue admission control (ADR 0004), applied per tenant on
     # POST /enqueue. Protects the shared queue from a flooding tenant; not
     # billing-grade accounting.
     enqueue_rate_per_minute: int = Field(
@@ -301,7 +301,7 @@ class Settings(BaseSettings):
         like a broken login rather than a misconfiguration.
 
         Keyed on the control plane's origin, because that is the only one that
-        issues a session at all (ADR 0047).
+        issues a session at all (ADR 0008).
         """
         if self.session_cookie_secure is not None:
             return self.session_cookie_secure

@@ -5,7 +5,7 @@
  * borders and --line for internal dividers.
  *
  * Inter is loaded as a webfont in base.html because the design leans on its 850
- * display weight and nothing here synthesises it (ADR 0023). The stack keeps a
+ * display weight and nothing here synthesises it (ADR 0008). The stack keeps a
  * locally installed Inter ahead of the webfont and system-ui behind it, so the
  * dashboard still renders if the font origin is blocked or offline.
  *

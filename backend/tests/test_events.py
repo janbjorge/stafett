@@ -116,7 +116,7 @@ class _StubRequest:
     def __init__(self) -> None:
         self.disconnected = False
         # No tenant key, which is what a staff password session looks like: the
-        # stream then reads the default tenant (ADR 0037). It lives in the scope
+        # stream then reads the default tenant (ADR 0008). It lives in the scope
         # because that is where SessionMiddleware puts it, and where the session
         # helpers read it from.
         self.session: dict[str, str] = {}

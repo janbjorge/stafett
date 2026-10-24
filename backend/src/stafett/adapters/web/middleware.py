@@ -31,7 +31,7 @@ DEFAULT_CACHE_CONTROL = "no-store"
 # progressive-enhancement script are vendored. No 'unsafe-inline' anywhere.
 #
 # Google Fonts is the one third-party origin, and it is allowed for Inter only
-# (ADR 0023). The stylesheet comes from fonts.googleapis.com and the font files
+# (ADR 0008). The stylesheet comes from fonts.googleapis.com and the font files
 # from fonts.gstatic.com, so both need naming: style-src and font-src do not
 # inherit from each other. Neither can execute script.
 #
@@ -92,7 +92,7 @@ class SecurityHeadersMiddleware:
         await self.app(scope, receive, send_with_headers)
 
 
-# Whole-request byte clip (ADR 0011). The ADR placed this at the edge, but Fly
+# Whole-request byte clip (ADR 0004). The ADR placed this at the edge, but Fly
 # Proxy has no body-size knob, so the app enforces it. Deliberately above the
 # 1 MiB payload contract: a legitimate request also carries the URL, the
 # headers map, and JSON framing. If MAX_PAYLOAD_BYTES changes, revisit this.
@@ -122,7 +122,7 @@ class RequestSizeLimitMiddleware:
     body at all. A chunked body, or one whose declared length lies, is
     counted as it streams and cut off at the same threshold, which matters
     because FastAPI buffers the whole body before any validator runs. The
-    semantic 1 MiB payload contract stays in the enqueue schema (ADR 0011);
+    semantic 1 MiB payload contract stays in the enqueue schema (ADR 0004);
     this layer only shields the process.
     """
 

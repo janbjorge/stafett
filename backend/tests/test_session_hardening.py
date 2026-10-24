@@ -114,7 +114,7 @@ def test_the_session_cookie_is_secure_httponly_and_lax_over_https(
     assert "httponly" in header
     assert "secure" in header
     # Lax, not Strict: a login link arrives from a mail client, and Strict would
-    # drop the cookie on that navigation (ADR 0042).
+    # drop the cookie on that navigation (ADR 0008).
     assert "samesite=lax" in header
     assert f"max-age={SESSION_MAX_AGE_SECONDS}" in header
 
@@ -157,7 +157,7 @@ def test_the_cookie_flag_can_be_forced_for_a_proxy_that_terminates_tls(
 
 
 def test_only_the_control_plane_issues_a_cookie() -> None:
-    """The other two origins carry no session middleware at all (ADR 0047).
+    """The other two origins carry no session middleware at all (ADR 0008).
 
     Nothing to keep in step, and nothing for a sibling origin to overwrite:
     stafett.dev and api.stafett.dev never send Set-Cookie.
@@ -490,7 +490,7 @@ def test_the_control_plane_installs_the_freshness_middleware() -> None:
 
 
 def test_the_other_origins_carry_no_session_middleware_to_guard() -> None:
-    """Nothing to expire where nothing is ever issued (ADR 0047)."""
+    """Nothing to expire where nothing is ever issued (ADR 0008)."""
     for app in (create_site_app(), create_api_app()):
         installed = {
             getattr(middleware.cls, "__name__", "")

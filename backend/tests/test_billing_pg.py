@@ -1,4 +1,4 @@
-"""Billing state and the usage meter against real Postgres (ADR 0039)."""
+"""Billing state and the usage meter against real Postgres (ADR 0002)."""
 
 from __future__ import annotations
 

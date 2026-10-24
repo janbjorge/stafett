@@ -1,4 +1,4 @@
-"""Whole-request 2 MiB clip (ADR 0011), enforced in-app since Fly has no knob."""
+"""Whole-request 2 MiB clip (ADR 0004), enforced in-app since Fly has no knob."""
 
 from __future__ import annotations
 

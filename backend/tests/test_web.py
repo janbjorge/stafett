@@ -90,7 +90,7 @@ def _logged_in(services: Services | None = None, **kwargs: object) -> TestClient
 def _pair(**kwargs: object) -> tuple[TestClient, TestClient]:
     """A logged-in dashboard and an API client over one set of services.
 
-    Two origins (ADR 0047), one queue: what the dashboard shows has to be what
+    Two origins (ADR 0008), one queue: what the dashboard shows has to be what
     the API accepted, and a token minted in one has to authenticate the other.
     """
     services = build_services(**kwargs)  # type: ignore[arg-type]
@@ -138,7 +138,7 @@ def test_public_site_exposes_only_marketing_docs_and_health() -> None:
         assert client.get(path).status_code == 404
 
     # The header links out to the control plane by absolute URL, because it is
-    # a different origin (ADR 0047), and never by a path this app would serve.
+    # a different origin (ADR 0008), and never by a path this app would serve.
     docs = client.get("/docs").text
     header = docs.split('<header class="site-header">', 1)[1].split("</header>", 1)[0]
     assert f'href="{APP_ORIGIN}/"' in header
@@ -154,7 +154,7 @@ def test_the_public_site_never_issues_a_cookie() -> None:
 
 
 def test_each_origin_serves_its_own_crawl_policy() -> None:
-    """A robots file governs only the host that served it (ADR 0047).
+    """A robots file governs only the host that served it (ADR 0008).
 
     The site is the surface meant to be indexed. The control plane bounces every
     anonymous caller to a login form, and the API answers nothing useful without
@@ -355,7 +355,7 @@ def test_control_plane_sidebar_stays_operator_only() -> None:
 def test_control_plane_wordmark_leads_back_to_the_public_site() -> None:
     """The dashboard is not a dead end: the brand leaves for `stafett.dev`.
 
-    Cross-origin, so absolute (ADR 0047), and unboosted, so htmx does not try
+    Cross-origin, so absolute (ADR 0008), and unboosted, so htmx does not try
     to fetch and swap another origin's page.
     """
     shell = _logged_in().get("/").text
@@ -796,7 +796,7 @@ def test_vendored_assets_are_served_from_our_own_origin(path: str) -> None:
 
 
 def test_google_fonts_is_the_only_third_party_origin() -> None:
-    """Inter is fetched; everything executable stays vendored (ADR 0023)."""
+    """Inter is fetched; everything executable stays vendored (ADR 0008)."""
     markup = _logged_in().get("/").text
     assert "https://fonts.googleapis.com/css2?family=Inter" in markup
     assert "https://unpkg.com" not in markup

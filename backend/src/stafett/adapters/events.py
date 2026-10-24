@@ -106,7 +106,7 @@ class JobEventBroker:
 
 @asynccontextmanager
 async def open_broker(listener_dsn: str) -> AsyncIterator[JobEventBroker]:
-    """Run a broker attached to a dedicated listener connection (ADR 0010).
+    """Run a broker attached to a dedicated listener connection (ADR 0007).
 
     Takes its own connection rather than borrowing from the pool: a LISTEN is
     session state, and a pooled connection would lose it on release.

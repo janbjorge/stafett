@@ -1,14 +1,14 @@
-# 0051: License keys and usage reporting
+# 0002: License keys and usage reporting
 
 **Status:** accepted (2026-10-24)
 
-**Replaces:** ADR 0039 (usage meter and the enqueue billing gate), the meter
+**Replaces (old numbering):** ADR 0039 (usage meter and the enqueue billing gate), the meter
 part only. The enqueue gate is dropped. Read it at `a576927`.
 
 ## Context
 
-ADR 0050 moves delivery onto the customer's infrastructure. The business
-model stays metered (`notes/pricing/README.md`), so the worker has to tell
+ADR 0001 moves delivery onto the customer's infrastructure. The business
+model stays metered (`PriceBook` in `domain/billing.py`; the cost model is at `a576927`), so the worker has to tell
 us what it did, and we have to know which customer it belongs to. This ADR
 is the contract between the worker (epic E3) and the portal (epic E5),
 tight enough that each side can be built against it separately.
@@ -51,7 +51,7 @@ key" and "Usage buckets".
 10. **Counters per bucket:** `attempts`, `delivered`, `retried`, `dead`,
     `delivered_bytes`. Enqueue is not counted: it would cost a write per
     enqueue inside the customer's transaction.
-11. **Meter semantics carried from ADR 0039.** Metered per attempt, in the
+11. **Meter semantics carried from old ADR 0039.** Metered per attempt, in the
     worker, outside the engine's transaction. Retries count.
     `delivered_bytes` is the body the transport sent (`CallbackResult`).
     A worker killed mid-attempt undercounts. That is the right direction of
@@ -81,8 +81,8 @@ key" and "Usage buckets".
 - One public image, no private registry, no registry credentials.
 - `pyjwt[crypto]` is a new dependency. No hand-rolled token format.
 - Enforcement of the free allowance is honor-based: warnings, emails, and
-  `past_due`, never a refusal (ADR 0050 invariant 3). It ships with billing
-  (ADR 0058).
+  `past_due`, never a refusal (ADR 0001 invariant 3). It ships with billing
+  (ADR 0009).
 - A quiet install writes no usage rows and reports nothing but versions.
 - The P0 option in the epics (Polar as the portal) would replace the offline
   JWT with an online key check. That reverses rules 2 to 7 and needs its own

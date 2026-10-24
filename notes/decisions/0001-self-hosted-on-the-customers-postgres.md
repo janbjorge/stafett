@@ -1,8 +1,8 @@
-# 0050: Self-hosted on the customer's Postgres
+# 0001: Self-hosted on the customer's Postgres
 
 **Status:** accepted (2026-10-24)
 
-**Replaces:** ADR 0001 (HTTP server as a separate repo, empty), 0002 (name
+**Replaces (old numbering):** ADR 0001 (HTTP server as a separate repo, empty), 0002 (name
 Stafett, empty), 0004 (tenancy and hosting tiers), 0005 (InMemoryBackend
 scope), 0024 (hosted relay is the product), 0026 (source is proprietary),
 0033 (one shared Postgres for every tier), 0035 (tenant id is the delivery
@@ -10,7 +10,7 @@ identifier). Read them at `a576927`.
 
 ## Context
 
-ADR 0024 made Stafett a hosted relay: customers `POST /enqueue` to us, and we
+old ADR 0024 made Stafett a hosted relay: customers `POST /enqueue` to us, and we
 own the queue, the workers, and the Postgres. That design gave up the one
 thing no hosted competitor can offer: enqueue inside the customer's own
 transaction. A hosted relay is a second system, so every enqueue is a dual
@@ -31,7 +31,7 @@ The full model is `notes/self-host-model.md`. The plan and epics are
    A rollback enqueues nothing; a commit delivers.
 2. **Delivery never waits on stafett.dev.** The worker verifies its license
    key offline. Usage reporting is a background loop and never runs inside
-   an attempt (ADR 0051).
+   an attempt (ADR 0002).
 3. **License or billing state never blocks enqueue or delivery.** A refusal
    inside `stafett.enqueue` would roll back the customer's business
    transaction. Over quota, a revoked key, or a failed report produce
@@ -54,7 +54,7 @@ The full model is `notes/self-host-model.md`. The plan and epics are
 8. **The name stays Stafett.**
 9. **Source license: open.** The proposal is Apache-2.0 for the whole
    repository (epics E0): a free self-hosted tool needs an OSI license to be
-   adopted. ADR 0026's all-rights-reserved notice no longer fits. Until the
+   adopted. old ADR 0026's all-rights-reserved notice no longer fits. Until the
    `LICENSE` file changes and #14 closes, the license is not yet decided.
    The repository is private for now, so nothing is published either way.
 
@@ -71,6 +71,6 @@ The full model is `notes/self-host-model.md`. The plan and epics are
   rate band and autovacuum advice.
 - LISTEN breaks behind transaction poolers (pgbouncer, Supabase pooler, RDS
   Proxy). The worker takes a separate direct listener DSN, or polls.
-- Validation gate before launch, from the product brief's 90-day frame: go
+- Validation gate before launch, over 90 days after launch: go
   at 10+ reported deployments, issues from strangers, 500+ stars; kill on
   negligible inbound, then fold `stafett.deliver` into pgqueuer.

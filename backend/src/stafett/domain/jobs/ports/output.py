@@ -85,7 +85,7 @@ class TenantUsagePort(Protocol):
 
 
 class UsageMeterPort(Protocol):
-    """Write side of the billing meter (ADR 0039).
+    """Write side of the billing meter (ADR 0002).
 
     Lives here rather than in ``domain.billing`` so the delivery service does
     not import that module: ``domain.billing`` implements a ``JobServicePort``
@@ -123,7 +123,7 @@ class CallbackClientPort(Protocol):
 
         ``msg_id`` is the stable webhook identifier (job id) used for
         Standard Webhooks signing. ``tenant_id`` is attribution: it ships as the
-        ``stafett-tenant`` header (ADR 0035), which is safe only because tenant
+        ``stafett-tenant`` header (ADR 0001), which is safe only because tenant
         ids are minted opaque. Raise ``CallbackDeliveryError`` when transport
         fails.
         """

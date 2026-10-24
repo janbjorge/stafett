@@ -174,7 +174,7 @@ async def test_the_throttle_window_is_enforced_per_address(dsn: str) -> None:
         assert await service.request_login(EmailAddress("other@example.com"))
 
 
-# ---------------------------------------------- session revocation (ADR 0042)
+# ---------------------------------------------- session revocation (ADR 0008)
 
 
 async def test_signing_out_everywhere_invalidates_earlier_sessions(

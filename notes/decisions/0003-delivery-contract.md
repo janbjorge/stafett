@@ -1,8 +1,8 @@
-# 0052: Delivery contract
+# 0003: Delivery contract
 
 **Status:** accepted (2026-10-24)
 
-**Replaces:** ADR 0009 (pgqueuer owns the delivery loop), ADR 0012 (delivery
+**Replaces (old numbering):** ADR 0009 (pgqueuer owns the delivery loop), ADR 0012 (delivery
 outcomes and retries), ADR 0016 (Standard Webhooks HMAC signing), ADR 0021
 (replay attempt numbering), ADR 0031 (delivery copy leads with "typically
 once"). Read them at `a576927`.
@@ -10,7 +10,7 @@ once"). Read them at `a576927`.
 ## Context
 
 The worker runs beside the customer's Postgres. A job reaches the queue
-through `stafett.enqueue()` inside the customer's transaction (ADR 0053), and
+through `stafett.enqueue()` inside the customer's transaction (ADR 0004), and
 the worker pushes it to the URL in the envelope. What happens between the
 queue row and the destination is the product: outcomes, retries, the
 dead-letter queue, replay, and signing. These rules held under the hosted

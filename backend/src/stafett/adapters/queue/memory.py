@@ -1,4 +1,4 @@
-"""Ephemeral queue adapter for tests and demos only (ADR 0005).
+"""Ephemeral queue adapter for tests and demos only (ADR 0001).
 
 Against Postgres the engine owns status, attempts, and the attempt history, and
 Stafett keeps only a ledger row. There is no engine here, so this adapter plays
@@ -190,7 +190,7 @@ class InMemoryBackend(QueueBackend):
 
 @dataclass(frozen=True, slots=True)
 class InMemoryTenantUsage:
-    """Usage counters over ``InMemoryBackend``. Tests and demos only (ADR 0005)."""
+    """Usage counters over ``InMemoryBackend``. Tests and demos only (ADR 0001)."""
 
     backend: InMemoryBackend
 

@@ -12,7 +12,7 @@ class CallbackResult:
     status_code: int
     body_snippet: str | None = None
     # Bytes of request body this attempt put on the wire, which is what the
-    # data fee counts (ADR 0039). Carried from the transport rather than
+    # data fee counts (ADR 0002). Carried from the transport rather than
     # recomputed from the payload: a retried message sends its body again, and
     # the meter has to count the resend.
     request_bytes: int = 0
@@ -49,7 +49,7 @@ class DeliveryOutcome:
     latency_ms: int
     response_snippet: str | None
     retry_delay: timedelta | None = None
-    # Metered payload for this attempt (ADR 0039). Zero when the request never
+    # Metered payload for this attempt (ADR 0002). Zero when the request never
     # went out, so an unsafe URL or a refused connection costs an attempt and
     # no data.
     delivered_bytes: int = 0

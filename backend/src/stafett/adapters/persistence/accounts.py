@@ -28,7 +28,7 @@ class SupportsAccountSql(Protocol):
 
 
 class MemoryAccountRepository(AccountRepository):
-    """Ephemeral account store for tests and demos (mirrors ADR 0005)."""
+    """Ephemeral account store for tests and demos (mirrors ADR 0001)."""
 
     def __init__(self) -> None:
         self._accounts: dict[EmailAddress, Account] = {}

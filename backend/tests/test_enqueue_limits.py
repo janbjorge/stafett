@@ -1,4 +1,4 @@
-"""Enqueue admission control: rate limit and backlog cap (ADR 0030)."""
+"""Enqueue admission control: rate limit and backlog cap (ADR 0004)."""
 
 from __future__ import annotations
 

@@ -35,7 +35,7 @@ async def pricing(request: Request) -> HTMLResponse:
 
 @public_router.get("/abuse")
 async def abuse(request: Request) -> HTMLResponse:
-    """Where the delivery User-Agent points (ADR 0034).
+    """Where the delivery User-Agent points (ADR 0005).
 
     A destination operator reaching this page is not a customer and may be
     having a bad day, so it stays reachable without a session and says what to
@@ -91,7 +91,7 @@ async def api_docs(request: Request) -> HTMLResponse:
     Registered here rather than left to FastAPI so the page can reference the
     Swagger bundle on our own origin and keep its boot call out of the markup.
     It rides with the API origin, because the bundle fetches ``/openapi.json``
-    relative to itself and only that origin serves the schema (ADR 0047).
+    relative to itself and only that origin serves the schema (ADR 0008).
     """
     return await _render(request, "api_docs.html", with_csrf=False)
 

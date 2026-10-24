@@ -1,4 +1,4 @@
-"""Failed-authentication ledger for local use and Postgres (ADR 0042).
+"""Failed-authentication ledger for local use and Postgres (ADR 0008).
 
 Postgres rather than an in-process counter because gunicorn runs several
 workers: a per-process budget is really `workers × budget`, and it resets on
@@ -27,7 +27,7 @@ class MemoryAuthAttempts(AuthAttemptPort):
     """Ephemeral ledger for tests and the in-memory app.
 
     Per process, so it is a real limit only in a single-process deployment.
-    That is the same trade the rest of the in-memory adapters make (ADR 0005).
+    That is the same trade the rest of the in-memory adapters make (ADR 0001).
     """
 
     def __init__(self) -> None:
@@ -78,7 +78,7 @@ class AuthAttemptQueries:
     ) -> AttemptWindow:
         """Count and oldest in one round trip, on the lookup index.
 
-        Half-open on the lower bound (ADR 0038), so an attempt landing exactly
+        Half-open on the lower bound (ADR 0006), so an attempt landing exactly
         on the boundary is counted once rather than in two adjacent windows.
         """
         row = await self.connection.fetchrow(
