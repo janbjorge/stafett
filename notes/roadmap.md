@@ -71,10 +71,10 @@ portal's orjson `json`/`jsonb` codec is removed (no portal JSON columns),
 and ADR 0007 rule 13 now forbids one. CI passed on `ded23a1`; gate ticked.
 
 **E2 progress (2026-10-24):** the code exists; the epic's status block
-tracks what is left. Done: API tests, `worker/` in pre-commit and CI.
+tracks what is left. Done: API tests, `worker/` in pre-commit and CI, the end-to-end test.
 
-**Next action:** E2 delivery-path tests on API-enqueued jobs, then the
-end-to-end test, then the pooler latency.
+**Next action:** E2 pooler latency (pgbouncer transaction mode), and
+whether pgqueuer's `concurrency_limit` is per process.
 
 
 **Open:** `notes/` holds pricing and competitive analysis. The repo is

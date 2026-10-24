@@ -1,0 +1,240 @@
+"""End to end: ``POST /enqueue``, the real worker, a real receiver (E2).
+
+Both roles start through ``create_app``, the same composition root the
+container runs, against a schema from ``pgq upgrade``. The receiver is a
+real HTTP server on loopback and checks every signature it is sent.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import socket
+import time
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
+
+import asyncpg
+import httpx2
+import orjson
+import pytest_asyncio
+import uvicorn
+from pgqueuer.domain.types import JobId as EngineJobId
+from standardwebhooks.webhooks import Webhook
+from starlette.types import Receive, Scope, Send
+
+from stafett_worker.jobs import DELIVERY_ENTRYPOINT, engine_queries
+from stafett_worker.main import create_app
+from stafett_worker.settings import WorkerSettings
+
+SECRET = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"
+MAX_ATTEMPTS = 2
+SETTLE_SECONDS = 30.0
+
+
+@dataclass(slots=True)
+class Delivery:
+    msg_id: str
+    body: object
+
+
+@dataclass(slots=True)
+class Receiver:
+    """Answers each POST with the next status, after verifying its signature."""
+
+    statuses: list[int] = field(default_factory=list)
+    deliveries: list[Delivery] = field(default_factory=list)
+    webhook: Webhook = field(default_factory=lambda: Webhook(SECRET))
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            return
+        body = b""
+        while True:
+            message = await receive()
+            body += message.get("body", b"")
+            if not message.get("more_body"):
+                break
+        headers = {name.decode(): value.decode() for name, value in scope["headers"]}
+        self.webhook.verify(body.decode(), headers)
+        self.deliveries.append(Delivery(headers["webhook-id"], orjson.loads(body)))
+        status = self.statuses.pop(0) if self.statuses else 204
+        await send({"type": "http.response.start", "status": status, "headers": []})
+        await send({"type": "http.response.body", "body": b""})
+
+
+@pytest_asyncio.fixture
+async def receiver() -> AsyncIterator[tuple[Receiver, str]]:
+    app = Receiver()
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+    server = uvicorn.Server(uvicorn.Config(app, log_level="warning", lifespan="off"))
+    serving = asyncio.create_task(server.serve(sockets=[sock]))
+    while not server.started:
+        await asyncio.sleep(0.01)
+    try:
+        yield app, f"http://127.0.0.1:{port}/hook"
+    finally:
+        server.should_exit = True
+        await serving
+        sock.close()
+
+
+def settings(role: str, dsn: str, *, retry_delay: float = 0.1) -> WorkerSettings:
+    return WorkerSettings.model_validate(
+        {
+            "STAFETT_ROLE": role,
+            "DATABASE_URL": dsn,
+            "STAFETT_SIGNING_SECRET": SECRET,
+            "STAFETT_MAX_DELIVERY_ATTEMPTS": MAX_ATTEMPTS,
+            "STAFETT_RETRY_INITIAL_DELAY_SECONDS": retry_delay,
+            "STAFETT_RETRY_MAX_DELAY_SECONDS": retry_delay,
+        }
+    )
+
+
+@pytest_asyncio.fixture
+async def api(dsn: str) -> AsyncIterator[httpx2.AsyncClient]:
+    app = create_app(settings("api", dsn))
+    async with (
+        app.router.lifespan_context(app),
+        httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app), base_url="http://worker"
+        ) as client,
+    ):
+        yield client
+
+
+@asynccontextmanager
+async def running_worker(dsn: str, *, retry_delay: float = 0.1) -> AsyncIterator[None]:
+    app = create_app(settings("worker", dsn, retry_delay=retry_delay))
+    async with app.router.lifespan_context(app):
+        yield
+
+
+@pytest_asyncio.fixture
+async def worker(dsn: str) -> AsyncIterator[None]:
+    async with running_worker(dsn):
+        yield
+
+
+async def settled(
+    api: httpx2.AsyncClient, job_id: int, done: Callable[[dict[str, object]], bool]
+) -> dict[str, object]:
+    deadline = time.monotonic() + SETTLE_SECONDS
+    while True:
+        status: dict[str, object] = (await api.get(f"/jobs/{job_id}")).json()
+        if done(status):
+            return status
+        assert time.monotonic() < deadline, status
+        await asyncio.sleep(0.05)
+
+
+async def reasons(dsn: str, job_id: int) -> list[str]:
+    connection = await asyncpg.connect(dsn)
+    try:
+        rows = await connection.fetch(
+            """
+            SELECT traceback::TEXT AS traceback FROM stafett.pgqueuer_log
+            WHERE job_id = $1 AND traceback IS NOT NULL
+            ORDER BY id
+            """,
+            job_id,
+        )
+    finally:
+        await connection.close()
+    return [row["traceback"] for row in rows]
+
+
+async def test_a_job_is_delivered_once_and_signed(
+    api: httpx2.AsyncClient,
+    worker: None,
+    receiver: tuple[Receiver, str],
+) -> None:
+    hook, url = receiver
+    enqueued = (
+        await api.post("/enqueue", json={"url": url, "payload": {"order": 42}})
+    ).json()
+
+    status = await settled(api, enqueued["id"], lambda s: s["status"] == "delivered")
+
+    assert status["attempts"] == 1
+    [delivery] = hook.deliveries
+    assert delivery.body == {"order": 42}
+
+
+async def test_retry_dead_letter_and_replay(
+    api: httpx2.AsyncClient,
+    worker: None,
+    receiver: tuple[Receiver, str],
+    dsn: str,
+) -> None:
+    hook, url = receiver
+    hook.statuses = [503] * MAX_ATTEMPTS
+    enqueued = (await api.post("/enqueue", json={"url": url})).json()
+    job_id = enqueued["id"]
+
+    dead = await settled(api, job_id, lambda s: s["status"] == "dead")
+    assert dead["attempts"] == MAX_ATTEMPTS
+    assert all("HTTP 503" in reason for reason in await reasons(dsn, job_id))
+
+    # Replay is pgqueuer's own requeue, as `pgq requeue` runs it (ADR 0004).
+    connection = await asyncpg.connect(dsn)
+    try:
+        await engine_queries(connection).requeue_jobs([EngineJobId(job_id)])
+    finally:
+        await connection.close()
+
+    delivered = await settled(api, job_id, lambda s: s["status"] == "delivered")
+    # The replay got a fresh retry budget, but the history only climbs.
+    assert delivered["attempts"] == MAX_ATTEMPTS + 1
+    assert len(hook.deliveries) == MAX_ATTEMPTS + 1
+    assert {d.msg_id for d in hook.deliveries} == {hook.deliveries[0].msg_id}
+
+
+async def test_an_unknown_envelope_version_dies_without_a_request(
+    api: httpx2.AsyncClient,
+    worker: None,
+    receiver: tuple[Receiver, str],
+    dsn: str,
+) -> None:
+    hook, url = receiver
+    newer = {"v": 2, "msg_id": "m", "url": url, "payload": None, "headers": {}}
+    connection = await asyncpg.connect(dsn)
+    try:
+        [engine_id] = await engine_queries(connection).enqueue(
+            DELIVERY_ENTRYPOINT, orjson.dumps(newer)
+        )
+    finally:
+        await connection.close()
+
+    dead = await settled(api, int(engine_id), lambda s: s["status"] == "dead")
+
+    assert dead["attempts"] == 1
+    assert hook.deliveries == []
+    [reason] = await reasons(dsn, int(engine_id))
+    assert "unknown envelope version" in reason
+
+
+async def test_a_retry_waits_out_its_backoff(
+    api: httpx2.AsyncClient, receiver: tuple[Receiver, str], dsn: str
+) -> None:
+    hook, url = receiver
+    hook.statuses = [503]
+    async with running_worker(dsn, retry_delay=60):
+        enqueued = (await api.post("/enqueue", json={"url": url})).json()
+        await settled(api, enqueued["id"], lambda s: s["status"] == "retrying")
+
+    connection = await asyncpg.connect(dsn)
+    try:
+        wait = await connection.fetchval(
+            """
+            SELECT execute_after - now() FROM stafett.pgqueuer WHERE id = $1
+            """,
+            enqueued["id"],
+        )
+    finally:
+        await connection.close()
+    assert 50 < wait.total_seconds() <= 60
+    assert len(hook.deliveries) == 1

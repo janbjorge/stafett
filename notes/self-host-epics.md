@@ -198,7 +198,10 @@ API, envelope, job store, consumer, reasons, header policy, and settings:
 - [x] API tests: `worker/tests/test_api_pg.py`.
 - [x] `worker/` in pre-commit and CI (`worker-*` hooks, `worker-lint` and
   `worker-test` jobs).
-- [ ] Delivery-path tests on API-enqueued jobs, and the end-to-end test.
+- [x] Delivery-path tests on API-enqueued jobs, and the end-to-end test:
+  `worker/tests/test_end_to_end_pg.py` (success, retry→DLQ→replay, backoff,
+  unknown envelope version). Finding: a `requeue_jobs` replay is picked up
+  on the 5 s dequeue poll, not at once.
 - [ ] Pooler latency.
 
 **Actions:**
@@ -260,7 +263,7 @@ API, envelope, job store, consumer, reasons, header policy, and settings:
   - [x] API: `202` leaves exactly one committed row; a forced database error
     answers `503` and leaves none; a live `dedupe_key` answers `409`;
     each limit answers `422`.
-  - Add an end-to-end test: `POST /enqueue`, then the real worker, then a
+  - [x] Add an end-to-end test: `POST /enqueue`, then the real worker, then a
     local receiver checks the signature, for both retry→DLQ→replay (replay
     through pgqueuer's `requeue_jobs`) and success.
 
