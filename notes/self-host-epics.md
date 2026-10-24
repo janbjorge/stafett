@@ -137,8 +137,8 @@ real Postgres, before any worker change.
 table here.
 
 **Actions:**
-- [ ] New directory `backend/dataplane/migrations/`, numbered and
-  append-only:
+- [ ] New directory `worker/migrations/` at the repo root (its final home,
+  see ES), numbered and append-only:
   - `0001_pgqueuer.sql`: generated with
     `PGQUEUER_SCHEMA=stafett PGQUEUER_CHANNEL=stafett_ch_pgqueuer uv run
     --frozen pgq sql install` between markers, like today. Requires
@@ -182,7 +182,8 @@ table here.
   `stafett_operator`. Create them with `NOLOGIN`, and skip creation if they
   already exist, because managed Postgres may restrict `CREATE ROLE`. Find
   out which providers allow it during E6's matrix.
-- [ ] Tests (`backend/tests/dataplane/`, testcontainer Postgres 17):
+- [ ] Tests (`backend/tests/dataplane/` until ES moves them to
+  `worker/tests/`; testcontainer Postgres 17):
   - SQL enqueue and Python `Queries.enqueue` produce identical queue and
     log rows. This is the contract test that gates pgqueuer upgrades.
     Compare the decoded envelope, not payload bytes: `jsonb` text and
@@ -432,8 +433,11 @@ Code has 21 `Protocol` classes. There are 49 ADRs.
     existed only for the in-memory backend.
   - Tests use `httpx2.MockTransport` and a real Postgres instead of fake
     ports.
-  - Target layout: one flat worker package of about eight modules, kept
-    apart from the portal package.
+  - Target layout (decided 2026-10-24): two top-level directories,
+    `worker/` and `portal/`, each with its own `pyproject.toml`,
+    `uv.lock`, `migrations/`, and `tests/`. `backend/` goes away. The
+    worker is one flat package, `worker/src/stafett_worker/`, of about
+    eight modules:
 
     | Module | Holds |
     |---|---|
@@ -473,8 +477,8 @@ Code has 21 `Protocol` classes. There are 49 ADRs.
     library.
 - [ ] S5: dependencies.
   - The worker image installs only what the worker imports. FastAPI,
-    Jinja2, gunicorn, Logfire, and the email libraries become a `portal`
-    dependency group.
+    Jinja2, gunicorn, Logfire, and the email libraries live only in
+    `portal/pyproject.toml`.
   - Drop anything neither side imports.
 - [ ] S6: notes and ADRs.
   - Hosted-era notes were deleted on 2026-10-24 (read them at `a576927`).
@@ -599,7 +603,8 @@ on the managed Postgres people actually use.
 - CI release
 - the managed Postgres matrix
 
-**Out of scope:** Helm (until someone asks).
+**Also in scope (2026-10-24):** a Helm chart for the worker, beside the
+plain manifest.
 
 **Actions:**
 - [ ] `deploy/Dockerfile`: add a `worker` target.
@@ -617,7 +622,15 @@ on the managed Postgres people actually use.
   `docker compose up` plus one `psql` call shows a delivery.
 - [ ] `examples/kubernetes/stafett-worker.yaml`: Secret (`DATABASE_URL`,
   `STAFETT_SIGNING_SECRET`, `STAFETT_LICENSE_KEY`) plus a Deployment with 1
-  replica.
+  replica. The quickstart path.
+- [ ] `deploy/helm/stafett-worker/`: a small chart for real installs.
+  - Values: image tag, replicas, an existing Secret name or inline values
+    for the DSNs, signing secret, and license key, an optional
+    `LISTENER_DATABASE_URL`, resources.
+  - Renders the same Secret and Deployment as the plain manifest; a CI
+    `helm template` check keeps the two in step.
+  - Publishing the chart (OCI on ghcr) is externally visible: confirm the
+    first push.
 - [ ] Managed Postgres matrix. Run enqueue, deliver, DLQ, and replay on:
 
   | Provider | Connection |

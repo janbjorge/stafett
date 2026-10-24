@@ -54,7 +54,8 @@ enqueue. No hosted competitor can offer it, because they are a separate system.
      customer's own pgqueuer.
    - Migrations append from here on. Editing `0001` in place ends here.
 4. **Packaging.** A container image on ghcr, a `docker-compose.yml` example,
-   and a plain Kubernetes manifest (one Secret, one Deployment). No Helm.
+   a plain Kubernetes manifest (one Secret, one Deployment) for the
+   quickstart, and a small Helm chart for real installs.
 5. **Docs.**
    - README quickstart: run the container, call `enqueue`, see the delivery.
    - SQL reference and configuration pages.
@@ -74,7 +75,7 @@ enqueue. No hosted competitor can offer it, because they are a separate system.
 - Multi-tenancy, the `stafett_jobs` ledger, the SSE change feed, and rate
   limiting.
 - Logfire. The worker logs to stdout. OTel comes later.
-- Helm chart, cron and schedules, secrets per destination, key rotation,
+- Cron and schedules, secrets per destination, key rotation,
   circuit breakers, and the MCP task adapter.
 
 ### Defaults that change because the customer owns the network
