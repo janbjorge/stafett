@@ -1,10 +1,11 @@
 # Mirrors .github/workflows/ci.yml.
-# Tool versions and ruff/mypy/pytest settings come only from backend/pyproject.toml
-# (and backend/uv.lock). This file must not pin rev / args for those tools.
+# Tool versions and ruff/mypy/pytest settings come only from each package's
+# pyproject.toml and uv.lock (backend/, worker/). This file must not pin rev /
+# args for those tools.
 #
 # Install once per clone:
 #   cd backend && uv sync && uv run pre-commit install
-# Skip: SKIP=ruff-check,ruff-format,mypy,pytest git commit …
+# Skip: SKIP=ruff-check,ruff-format,mypy,pytest git commit … (worker-* for worker/)
 # Or: git commit --no-verify
 repos:
   - repo: local
@@ -43,3 +44,38 @@ repos:
         entry: uv run --directory backend pytest
         pass_filenames: false
         files: ^backend/
+
+      - id: worker-uv-sync
+        name: worker uv sync --frozen
+        language: system
+        entry: uv sync --frozen --directory worker
+        pass_filenames: false
+        files: ^worker/
+
+      - id: worker-ruff-check
+        name: worker ruff check
+        language: system
+        entry: uv run --directory worker ruff check .
+        pass_filenames: false
+        files: ^worker/
+
+      - id: worker-ruff-format
+        name: worker ruff format
+        language: system
+        entry: uv run --directory worker ruff format --check .
+        pass_filenames: false
+        files: ^worker/
+
+      - id: worker-mypy
+        name: worker mypy
+        language: system
+        entry: uv run --directory worker mypy .
+        pass_filenames: false
+        files: ^worker/
+
+      - id: worker-pytest
+        name: worker pytest
+        language: system
+        entry: uv run --directory worker pytest
+        pass_filenames: false
+        files: ^worker/

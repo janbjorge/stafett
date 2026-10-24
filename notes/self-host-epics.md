@@ -191,8 +191,18 @@ row, with no ledger and no tenant.
 
 **Out of scope:** license and usage (E3), and deleting old code (E4).
 
+**Status (2026-10-24):** in progress. `worker/` (commit `3216472`) has the
+API, envelope, job store, consumer, reasons, header policy, and settings:
+`api.py`, `envelope.py`, `jobs.py`, `consumer.py`, `delivery.py`, `main.py`.
+`pgqueuer_worker.py` became `consumer.py` plus `main.py`.
+- [x] API tests: `worker/tests/test_api_pg.py`.
+- [x] `worker/` in pre-commit and CI (`worker-*` hooks, `worker-lint` and
+  `worker-test` jobs).
+- [ ] Delivery-path tests on API-enqueued jobs, and the end-to-end test.
+- [ ] Pooler latency.
+
 **Actions:**
-- [ ] HTTP API, single-tenant (ADR 0004), from `adapters/api/`:
+- [x] HTTP API, single-tenant (ADR 0004), from `adapters/api/`:
   - `POST /enqueue`: validate (limits and header rules from
     `adapters/api/schemas.py`, `http` allowed besides `https`), build
     envelope v1, then pgqueuer `Queries.enqueue` into schema `stafett` with
@@ -210,22 +220,22 @@ row, with no ledger and no tenant.
     the API; `STAFETT_ROLE=worker` runs the consumer and serves only
     `/healthz`. The role is required, with no default. The signing secret
     is required only for `worker`.
-- [ ] `DeliveryEnvelope`:
+- [x] `DeliveryEnvelope`:
   - Add `v: Literal[1]`. Drop `hop`.
   - Decoding an unknown `v` raises a non-retryable error, so the job dies
     on its first attempt with reason `unknown envelope version`.
-- [ ] `Job`:
+- [x] `Job`:
   - `id` becomes the engine `bigint` (NewType `JobId` over `int`).
   - Remove `tenant_id` and `hop`.
   - `attempts` comes from the log count, and `cycle_attempts` from the
     engine row. Same as today.
-- [ ] `pgqueuer_worker.py`:
+- [x] `pgqueuer_worker.py`:
   - Build `Job` from the engine job plus one log-count query.
   - Remove `PgQueuerBackend.get_by_engine_id`. The meter wiring moves to
     E3.
   - Point at the `stafett` schema with `DBSettings(db_schema="stafett")`.
     Set it explicitly, not through the environment.
-- [ ] Reasons: one function maps a `DeliveryOutcome` to a fixed string:
+- [x] Reasons: one function maps a `DeliveryOutcome` to a fixed string:
   - `HTTP <code>`
   - `timeout`
   - `connect error`
@@ -233,12 +243,12 @@ row, with no ledger and no tenant.
   - `unknown envelope version`
 
   Retry and DLQ both use it; `pgq` and `GET /jobs/{job_id}` show it.
-- [ ] Headers: drop the tenant id header that `domain/jobs/models.py` sends
+- [x] Headers: drop the tenant id header that `domain/jobs/models.py` sends
   to destinations, and check the header policy for other hosted-only
   headers. Keep the Standard Webhooks headers (ADR 0003).
-- [ ] `STAFETT_BLOCK_PRIVATE_URLS` defaults to `false`, and `url_safety`
+- [x] `STAFETT_BLOCK_PRIVATE_URLS` defaults to `false`, and `url_safety`
   runs only when it is on.
-- [ ] Settings: a `WorkerSettings` with only the worker's variables (model
+- [x] Settings: a `WorkerSettings` with only the worker's variables (model
   doc table). The worker starts with only those variables set.
 - [ ] One database URL (decided 2026-10-24): `DATABASE_URL` serves queries
   and LISTEN. Behind a transaction pooler LISTEN never fires; confirm
@@ -247,7 +257,7 @@ row, with no ledger and no tenant.
   - Port `test_delivery`, `test_backoff`, `test_signing`,
     `test_replay_history`, `test_dedupe`, `test_delay`, and `test_envelope`
     to jobs enqueued through the API.
-  - API: `202` leaves exactly one committed row; a forced database error
+  - [x] API: `202` leaves exactly one committed row; a forced database error
     answers `503` and leaves none; a live `dedupe_key` answers `409`;
     each limit answers `422`.
   - Add an end-to-end test: `POST /enqueue`, then the real worker, then a
