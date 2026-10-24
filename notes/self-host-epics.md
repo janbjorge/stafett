@@ -149,11 +149,13 @@ tables are created.
   - The channel must be set explicitly. Channels are database-global, and
     the default `ch_pgqueuer` would clash with a customer's own pgqueuer.
     The worker sets the same `PGQUEUER_CHANNEL`.
-- [ ] Privileges: the role running `pgq upgrade` needs `CREATE` on the
-  database (first install) or ownership of schema `stafett`
-  (`pgq install --no-create-schema` exists for the second case). No
-  Stafett roles are installed. Record which managed providers allow this
-  in E6's matrix.
+- [x] Privileges (tested in `test_pgq_privileges_pg.py`): the role running
+  `pgq upgrade` needs either `CREATE` on the database, or ownership of a
+  schema `stafett` a DBA created first (`CREATE SCHEMA stafett
+  AUTHORIZATION <role>`). In the second case `pgq upgrade` skips
+  `CREATE SCHEMA` on its own. No superuser and no Stafett roles. E6's
+  matrix records which managed providers allow which.
+
 - [x] Tests in `backend/tests/dataplane/` (until ES moves them to
   `worker/tests/`; testcontainer Postgres 17):
   - `pgq upgrade` on an empty database, then `pgq verify --expect present`;

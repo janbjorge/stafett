@@ -51,8 +51,9 @@ are in `backend/tests/dataplane/`. Found on the way: the orjson jsonb codec
 on Stafett's connections double-encodes pgqueuer's `headers` (E1 notes, fix
 in E2).
 
-**Next action:** E1 privileges row for E6's matrix, then E2
-(`self-host-epics.md`).
+**Next action:** push, and tick E1 once CI runs `backend/tests/dataplane/`
+green. Then E2 (`self-host-epics.md`), starting with the jsonb codec fix.
+
 
 **Open:** `notes/` holds pricing and competitive analysis. The repo is
 private, so nothing to do now; decide before it is ever made public.
