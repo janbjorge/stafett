@@ -1,22 +1,24 @@
 # Stafett — Guide for AI Coding Agents
 
 Stafett is a self-hosted webhook delivery worker on the customer's own
-Postgres. The app calls `SELECT stafett.enqueue(url, payload)` inside its own
-transaction; one worker container delivers a signed HTTPS POST with retries,
-backoff, and a dead-letter queue. stafett.dev is the portal: registration,
-license keys, usage insight. **Status:** pre-alpha, mid-pivot (ADR 0001).
+Postgres. Apps call `POST /enqueue` on a container the customer runs; the
+same container commits the job before answering `202`, then delivers a
+signed HTTPS POST with retries, backoff, and a dead-letter queue.
+stafett.dev is the portal: registration, license keys, usage insight.
+**Status:** pre-alpha, mid-pivot (ADR 0001).
 
-The code still holds the hosted relay (HTTP enqueue, tenants, job dashboard,
-billing). Epic E4 cuts it and ES simplifies what is left. Do not extend
-hosted-only code; read the epic that owns it first.
+The code still holds the hosted relay (tenants, API tokens, job dashboard,
+billing). E2 makes the enqueue API single-tenant, E4 cuts the rest, and ES
+simplifies what is left. Do not extend hosted-only code; read the epic that
+owns it first.
 
 ## Start here
 
 1. `notes/roadmap.md` — the **Session handoff** block: state, blockers, next
    action. Update it before you finish.
 2. `notes/self-host-epics.md` — the epic you are working on.
-3. `notes/self-host-model.md` — the model: SQL contract, envelope, worker,
-   license keys, usage buckets.
+3. `notes/self-host-model.md` — the model: HTTP API, envelope, worker,
+   operator tools, license keys, usage buckets.
 4. `notes/decisions/README.md` — ADR index (numbering restarted at 0001).
 
 GitHub Issues is the backlog. Close an issue in the commit that resolves it
@@ -73,8 +75,14 @@ budget; the attempt count comes from the append-only `pgqueuer_log` and only
 climbs.
 
 **pgqueuer owns queue state (ADR 0004).** No Stafett column restates status,
-attempts, or schedule. The SQL functions and views are a versioned public
-API.
+attempts, or schedule. Replay, cancel, and inspection are pgqueuer's own
+tools (`pgq`, `pgq web`); do not rebuild them.
+
+**The HTTP API is the public contract (ADR 0004).** `202` only after the
+commit. Breaking a field or a status code needs a new version. No auth in
+the MVP: auth arrives as opt-in config through the one caller dependency,
+and every example keeps the port off the public internet.
+
 
 **The customer's infrastructure is theirs (ADR 0001).** Delivery never waits
 on stafett.dev. License or billing state never blocks enqueue or delivery.

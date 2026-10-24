@@ -6,45 +6,48 @@ old ADRs 0024 (hosted relay is the product) and 0026 (proprietary source).
 
 ## The product in one sentence
 
-A schema in your own Postgres and one worker container: call
-`stafett.enqueue()` inside your transaction, and Stafett delivers a signed
-HTTPS POST with retries, backoff, and a dead-letter queue.
+One container on your own Postgres: `POST /enqueue` a URL and a payload,
+and Stafett delivers a signed HTTPS POST with retries, backoff, and a
+dead-letter queue. Nothing leaves your network.
 
 ```text
-your app: BEGIN; INSERT order ...; SELECT stafett.enqueue(url, payload); COMMIT;
-                                   |
-                            your Postgres (schema "stafett")
-                                   | LISTEN + SKIP LOCKED
-                         stafett worker (one container)
-                                   | signed POST, retries, backoff, DLQ
-                                   v
-                            destination URL
+your app ── POST /enqueue {url, payload} ──► stafett worker (one container)
+                                               | commit, then 202
+                                        your Postgres (schema "stafett")
+                                               | LISTEN + SKIP LOCKED
+                                        stafett worker
+                                               | signed POST, retries, backoff, DLQ
+                                               v
+                                        destination URL
 ```
 
-Pitch to test: "pg_net that actually retries." The moat is transactional
-enqueue. No hosted competitor can offer it, because they are a separate system.
+Pitch to test: "QStash, in your own cluster, on the Postgres you already
+run." The difference from hosted relays: payloads and destinations stay in
+the customer's network, and there is no per-message bill to a third party.
+We do not claim transactional enqueue (ADR 0001).
 
 ## MVP scope
 
 ### In
 
-1. **SQL interface.** It works from any language and needs no client library.
-   - `stafett.enqueue(url text, payload jsonb, delay interval DEFAULT '0',
-     dedupe_key text DEFAULT NULL) RETURNS bigint` inserts one row into
-     pgqueuer's queue table (entrypoint `stafett.deliver`). The payload is the
-     `DeliveryEnvelope` JSON. The existing pgqueuer trigger sends NOTIFY.
-   - `stafett.replay(id bigint) RETURNS boolean` uses the same `UPDATE` as
-     pgqueuer's `requeue_jobs`, plus the log row. Only `failed` rows qualify.
-   - Views:
-     - `stafett.jobs`: live and recent jobs with derived status.
-     - `stafett.dead`: `status = 'failed'`, with the last error from the log.
-     - `stafett.attempts`: reads the append-only log.
-   - Access uses Postgres `GRANT`. There are no tokens and no accounts.
-2. **Worker.** The existing pgqueuer entrypoint, `DeliveryService`, and
-   `RetryPolicy`, plus Standard Webhooks signing with one secret from the
-   environment. Configuration is environment variables only: `DATABASE_URL`,
-   optional `LISTENER_DATABASE_URL`, `STAFETT_SIGNING_SECRET`, and the
-   retry/timeout settings.
+1. **HTTP interface.** It works from any language with an HTTP client.
+   - The existing routes, single-tenant (ADR 0004): `POST /enqueue`,
+     `GET /jobs/{job_id}`, `DELETE /jobs/{job_id}`, `GET /healthz`.
+   - `POST /enqueue` writes one job with pgqueuer's own `Queries.enqueue`
+     (entrypoint `stafett.deliver`). The payload is the `DeliveryEnvelope`
+     JSON. It answers `202` only after the commit; `409` dedupe, `422`
+     invalid, `503` database failure.
+   - No authentication in the MVP; the port stays inside the customer's
+     network. Opt-in auth through configuration is planned.
+   - Replay, cancel, and inspection: pgqueuer's own `pgq` tools and
+     `pgq web`, shipped in the image. No Stafett SQL functions, views, or
+     roles.
+2. **Worker.** One container serves the API and runs the existing pgqueuer
+   entrypoint, `DeliveryService`, and `RetryPolicy`, plus Standard Webhooks
+   signing with one secret from the environment. Configuration is
+   environment variables only: `DATABASE_URL`, optional
+   `LISTENER_DATABASE_URL`, `STAFETT_SIGNING_SECRET`, `STAFETT_LICENSE_KEY`,
+   and the retry/timeout settings.
 3. **Schema install and upgrade.** The worker applies numbered SQL files at
    startup:
    - It holds `pg_advisory_lock`, so only one replica migrates.
@@ -57,19 +60,21 @@ enqueue. No hosted competitor can offer it, because they are a separate system.
    a plain Kubernetes manifest (one Secret, one Deployment) for the
    quickstart, and a small Helm chart for real installs.
 5. **Docs.**
-   - README quickstart: run the container, call `enqueue`, see the delivery.
-   - SQL reference and configuration pages.
+   - README quickstart: run the container, `curl POST /enqueue`, see the
+     delivery.
+   - API reference, configuration, and operator (`pgq`) pages.
    - Verifying signatures in a receiver.
-   - Rework of tutorial 03 (outbox from any language).
    - Keep `when-not-to-use.md`.
 6. **Tests.** Every delivery path keeps a test: retry, backoff, signature,
-   DLQ, and replay. Add a Postgres integration test for this path: SQL
-   `enqueue` in a rolled-back transaction delivers nothing, and the same call
-   in a committed transaction delivers once.
+   DLQ, and replay. Add a Postgres integration test for this path: a `202`
+   from `POST /enqueue` leaves exactly one committed job that is delivered
+   once, and a failed write answers an error and leaves no row.
 
 ### Out (parked, not promised)
 
-- HTTP enqueue API and bearer API tokens.
+- API authentication (planned as opt-in configuration) and bearer API
+  tokens.
+- SQL enqueue inside the caller's own transaction.
 - The job dashboard. Park it at commit `a576927` as a later paid
   feature.
 - Multi-tenancy, the `stafett_jobs` ledger, the SSE change feed, and rate
@@ -95,8 +100,8 @@ is visible. Only billing is deferred (2026-10-24).
 | Epic | Scope |
 |---|---|
 | E0 | Decide and freeze (ADRs 0001, 0002) |
-| E1 | Data plane SQL |
-| E2 | Worker delivery |
+| E1 | Data plane schema and migrations |
+| E2 | Worker: enqueue API and delivery |
 | E3 | Worker license key and usage reporting |
 | E4 | Cut the hosted job relay and billing |
 | ES | Major simplification |
@@ -135,3 +140,11 @@ through Polar.
   numbered file.
 - **The need may be library-sized.** Many DIY outbox-to-webhook repos exist.
   The validation gate is what answers this.
+- **An unauthenticated API is an open relay inside the network.** Anyone who
+  reaches the port can make the worker POST to any URL, internal services
+  included, because private-URL blocking is off by default. Mitigation for
+  the MVP: the docs, compose, and the Helm chart keep the port internal
+  (no public Service or Ingress by default). Opt-in auth follows.
+- **No transactional enqueue.** Against hosted relays the pitch is data
+  locality and cost, not atomicity. If users ask for an outbox, SQL enqueue
+  is the expansion.

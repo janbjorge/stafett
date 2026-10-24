@@ -37,7 +37,14 @@ section at the end of a working session; keep it short and factual.
 - Issue triage (table at the end of `self-host-epics.md`): not started.
   Draft first, apply after approval.
 
-**Next action:** E1, the data-plane schema and SQL contract
+**Direction fix (2026-10-24):** enqueue is HTTP, not SQL. The customer's
+container serves `POST /enqueue` on their own Postgres and answers `202`
+only after the commit. No auth in the MVP; opt-in auth later. Stafett ships
+no SQL functions, views, or roles: replay, cancel, and monitoring are
+pgqueuer's `pgq` tools. ADR 0001 and 0004 (renamed), the model, the plan,
+and epics E1, E2, E4, ES, E6, E7 are rewritten to match.
+
+**Next action:** E1, the data-plane schema and migration runner
 (`self-host-epics.md`, E1).
 
 **Open:** `notes/` holds pricing and competitive analysis. The repo is
@@ -51,8 +58,9 @@ The epics' "Done when" lines are the gates. Tick an epic here when its done
 criteria hold, with the date and the commit.
 
 - [ ] E0 Decide and freeze
-- [ ] E1 Data plane SQL
-- [ ] E2 Worker delivery
+- [ ] E1 Data plane schema and migrations
+
+- [ ] E2 Worker: enqueue API and delivery
 - [ ] E3 Worker license key and usage reporting
 - [ ] E4 Cut the hosted job relay and billing
 - [ ] ES Major simplification

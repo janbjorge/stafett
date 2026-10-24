@@ -8,7 +8,7 @@ on deliveries). Read them at `a576927`.
 
 ## Context
 
-`stafett.enqueue()` accepts headers that the worker forwards verbatim to the
+`POST /enqueue` accepts headers that the worker forwards verbatim to the
 destination. Some header names belong to the signing scheme, and some make
 claims about where a request came from. A store-and-forward queue has no
 client on the other end of the connection, so a value in either group would
@@ -32,13 +32,14 @@ its own business.
    behind a trusted proxy parse these for rate limits, audit logs, and IP
    allowlists, and RFC 7239 describes a request being proxied now, which a
    queued job is not.
-3. **Refuse at enqueue, strip again at delivery.** `stafett.enqueue()`
-   raises on a reserved or denied name. The worker strips the same names
+3. **Refuse at enqueue, strip again at delivery.** `POST /enqueue`
+   answers `422` on a reserved or denied name. The worker strips the same names
    before sending, so a row written by an older version cannot drain out
    unsafe.
-4. **One table.** The rules live in `domain/jobs/headers.py`. The SQL
-   function's list is generated from or tested against that table, so the
-   two cannot drift.
+4. **One table.** The rules live in `domain/jobs/headers.py`. The API's
+   validation and the worker's strip both read that table, so the two
+   cannot drift.
+
 5. **No attribution headers.** No `stafett-tenant` and no `stafett-hops`.
    Hop counting is dropped: it prevented loops between hosted tenants, and
    there are no tenants.

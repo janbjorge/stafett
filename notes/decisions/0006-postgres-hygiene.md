@@ -56,8 +56,9 @@ rules and drops the examples.
    - A port that needs "a window ago" takes a `timedelta`. The Postgres
      adapter turns it into `now() - $interval`. The domain never builds the
      instant itself.
-   - `stafett.enqueue(..., delay interval)` follows the same rule: the caller
-     passes a delay, and Postgres computes `execute_after`.
+   - `POST /enqueue` follows the same rule: the caller passes
+     `queue.delay_seconds`, and Postgres computes `execute_after`.
+
 6. **The application clock stays legitimate where no Postgres column is
    involved:** expiry arithmetic inside a signed cookie, the Standard Webhooks
    wire timestamp (the receiver checks it against its own clock), and the

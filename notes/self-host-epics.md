@@ -13,7 +13,7 @@ The MVP is a free product that people still register for. As the user put it:
 so we at some point can have ppl. migrate to paid keys."
 
 - **In the MVP:**
-  - The worker and the SQL contract.
+  - The worker and its HTTP enqueue API.
   - Registration on stafett.dev.
   - A free license key for every install (the worker needs one to start).
   - Usage reporting: counts and versions only.
@@ -28,7 +28,7 @@ so we at some point can have ppl. migrate to paid keys."
 ## Dependency order
 
 ```text
-E0 decide ─┬─► E1 data plane SQL ─► E2 worker delivery ─┬─► E4 cut ─► ES simplify ─► E6 package ─► E8 launch
+E0 decide ─┬─► E1 schema + migrations ─► E2 worker ─────┬─► E4 cut ─► ES simplify ─► E6 package ─► E8 launch
            ├─► E3 worker key + usage ───────────────────┤                                ▲
            └─► E5 portal: register, keys, usage ────────┴─► E7 docs and site ────────────┘
 ```
@@ -121,20 +121,23 @@ triaged, and AGENTS.md describes the new shape.
 
 ---
 
-## E1: Data plane schema and SQL contract (L)
+## E1: Data plane schema and migrations (M)
 
-**Goal:** `stafett.enqueue()` works inside a customer transaction against a
-real Postgres, before any worker change.
+**Revised 2026-10-24:** enqueue is HTTP, served by the worker (ADR 0001,
+0004). The SQL functions, views, and roles this epic used to hold are cut;
+operators use pgqueuer's own tools.
+
+**Goal:** the `stafett` schema installs and upgrades safely on a customer's
+Postgres, and a stock `pgq` can work against it, before any worker change.
 
 **In scope:**
 - the `stafett` schema
 - vendored pgqueuer DDL
-- functions, views, and roles
 - the versioned migration runner
-- contract tests
+- `pgq` tooling against the schema
 
-**Out of scope:** worker changes (E2). E3 only adds the `stafett.usage`
-table here.
+**Out of scope:** the enqueue route and worker changes (E2). E3 adds the
+`stafett.usage` and `stafett.workers` tables as their own numbered files.
 
 **Actions:**
 - [ ] New directory `worker/migrations/` at the repo root (its final home,
@@ -144,7 +147,6 @@ table here.
     --frozen pgq sql install` between markers, like today. Requires
     pgqueuer 1.6 (pinned `>=1.6`), which qualifies every object with the
     schema.
-  - `0002_stafett.sql`: functions, views, roles, and `stafett.usage`.
   - The channel must be set explicitly. Channels are database-global, and
     the default `ch_pgqueuer` would clash with a customer's own pgqueuer.
     The worker sets the same `PGQUEUER_CHANNEL`.
@@ -155,59 +157,32 @@ table here.
   - Refuse a database whose version is newer than the image.
   - The worker runs it at startup. `stafett-migrate` is also available as
     a one-shot for teams that migrate separately.
-- [ ] `stafett.enqueue(url, payload, delay, dedupe_key, headers)`:
-  - `SECURITY DEFINER` with `SET search_path = stafett, pg_temp`.
-  - Builds envelope v1 as `bytea`.
-  - Mirrors pgqueuer's insert plus the `queued` log row (`qb.py`
-    `build_enqueue_query`).
-  - Dedupe uses the skip arbiter clause and returns NULL on conflict.
-  - Invalid input raises, so the caller's bug fails their transaction
-    loudly. Only a dedupe conflict returns NULL.
-  - Limits ported from `adapters/api/schemas.py`: URL `http` or `https` and
-    at most 2048 characters, payload at most 1 MiB, at most 50 headers,
-    each value at most 4096 bytes, reserved and denied header names
-    rejected.
-  - Headers go in the envelope. pgqueuer's own `headers` column stays
-    NULL.
-- [ ] `stafett.replay(id)`: pgqueuer's `requeue_jobs` UPDATE plus its log
-  row. `WHERE status = 'failed'`. Returns whether a row changed.
-- [ ] `stafett.cancel(id)`: queued only, using pgqueuer's cancel semantics
-  (`mark_job_as_cancelled`). Returns a boolean.
-- [ ] Views:
-  - `stafett.jobs`: port the `stafett_job_state` CASE logic, keyed on
-    engine id.
-  - `stafett.dead`
-  - `stafett.attempts`: port `delivery_log.py`'s attempt filter.
-- [ ] Roles: `stafett_worker` (owner), `stafett_enqueuer`,
-  `stafett_operator`. Create them with `NOLOGIN`, and skip creation if they
-  already exist, because managed Postgres may restrict `CREATE ROLE`. Find
-  out which providers allow it during E6's matrix.
+- [ ] Privileges: the worker's `DATABASE_URL` role needs `CREATE` on the
+  database (first install) or ownership of schema `stafett`. No Stafett
+  roles are installed. Record which managed providers allow this in E6's
+  matrix.
 - [ ] Tests (`backend/tests/dataplane/` until ES moves them to
   `worker/tests/`; testcontainer Postgres 17):
-  - SQL enqueue and Python `Queries.enqueue` produce identical queue and
-    log rows. This is the contract test that gates pgqueuer upgrades.
-    Compare the decoded envelope, not payload bytes: `jsonb` text and
-    orjson space differently.
-  - A rolled-back enqueue leaves no rows. A committed enqueue leaves one.
-  - A duplicate `dedupe_key` returns NULL and the caller's transaction
-    still commits.
-  - `replay` works only on failed rows. `cancel` works only on queued rows.
+  - Install on an empty database, next to a customer's own pgqueuer in
+    `public`: no object or channel collides.
   - Runner: two concurrent runners apply once, a rerun does nothing, and a
     newer database is refused.
-  - Roles: `stafett_enqueuer` can call `enqueue` and cannot `SELECT` from
-    `stafett.pgqueuer`.
+  - `pgq failed`, `pgq requeue`, and `pgq stale` work against the schema
+    with `PGQUEUER_SCHEMA=stafett PGQUEUER_CHANNEL=stafett_ch_pgqueuer`.
 
-**Done when:** all of the above tests pass in CI, and a psql session can
-enqueue a job that a stock `pgq` worker picks up.
+**Done when:** all of the above tests pass in CI, and a job enqueued with
+pgqueuer's `Queries.enqueue` into the `stafett` schema is picked up by a
+stock `pgq` worker.
 
 ---
 
-## E2: Worker delivers from the engine row (M)
+## E2: Worker: enqueue API and delivery from the engine row (L)
 
-**Goal:** the worker delivers jobs written by SQL, with no ledger and no
-tenant.
+**Goal:** one container accepts `POST /enqueue` and delivers from the engine
+row, with no ledger and no tenant.
 
 **In scope:**
+- the single-tenant HTTP API
 - envelope v1
 - the `Job` model
 - the worker factory
@@ -218,6 +193,21 @@ tenant.
 **Out of scope:** license and usage (E3), and deleting old code (E4).
 
 **Actions:**
+- [ ] HTTP API, single-tenant (ADR 0004), from `adapters/api/`:
+  - `POST /enqueue`: validate (limits and header rules from
+    `adapters/api/schemas.py`, `http` allowed besides `https`), build
+    envelope v1, then pgqueuer `Queries.enqueue` into schema `stafett` with
+    entrypoint `stafett.deliver` and `on_conflict="raise"`. Answer `202`
+    only after the commit. A dedupe conflict is `409`; a database error is
+    `503` with nothing written.
+  - `GET /jobs/{job_id}`: the derived status (model doc, "Job lifecycle")
+    from the engine tables, keyed on the `bigint` id.
+  - `DELETE /jobs/{job_id}`: pgqueuer's cancel (`mark_job_as_cancelled`).
+  - Drop tenant resolution, bearer tokens, rate limits, the billing gate,
+    `402`, and `429`. The caller arrives through one FastAPI dependency
+    that returns an anonymous caller today, so opt-in auth later changes
+    only that dependency.
+  - One process serves the API and runs the pgqueuer consumer.
 - [ ] `DeliveryEnvelope`:
   - Add `v: Literal[1]`. Drop `hop`.
   - Decoding an unknown `v` raises a non-retryable error, so the job dies
@@ -240,7 +230,7 @@ tenant.
   - `unsafe url`
   - `unknown envelope version`
 
-  Retry and DLQ both use it, and the `stafett.dead` view shows it.
+  Retry and DLQ both use it; `pgq` and `GET /jobs/{job_id}` show it.
 - [ ] Headers: drop the tenant id header that `domain/jobs/models.py` sends
   to destinations, and check the header policy for other hosted-only
   headers. Keep the Standard Webhooks headers (ADR 0003).
@@ -256,12 +246,16 @@ tenant.
 - [ ] Tests:
   - Port `test_delivery`, `test_backoff`, `test_signing`,
     `test_replay_history`, `test_dedupe`, `test_delay`, and `test_envelope`
-    to jobs written by SQL.
-  - Add an end-to-end test: SQL enqueue, then a real worker, then a local
-    receiver checks the signature, for both retry→DLQ→replay and success.
+    to jobs enqueued through the API.
+  - API: `202` leaves exactly one committed row; a forced database error
+    answers `503` and leaves none; a live `dedupe_key` answers `409`;
+    each limit answers `422`.
+  - Add an end-to-end test: `POST /enqueue`, then the real worker, then a
+    local receiver checks the signature, for both retry→DLQ→replay (replay
+    through pgqueuer's `requeue_jobs`) and success.
 
 **Done when:** the end-to-end test passes, and every delivery-path test
-(retry, backoff, signature, DLQ, replay) is green against SQL-enqueued jobs.
+(retry, backoff, signature, DLQ, replay) is green against API-enqueued jobs.
 
 ---
 
@@ -357,11 +351,10 @@ needed, once E1 and E2 are green. The portal stays.
 **Out of scope:** retiring anything live.
 
 **Actions:**
-- [ ] Delete the job API:
-  - `adapters/api/jobs.py`, `schemas.py`, and the enqueue dependencies.
-  - The OpenAPI explorer (`static/api-docs.js`, `/api-docs`).
-
-  Keep `api/health.py` and the API origin for `/v1/usage`.
+- [ ] Job API: keep it (E2 made it single-tenant). Delete what only the
+  hosted version needed: tenant dependencies, the hosted OpenAPI explorer
+  on the portal (`static/api-docs.js`, `/api-docs`), and `402`/`429`
+  paths. The portal keeps the API origin for `/v1/usage` only.
 - [ ] Delete API tokens: the `ApiToken*` parts of `domain/auth.py`,
   `persistence/tokens.py`, and `stafett_api_tokens`. Keep
   `digest_secret`. `LicenseKey` (E5) replaces API tokens on the same page.
@@ -370,8 +363,9 @@ needed, once E1 and E2 are green. The portal stays.
   - `adapters/events.py` and the SSE feed.
   - `read_models.py`.
   - The job parts of `static/app.js`.
-- [ ] Delete the hosted job service:
-  - `JobService` and enqueue in `domain/jobs/service.py`.
+- [ ] Delete the hosted parts of the job service:
+  - Tenant and limit logic in `domain/jobs/service.py`; the single-tenant
+    enqueue from E2 stays.
   - `views.py`, if nothing reads it.
   - Hosted `limits.py` (enqueue rate, active jobs).
   - `BillingGatedJobService`.
@@ -441,6 +435,7 @@ Code has 21 `Protocol` classes. There are 49 ADRs.
 
     | Module | Holds |
     |---|---|
+    | `api` | Enqueue, status, cancel, health routes |
     | `settings` | Worker settings |
     | `envelope` | Envelope v1 |
     | `delivery` | Policy and attempt |
@@ -466,7 +461,7 @@ Code has 21 `Protocol` classes. There are 49 ADRs.
   Delete templates, CSS, and JS that nothing renders. Measure CSS and
   template lines before and after.
 - [ ] S4: tests.
-  - Rebuild around one end-to-end harness: SQL enqueue, then the real
+  - Rebuild around one end-to-end harness: `POST /enqueue`, then the real
     worker, then a local receiver that verifies the signature.
   - Keep focused unit tests only for pure policy: backoff, retry decision,
     and envelope decode.
@@ -476,9 +471,10 @@ Code has 21 `Protocol` classes. There are 49 ADRs.
   - `test_architecture.py` checks the new rule: `delivery` imports no I/O
     library.
 - [ ] S5: dependencies.
-  - The worker image installs only what the worker imports. FastAPI,
-    Jinja2, gunicorn, Logfire, and the email libraries live only in
-    `portal/pyproject.toml`.
+  - The worker image installs only what the worker imports: FastAPI and
+    uvicorn for its API, pgqueuer with its CLI and `web` extra for `pgq`.
+    Jinja2 (beyond `pgq web`), gunicorn, Logfire, and the email libraries
+    live only in `portal/pyproject.toml`.
   - Drop anything neither side imports.
 - [ ] S6: notes and ADRs.
   - Hosted-era notes were deleted on 2026-10-24 (read them at `a576927`).
@@ -619,16 +615,20 @@ plain manifest.
   - Publishing is externally visible: confirm the first push.
 - [ ] `examples/quickstart/docker-compose.yml`: Postgres 17, the worker,
   and a tiny receiver that verifies signatures. Running
-  `docker compose up` plus one `psql` call shows a delivery.
+  `docker compose up` plus one `curl -X POST localhost:8000/enqueue` shows
+  a delivery. The worker port is published on `127.0.0.1` only.
 - [ ] `examples/kubernetes/stafett-worker.yaml`: Secret (`DATABASE_URL`,
-  `STAFETT_SIGNING_SECRET`, `STAFETT_LICENSE_KEY`) plus a Deployment with 1
-  replica. The quickstart path.
+  `STAFETT_SIGNING_SECRET`, `STAFETT_LICENSE_KEY`), a Deployment with 1
+  replica, and a `ClusterIP` Service for the API. No Ingress: the API has
+  no auth (ADR 0004). The quickstart path.
 - [ ] `deploy/helm/stafett-worker/`: a small chart for real installs.
   - Values: image tag, replicas, an existing Secret name or inline values
     for the DSNs, signing secret, and license key, an optional
-    `LISTENER_DATABASE_URL`, resources.
-  - Renders the same Secret and Deployment as the plain manifest; a CI
-    `helm template` check keeps the two in step.
+    `LISTENER_DATABASE_URL`, resources, Service type (default
+    `ClusterIP`).
+  - No Ingress template until opt-in auth exists.
+  - Renders the same Secret, Deployment, and Service as the plain manifest;
+    a CI `helm template` check keeps the two in step.
   - Publishing the chart (OCI on ghcr) is externally visible: confirm the
     first push.
 - [ ] Managed Postgres matrix. Run enqueue, deliver, DLQ, and replay on:
@@ -641,7 +641,7 @@ plain manifest.
   | AWS RDS | |
 
   Record:
-  - whether `CREATE ROLE` works
+  - which role privileges the install needs (schema `stafett`)
   - whether LISTEN works
   - polling latency without LISTEN
 
@@ -670,17 +670,21 @@ registration.
 **Out of scope:** pricing and terms of sale (paid version).
 
 **Actions:**
-- [ ] README: the pitch ("a pg_net that actually retries", with
-  transactional enqueue), the quickstart from E6, and a link to register.
+- [ ] README: the pitch (a self-hosted HTTP delivery queue on your own
+  Postgres; no transactional-enqueue claim), the quickstart from E6, and a
+  link to register.
 - [ ] Landing page:
   - Self-hosted copy, "free during beta".
   - "Typically once", at-least-once (ADR 0003).
   - A register call to action.
   - Remove the hosted and pricing copy.
 - [ ] `docs/getting-started.md`: register, copy the key, run the worker,
-  enqueue from SQL, verify a signature.
-- [ ] `docs/api-reference.md` becomes the SQL reference: functions, views,
-  roles, and envelope v1.
+  `curl POST /enqueue`, verify a signature.
+- [ ] `docs/api-reference.md`: the single-tenant routes and status codes
+  (ADR 0004), no auth, and the warning to keep the port internal.
+- [ ] `docs/operations.md`, new: `pgq failed`, `pgq requeue`, `pgq stale`,
+  and `pgq web` against schema `stafett`, with `PGQUEUER_WEB_USER` and
+  `PGQUEUER_WEB_PASSWORD` required.
 - [ ] `docs/configuration.md`: the worker variables. Outbound HTTPS to
   `api.stafett.dev` is a requirement (air-gapped is out of scope).
 - [ ] `docs/usage-reporting.md`, new. Show exactly what the worker sends:
@@ -692,16 +696,13 @@ registration.
 - [ ] `docs/troubleshooting.md`:
   - LISTEN behind poolers
   - report errors (401, network)
-  - reading `stafett.dead`
-- [ ] Tutorials:
-  - 03 (outbox in any language) becomes the lead tutorial.
-  - Rework 01 (Stripe) and 02 (Next.js) to call SQL `enqueue`, or drop
-    them.
+  - reading dead jobs with `pgq failed`
+  - `503` from `POST /enqueue` (database unreachable)
 - [ ] Privacy page: we now store emails and usage counts. Update it (#13
   for Logfire's region, #29 for doc corrections).
 
-**Done when:** no public page mentions `POST /enqueue`, API tokens, the
-hosted queue, or prices. The getting-started guide works verbatim on a clean
+**Done when:** no public page mentions API tokens, the hosted queue,
+`api.stafett.dev` as an enqueue endpoint, or prices. The getting-started guide works verbatim on a clean
 machine.
 
 ---
@@ -761,7 +762,7 @@ without a milestone.
 | 21 | Minimum docs set | **Absorb (E7)** |
 | 22 | Pricing page defects | **Close**: the pricing page is removed in E4. P1 rebuilds it. |
 | 23 | Abuse controls for live delivery | **Close**: customers deliver from their own infrastructure |
-| 24 | Delivery failures in worker traces | **Close**: no worker telemetry. Reasons go to `stafett.dead`. |
+| 24 | Delivery failures in worker traces | **Close**: no worker telemetry. Reasons go to `pgqueuer_log`, shown by `pgq`. |
 | 25 | Postgres RLS | **Close**: no shared job data |
 | 26 | Billing writer | **Defer (paid)**: P1 |
 | 27 | Lawyer review, insurance | **Edit**: privacy review now (E7, we store emails and usage). Terms of sale defer to P1. |

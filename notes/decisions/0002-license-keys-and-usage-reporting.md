@@ -49,8 +49,9 @@ key" and "Usage buckets".
    `bucket_start = date_bin('5 minutes', attempt_finished_at, '2000-01-01 00:00:00+00')`,
    UTC. Hours, days, and months are aggregates at query time.
 10. **Counters per bucket:** `attempts`, `delivered`, `retried`, `dead`,
-    `delivered_bytes`. Enqueue is not counted: it would cost a write per
-    enqueue inside the customer's transaction.
+    `delivered_bytes`. Enqueue is not counted in the MVP; attempts are what
+    a price would apply to.
+
 11. **Meter semantics carried from old ADR 0039.** Metered per attempt, in the
     worker, outside the engine's transaction. Retries count.
     `delivered_bytes` is the body the transport sent (`CallbackResult`).

@@ -11,32 +11,40 @@ identifier). Read them at `a576927`.
 ## Context
 
 old ADR 0024 made Stafett a hosted relay: customers `POST /enqueue` to us, and we
-own the queue, the workers, and the Postgres. That design gave up the one
-thing no hosted competitor can offer: enqueue inside the customer's own
-transaction. A hosted relay is a second system, so every enqueue is a dual
-write.
+own the queue, the workers, and the Postgres. Hosted relays are a crowded
+market (QStash, Vercel Queues, Hookdeck), and running one means holding
+other people's payloads, paying their egress, and answering for abuse from
+our IP range.
 
-The research in `notes/hosted-pivot-risks.md` (at `a576927`) already named the way back: a
-bring-your-own-database hybrid that keeps transactional enqueue. This ADR
-goes further and moves the worker to the customer too.
+This ADR keeps the HTTP interface and moves everything behind it to the
+customer: the queue lives in their Postgres and the container runs on their
+infrastructure. Payloads never leave their network, and we run no data
+plane.
+
+A first draft of this ADR (2026-10-24, same day) made enqueue a SQL function
+called inside the customer's own transaction. That was dropped: the product
+is an HTTP service the customer runs, and SQL enqueue may come later as an
+addition.
 
 The full model is `notes/self-host-model.md`. The plan and epics are
 `notes/self-host-mvp-plan.md` and `notes/self-host-epics.md`.
 
 ## Decision
 
-1. **The product is a schema and one worker.** The customer installs schema
-   `stafett` in their own Postgres and runs one worker container beside it.
-   They call `stafett.enqueue(url, payload, ...)` inside their transaction.
-   A rollback enqueues nothing; a commit delivers.
+1. **The product is one container on the customer's Postgres.** The
+   customer runs the Stafett container (the worker) in their own
+   infrastructure with a `DATABASE_URL` to their own Postgres; it installs
+   schema `stafett` there. Their apps enqueue over HTTP
+   (`POST /enqueue`, ADR 0004). The container commits the job before it
+   answers, so a `202` means the job is durable and an error means nothing
+   was queued. The same container delivers.
 2. **Delivery never waits on stafett.dev.** The worker verifies its license
    key offline. Usage reporting is a background loop and never runs inside
    an attempt (ADR 0002).
-3. **License or billing state never blocks enqueue or delivery.** A refusal
-   inside `stafett.enqueue` would roll back the customer's business
-   transaction. Over quota, a revoked key, or a failed report produce
-   warnings and, later, a bill. The one hard gate: the worker does not
-   start without a key that has a valid signature.
+3. **License or billing state never blocks enqueue or delivery.** Over
+   quota, a revoked key, or a failed report produce warnings and, later, a
+   bill. The one hard gate: the worker does not start without a key that
+   has a valid signature.
 4. **Only counts and versions leave the customer's infrastructure.** Usage
    buckets, worker and Postgres versions, and the replica count. Never
    payloads, URLs, headers, or job ids.
@@ -60,9 +68,18 @@ The full model is `notes/self-host-model.md`. The plan and epics are
 
 ## Consequences
 
-- The HTTP enqueue API, bearer API tokens, the job dashboard, the SSE change
-  feed, the `stafett_jobs` ledger, and multi-tenancy are cut (epic E4). The
-  dashboard is parked as a possible later paid feature.
+- The HTTP enqueue API stays, single-tenant and served by the customer's
+  container. Bearer API tokens, the job dashboard, the SSE change feed, the
+  `stafett_jobs` ledger, and multi-tenancy are cut (epic E4). The dashboard
+  is parked as a possible later paid feature; operators use pgqueuer's own
+  tools (`pgq`, `pgq web`) meanwhile.
+- The API has no authentication in the MVP. It must only be reachable
+  inside the customer's network, and the docs say so. Opt-in auth through
+  configuration is planned (ADR 0004).
+- Enqueue is not atomic with the caller's own database writes. An app that
+  commits and then calls `POST /enqueue` can lose the job if it crashes
+  between the two, as with any HTTP queue. We do not claim transactional
+  enqueue.
 - The in-memory backend is no longer a product tier of any kind. A test fake
   may survive if a test needs one.
 - Data-plane migrations append from day one: customer databases cannot be

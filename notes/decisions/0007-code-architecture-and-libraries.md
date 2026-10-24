@@ -17,8 +17,10 @@ classes kept a pure domain apart from FastAPI, pgqueuer, and httpx2. Much of
 that existed so the in-memory backend could stand in for Postgres.
 
 The self-hosted product has two programs: a small worker that runs beside the
-customer's Postgres, and the portal at stafett.dev. Enqueue is SQL, so there
-is no Python enqueue path to abstract. The worker should read like a small
+customer's Postgres and serves the enqueue API, and the portal at
+stafett.dev. Enqueue is one route over pgqueuer's own insert, so there is no
+queue backend to abstract. The worker should read like a small
+
 tool, not a hollowed-out platform (epic ES). The useful rules from the old
 ADRs are the ones about boundaries, types, and libraries, not the layering for
 its own sake.

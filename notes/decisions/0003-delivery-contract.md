@@ -10,8 +10,8 @@ once"). Read them at `a576927`.
 ## Context
 
 The worker runs beside the customer's Postgres. A job reaches the queue
-through `stafett.enqueue()` inside the customer's transaction (ADR 0004), and
-the worker pushes it to the URL in the envelope. What happens between the
+through the worker's `POST /enqueue` (ADR 0004), and the worker pushes it to
+the URL in the envelope. What happens between the
 queue row and the destination is the product: outcomes, retries, the
 dead-letter queue, replay, and signing. These rules held under the hosted
 relay and hold unchanged now. Only the job id and the owner of the signing
@@ -57,14 +57,16 @@ secret moved.
      environment, held by the customer. It is never stored in the database,
      so database read access cannot forge a delivery.
    - Golden vectors from the Standard Webhooks tests lock the wire format.
-7. **Replay resets the budget, never the history.** `stafett.replay()` uses
-   pgqueuer's `requeue_jobs` statement on a `failed` row. That resets the
+7. **Replay resets the budget, never the history.** Replay is pgqueuer's
+   own (`pgq requeue`, `pgq web`, `Queries.requeue_jobs`, ADR 0004): its
+   `requeue_jobs` statement on a `failed` row. That resets the
+
    engine's per-row counter, so a replayed job gets a fresh retry budget and
    backoff restarts from the initial delay (`Job.cycle_attempts`). The
    attempt count users see comes from the append-only `pgqueuer_log` and
    only ever climbs (`Job.attempts`). Anything reasoning about the budget
-   uses `cycle_attempts`. Bulk replay reports an outcome per job instead of
-   aborting.
+   uses `cycle_attempts`.
+
 8. **Delivery is at-least-once.** An attempt the worker cannot verify, such
    as a timeout or a dropped connection after the request went out, is
    retried rather than dropped. Copy leads with "typically once" and keeps

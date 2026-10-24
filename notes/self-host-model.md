@@ -20,7 +20,7 @@
  │ Portal                 │              │ Data plane                           │
  │  Account ── Customer   │  license key │  worker container ── their Postgres  │
  │  Subscription (Polar)  │ ───────────► │  STAFETT_LICENSE_KEY  schema stafett │
- │  LicenseKey            │  (copy/paste)│                                      │
+ │  LicenseKey            │  (copy/paste)│  their apps ──POST /enqueue──► worker│
  └────────────────────────┘              └──────────────────────────────────────┘
 ```
 
@@ -36,8 +36,8 @@ boundary invariants hold:
    offline, using a public key built into the image. The usage report is a
    separate background loop. It never runs inside an attempt.
 2. **License or billing state never stops delivery or enqueue.** A refusal
-   inside `stafett.enqueue` would roll back the customer's own business
-   transaction. Over-quota usage, an expired key, or a failed report only
+   would break the customer's own system over a billing matter.
+   Over-quota usage, an expired key, or a failed report only
    produce warnings and a bill. The one hard gate: the worker does not start
    without a key that has a valid signature.
 3. **Only counts and versions leave the customer's infrastructure.** The
@@ -66,7 +66,7 @@ the install SQL and the worker.
 | `stafett.pgqueuer_log` | pgqueuer | Append-only lifecycle: enqueue, every attempt, replay. The only history once a job succeeds. |
 | `stafett.schema_version` | Stafett | Applied migration numbers. |
 | `stafett.usage` | Stafett | One row per 5-minute bucket with activity (see "Usage buckets"). The worker increments it outside the engine's transaction, the same meter semantics as ADR 0002. |
-| functions and views below | Stafett | The public contract. |
+| `stafett.workers` | Stafett | One heartbeat row per worker replica, pruned after 1 h. Gives the report its replica count (E3). |
 
 **No Stafett-owned job table.** The `stafett_jobs` ledger exists for tenancy,
 UUID ids, per-tenant rate windows, and the change feed. None of those survive
@@ -79,14 +79,15 @@ all.
 The handler's `RetryRequested(reason=...)` and `DeliveryExhaustedError(reason)`
 put a reason on failure rows. MVP rule: the reason is a short, fixed-format
 string such as `HTTP 503`, `timeout`, `connect error`, or `unsafe url`, so
-views can show it. Success rows carry no HTTP facts, which is the known gap
+`pgq` and `GET /jobs/{job_id}` can show it. Success rows carry no HTTP facts, which is the known gap
 from the current design. Add a `stafett.deliveries` table only if users ask
 for status codes or latency on successful attempts.
 
 ### Delivery envelope: `pgqueuer.payload` bytea
 
-The SQL function writes the envelope and the worker reads it. The two can be
-different versions during an upgrade, so the envelope carries its own version:
+The enqueue route writes the envelope and the delivery loop reads it.
+Replicas can run different versions during a rolling upgrade, so the
+envelope carries its own version:
 
 ```json
 {"v": 1, "url": "https://…", "payload": {…}, "headers": {"k": "v"}}
@@ -112,8 +113,8 @@ be retried forever.
 | `canceled` | Queue row gone, newest log row `canceled`/`deleted` |
 | `delivered` | Queue row gone, newest log row `successful` |
 
-Today's `stafett_job_state` view already contains this CASE logic. Port it,
-keyed on engine id.
+`GET /jobs/{job_id}` derives it in one query. Today's `stafett_job_state`
+view already contains this CASE logic; port it, keyed on engine id.
 
 Existing invariants carry over unchanged:
 - Replay resets the engine counter. The visible attempt count comes from the
@@ -121,51 +122,64 @@ Existing invariants carry over unchanged:
 - A dead delivery must raise.
 - Delivery is at-least-once (ADR 0003).
 
-### SQL contract (public API, versioned like an HTTP API)
+### HTTP API (public contract, ADR 0004)
 
-```sql
-stafett.enqueue(
-    url        text,
-    payload    jsonb    DEFAULT NULL,
-    delay      interval DEFAULT '0',
-    dedupe_key text     DEFAULT NULL,
-    headers    jsonb    DEFAULT '{}'
-) RETURNS bigint                 -- job id, or NULL if dedupe_key is already live
+The worker container serves it on port 8000, single-tenant, beside the
+delivery loop. These are the existing routes in `adapters/api/jobs.py`,
+minus tenants, billing, and rate limits.
 
-stafett.replay(job_id bigint) RETURNS boolean   -- true if it was dead and is queued again
-stafett.cancel(job_id bigint) RETURNS boolean   -- true if it was queued and is now canceled
+| Route | Answer |
+|---|---|
+| `POST /enqueue` | `202 {id, status, status_url}` once committed. `409` dedupe key live, `422` invalid body, `503` database unavailable or commit failed. |
+| `GET /jobs/{job_id}` | Derived status (table above), attempt count, `created_at` |
+| `DELETE /jobs/{job_id}` | `204`; cancels a queued job, best effort once delivery started |
+| `GET /healthz` | `{status, version}` |
 
-stafett.jobs       -- view: live and recent jobs with derived status
-stafett.dead       -- view: the DLQ, with last reason and attempt count
-stafett.attempts   -- view: per-attempt history from the log
+```json
+POST /enqueue
+{"url": "https://hooks.example.com/orders",
+ "payload": {"order": 42},
+ "headers": {"authorization": "Bearer …"},
+ "queue": {"delay_seconds": 0, "dedupe_key": "order-42"}}
 ```
 
-Modelling decisions in this contract:
+Modelling decisions:
 
-- **A dedupe conflict returns NULL. It never raises.** `enqueue` runs inside
-  the customer's business transaction. A unique violation would roll back
-  their order insert along with it. The function uses pgqueuer's
-  `on_conflict="skip"` clause, which matches the partial unique index.
-- **`enqueue` mirrors pgqueuer's own insert.** It writes the queue row and the
-  `queued` log row in one statement (`qb.py` `build_enqueue_query`). A
-  contract test enqueues once through SQL and once through Python, and checks
-  that the rows are identical. That test is what makes it safe to upgrade the
-  pinned pgqueuer.
-- **`replay` is pgqueuer's `requeue_jobs` statement.** It matches
-  `WHERE status = 'failed'`, which is the row lock and check that
-  `PgQueuerBackend.requeue` performs today.
-- **URL rule in SQL is limited to `http` or `https` and a length limit.**
-  Unsafe-destination checks stay in the worker, where DNS resolves.
-- **Functions are `SECURITY DEFINER` with a pinned `search_path`.** The
-  application role needs `EXECUTE` and nothing on the tables.
+- **`202` means committed.** The handler calls pgqueuer's own
+  `Queries.enqueue` with `on_conflict="raise"`, which writes the queue row
+  and the `queued` log row in one statement (`qb.py`
+  `build_enqueue_query`). The response is sent only after that commits.
+  Anything else is an error code and nothing was written.
+- **Validation runs before the write.** URL `http` or `https`, at most 2048
+  characters; payload at most 1 MiB; at most 50 headers, each value at most
+  4096 bytes; reserved and denied header names rejected (ADR 0005).
+  Unsafe-destination checks stay in the delivery loop, where DNS resolves.
+- **No authentication in the MVP.** The port must stay inside the
+  customer's network. Auth comes later as opt-in configuration, off by
+  default, behind one FastAPI dependency (ADR 0004).
+- **Not atomic with the caller's writes.** An app that commits its own
+  transaction and then calls `POST /enqueue` can lose the job in a crash
+  between the two. SQL enqueue inside the caller's transaction is a
+  possible later addition, not MVP.
 
-### Roles (installed, the customer grants them)
+### Operator tools (pgqueuer's, not ours)
 
-| Role | Gets |
+Replay, cancel, and inspection use pgqueuer's own tools, shipped in the
+worker image and pointed at the schema with
+`PGQUEUER_SCHEMA=stafett PGQUEUER_CHANNEL=stafett_ch_pgqueuer`:
+
+| Need | Tool |
 |---|---|
-| `stafett_worker` | Owns the schema. The worker connects as this role. |
-| `stafett_enqueuer` | `EXECUTE` on `enqueue`. Grant it to the application role. |
-| `stafett_operator` | `SELECT` on the views, `EXECUTE` on `replay` and `cancel` |
+| Dead jobs | `pgq failed` |
+| Replay | `pgq requeue <ids>`, or the button in `pgq web` |
+| Cancel | `pgq web`, or `DELETE /jobs/{job_id}` |
+| Stuck jobs | `pgq stale` |
+| Dashboard | `pgq web`, `pgq dashboard` (terminal) |
+| Agents | pgqueuer's MCP server |
+
+`pgq web` renders the full envelope, headers included, and its basic auth
+is off unless `PGQUEUER_WEB_USER` and `PGQUEUER_WEB_PASSWORD` are both set.
+The docs say to set both and keep it internal.
 
 ### Worker configuration (environment only)
 
@@ -177,6 +191,7 @@ Modelling decisions in this contract:
 | `STAFETT_LICENSE_KEY` | yes | Signed key from the portal, free in the MVP |
 | `STAFETT_BLOCK_PRIVATE_URLS` | no, default `false` | Self-hosted users call internal services |
 | retry, timeout, and concurrency settings | no | Existing `RetryPolicy` fields |
+| API auth | no, off | Not in the MVP. Reserved for opt-in auth configuration (ADR 0004). |
 
 The signing secret lives in the worker's environment, never in the database.
 Anyone who can read the database still cannot forge a delivery. MVP has one
@@ -189,9 +204,10 @@ later, if users ask.
   `CallbackResult`, headers, `url_safety`, and errors stay.
 - `Job` loses `tenant_id`, `hop`, and the UUID id. Its id becomes the engine
   `bigint`.
-- `JobService` (the enqueue side) disappears from Python, because enqueue is
-  SQL.
-- `TenantId`, `EnqueueJob`, `RecentEnqueues`, and hosted limits go.
+- `JobService` (the enqueue side) shrinks to single-tenant: validate, then
+  pgqueuer's `Queries.enqueue`. No tenant, no rate limits, no billing gate.
+- `TenantId`, `RecentEnqueues`, and hosted limits go. `EnqueueJob` loses
+  `tenant_id` and `hop`.
 - The meter port stays. Its adapter now writes `stafett.usage` in the
   customer's database rather than per-tenant rows in ours.
 
@@ -303,8 +319,7 @@ finished.
 | `delivered_bytes` | Request body bytes put on the wire (`CallbackResult.request_bytes`) |
 
 `attempts = delivered + retried + dead` is a check, not a stored column.
-Enqueue counts are not tracked. Enqueue is SQL in the customer's
-transaction, and counting it would mean a write per enqueue.
+Enqueue counts are not tracked in the MVP.
 
 **Worker side (`stafett.usage`):**
 - Columns: `bucket_start timestamptz PRIMARY KEY`, the five counters,
@@ -374,7 +389,8 @@ customer").
 ### Enforcing the free allowance
 
 The hosted model refused enqueues past the free cap. Self-hosted, a refusal
-would roll back the customer's transaction (invariant 2), so it cannot block.
+would break the customer's own system over billing (invariant 2), so it
+cannot block.
 Proposed instead:
 - Past the allowance on the free plan, the portal emails the customer and
   shows a banner, and the worker logs a warning.

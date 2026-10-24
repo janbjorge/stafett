@@ -5,15 +5,18 @@ linked from the public README.
   the MVP gates
 - `self-host-mvp-plan.md` — the self-hosted MVP: scope, what is out, the
   validation gate
-- `self-host-model.md` — the self-hosted model: SQL contract, envelope,
-  worker, license keys, usage buckets, portal
+- `self-host-model.md` — the self-hosted model: HTTP API, envelope,
+  worker, operator tools, license keys, usage buckets, portal
+
 - `self-host-epics.md` — epics E0-E8 with actions and done criteria
 - `decisions/` — ADRs 0001 onward; `decisions/README.md` is the index and
   maps the deleted old 0001-0049 to their successors
 - `pgqueuer-strategy-dossier.md` — market research / competitive map
   (August 2026; its MVP spec predates the pivot)
-- `stafett-vs-brokers.md` — positioning vs RabbitMQ/Kafka/QStash: where
-  transactional enqueue wins, where brokers genuinely do
+- `stafett-vs-brokers.md` — positioning vs RabbitMQ/Kafka/QStash and where
+  brokers genuinely win (its transactional-enqueue claims are superseded:
+  enqueue is HTTP)
+
 
 Hosted-era notes were deleted on 2026-10-24: abuse and liability,
 dedicated-Postgres scaling, hosted pivot risks, the domain model, the data

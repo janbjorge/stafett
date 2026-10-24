@@ -1,5 +1,12 @@
 # Stafett vs. the Broker Family: A Rigorous Positioning Analysis
 
+> **Superseded in part (2026-10-24).** Enqueue is HTTP to a container the
+> customer runs on their own Postgres (ADR 0001, 0004), not a SQL call in the
+> caller's transaction. Every claim below about **transactional enqueue** and
+> eliminating the dual write does not hold for the MVP; SQL enqueue is only a
+> possible later addition. The throughput, push-model, and "where brokers
+> win" analysis still stands.
+
 ## TL;DR
 - **Stafett is not a message broker; it is a transactional, HTTP-push delivery service that happens to queue** — the closest self-hostable analog to Upstash QStash and Google Cloud Tasks, not to RabbitMQ or Kafka. Its single most defensible advantage is **transactional enqueue**: because the job row lives in the customer's own Postgres, the enqueue commits atomically with business data, structurally eliminating the dual-write problem that every external broker suffers.
 - **Where the incumbents genuinely win is real and must be stated honestly**: RabbitMQ/Kafka/Redis beat Postgres-based queues on raw throughput ceilings (Postgres queues realistically top out in the single-digit-to-low-tens-of-thousands of jobs/sec before autovacuum and lock contention bite; Hatchet hit a wall around ~25k Postgres transactions/sec, ~5k tasks/sec), on rich routing topologies, on strict ordering, on multi-region HA, and on operational maturity/tooling.
@@ -110,7 +117,7 @@ How comparables self-describe reinforces this: QStash = "HTTP based messaging an
 | **Ordering** | FIFO per queue (lost w/ parallel) | Per-partition | FIFO queue type | Best-effort | Not guaranteed | **Not guaranteed** |
 | **Throughput band** | 10k–100k+ msg/s | Millions/s | Effectively unlimited | Thousands/s | Managed/metered | **Hundreds–low thousands/s** |
 | **Ops burden** | High (cluster) | Very high | None (managed) | Medium (Redis + workers) | None (hosted) | **Low (Docker + existing PG)** |
-| **Transactional enqueue** | ❌ | ❌ | ❌ | ❌ | ❌ | **✅ (core differentiator)** |
+| **Transactional enqueue** | ❌ | ❌ | ❌ | ❌ | ❌ | **❌ in the MVP (HTTP enqueue; SQL enqueue possible later)** |
 | **Language-agnostic** | Via AMQP clients | Via clients | Via SDK/HTTP | Mostly per-language | ✅ HTTP | **✅ plain HTTP** |
 | **Retries/DLQ built-in** | DLX (configure) | Manual | DLQ redrive | Varies (some paid) | ✅ | **✅ backoff+jitter, DLQ+replay** |
 | **Cost model** | Self-host/managed | Self-host/managed | Per-request | Self-host Redis | Per-message | **Self-host, open source** |
@@ -130,7 +137,8 @@ How comparables self-describe reinforces this: QStash = "HTTP based messaging an
 **Staged adoption / when to switch off Stafett.** Start on Stafett with your existing Postgres. Watch these thresholds: (1) sustained enqueue rate approaching several thousand jobs/sec, or queue-table dead-tuple ratio and autovacuum lag climbing → tune autovacuum aggressively, partition the queue table, consider moving the queue to a dedicated Postgres (accepting loss of transactional enqueue). (2) LISTEN/NOTIFY instability under your pgbouncer/managed-PG setup → ensure a dedicated non-pooled listener connection. (3) You start needing fan-out, replay, complex routing, or strict ordering → that's your signal the queue is becoming the system; move to Kafka/RabbitMQ. (4) Approaching ~10k jobs/sec → you are outside Stafett's stated envelope.
 
 **The sharpest claims Stafett CAN defend**
-1. **"Transactional enqueue: your job commits atomically with your business data, in the same Postgres transaction — no external broker can do this."** Structurally true and the strongest differentiator.
+1. ~~**"Transactional enqueue."**~~ Not in the MVP (2026-10-24): enqueue is HTTP. The defensible version is **"a `202` means the job is committed in your own Postgres; payloads never leave your network."**
+
 2. **"No worker runtime and no consumer infrastructure: your existing HTTP endpoint (any language, including serverless) is the worker."** True; matches QStash/Cloud Tasks model, beats RabbitMQ/Redis/Kafka which require a consumer process and client library.
 3. **"Batteries-included delivery semantics: at-least-once, exponential backoff with jitter, Standard-Webhooks HMAC signing, replayable DLQ, cron/delayed jobs, idempotency keys — without building any of it."**
 4. **"Self-hosted, open source, runs on the Postgres you already operate — no new stateful system."**
