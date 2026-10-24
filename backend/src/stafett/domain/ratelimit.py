@@ -1,6 +1,6 @@
 """Brute-force limits on the login surface (ADR 0008).
 
-Login has no tenant yet — that is the whole point of logging in. So
+Login has no customer yet — that is the whole point of logging in. So
 this keys on whatever identifies the caller, normally the client address, and
 counts *failures* rather than requests: a successful login clears the counter,
 so somebody typing their own password wrong twice is never punished for a

@@ -75,7 +75,7 @@ def csrf_from(html: str) -> str:
 
 
 def log_in_with_password(session: TestClient) -> TestClient:
-    """Staff login (ADR 0008). Acts as the default tenant."""
+    """Staff login (ADR 0008). Acts as the default customer."""
     csrf = csrf_from(session.get("/login").text)
     response = session.post(
         "/login", data={"password": OPERATOR_PASSWORD, "csrf": csrf}

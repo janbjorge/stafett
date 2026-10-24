@@ -14,7 +14,7 @@ Both are bolted on here rather than in each handler:
 
 The middleware does not reject anything. It **empties** the session, which is
 the state every existing guard already handles: ``is_authenticated`` goes
-false, ``_require_operator`` bounces to the login form, ``current_tenant`` falls
+false, ``_require_operator`` bounces to the login form, ``current_customer`` falls
 back. A handler cannot forget a check it never has to make.
 """
 
@@ -26,13 +26,13 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from stafett.adapters.web.deps import LoginServices
 from stafett.adapters.web.session import (
-    SESSION_TENANT_KEY,
+    SESSION_CUSTOMER_KEY,
     session_is_stale,
     session_issued_at,
     touch_session,
 )
 from stafett.domain.clock import utcnow
-from stafett.domain.tenants import TenantId
+from stafett.domain.customers import CustomerId
 
 _log = logging.getLogger(__name__)
 
@@ -65,9 +65,9 @@ class SessionFreshnessMiddleware:
         session has nothing to revoke against and is governed by the two clocks
         alone.
         """
-        tenant = session.get(SESSION_TENANT_KEY)
+        customer = session.get(SESSION_CUSTOMER_KEY)
         issued_at = session_issued_at(session)
-        if not isinstance(tenant, str) or issued_at is None:
+        if not isinstance(customer, str) or issued_at is None:
             return False
 
         services = getattr(scope["app"].state, "login_services", None)
@@ -76,7 +76,7 @@ class SessionFreshnessMiddleware:
 
         try:
             return not await services.accounts.session_is_current(
-                TenantId(tenant), issued_at
+                CustomerId(customer), issued_at
             )
         except Exception:
             # Fail closed. A dashboard that keeps honouring cookies because its

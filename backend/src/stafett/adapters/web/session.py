@@ -12,10 +12,10 @@ from stafett.domain.clock import utcnow
 
 SESSION_OPERATOR_KEY = "operator"
 SESSION_CSRF_KEY = "csrf"
-# The tenant this session acts as. Written at login and never derived from a
+# The customer this session acts as. Written at login and never derived from a
 # request parameter: it is the only thing separating one customer's
 # account from another's.
-SESSION_TENANT_KEY = "tenant"
+SESSION_CUSTOMER_KEY = "customer"
 # Set for the operator-password login (ADR 0008), which is internal staff
 # access rather than a customer account.
 SESSION_STAFF_KEY = "staff"
@@ -60,16 +60,16 @@ def log_in(
     request: Request,
     operator: str,
     *,
-    tenant_id: str | None = None,
+    customer_id: str | None = None,
     staff: bool = False,
 ) -> None:
     now = utcnow()
     request.session[SESSION_OPERATOR_KEY] = operator
     request.session[SESSION_STAFF_KEY] = staff
-    if tenant_id is None:
-        request.session.pop(SESSION_TENANT_KEY, None)
+    if customer_id is None:
+        request.session.pop(SESSION_CUSTOMER_KEY, None)
     else:
-        request.session[SESSION_TENANT_KEY] = tenant_id
+        request.session[SESSION_CUSTOMER_KEY] = customer_id
     # When this session began, for the absolute ceiling and for revocation:
     # anything issued before an account signed out everywhere is dead.
     request.session[SESSION_ISSUED_AT_KEY] = int(now.timestamp())
@@ -136,12 +136,12 @@ def operator_name(request: Request) -> str:
     return str(value) if value else "operator"
 
 
-def session_tenant(request: Request) -> str | None:
-    """The tenant this session logged in as, if it is a customer account.
+def session_customer(request: Request) -> str | None:
+    """The customer this session logged in as, if it is a customer account.
 
     ``None`` for a staff password session, which has no account of its own.
     """
-    value = read_session(request).get(SESSION_TENANT_KEY)
+    value = read_session(request).get(SESSION_CUSTOMER_KEY)
     return value if isinstance(value, str) and value else None
 
 

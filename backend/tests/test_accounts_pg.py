@@ -2,7 +2,7 @@
 
 The in-memory repositories carry the service tests; these exist because the SQL
 half has constraints the dictionaries do not — one account per address, one
-account per tenant, and a single-use claim that has to hold under concurrency.
+account per customer, and a single-use claim that has to hold under concurrency.
 """
 
 from __future__ import annotations
@@ -29,8 +29,8 @@ from stafett.domain.accounts import (
 )
 from stafett.domain.auth import digest_secret
 from stafett.domain.clock import utcnow
+from stafett.domain.customers import new_customer_id
 from stafett.domain.email import EmailAddress, normalize_email
-from stafett.domain.tenants import new_tenant_id
 
 ADDRESS = EmailAddress("person@example.com")
 
@@ -53,11 +53,11 @@ async def test_signup_and_return_visit_keep_one_account(
 
     assert created is not None and returned is not None
     assert returned.id == created.id
-    assert returned.tenant_id == created.tenant_id
+    assert returned.customer_id == created.customer_id
     assert returned.last_login_at is not None
 
 
-async def test_one_address_cannot_end_up_with_two_tenants(
+async def test_one_address_cannot_end_up_with_two_customers(
     service: AccountService,
 ) -> None:
     """Two links redeemed against the same new address must not race into two."""
@@ -68,7 +68,7 @@ async def test_one_address_cannot_end_up_with_two_tenants(
     two = await service.redeem(second.secret)
 
     assert one is not None and two is not None
-    assert one.tenant_id == two.tenant_id
+    assert one.customer_id == two.customer_id
 
 
 async def test_ensure_returns_the_stored_row_on_conflict(dsn: str) -> None:
@@ -78,7 +78,7 @@ async def test_ensure_returns_the_stored_row_on_conflict(dsn: str) -> None:
             Account(
                 id=new_account_id(),
                 email=ADDRESS,
-                tenant_id=new_tenant_id(),
+                customer_id=new_customer_id(),
                 created_at=utcnow(),
             )
         )
@@ -86,13 +86,13 @@ async def test_ensure_returns_the_stored_row_on_conflict(dsn: str) -> None:
             Account(
                 id=new_account_id(),
                 email=ADDRESS,
-                tenant_id=new_tenant_id(),
+                customer_id=new_customer_id(),
                 created_at=utcnow(),
             )
         )
 
     assert duplicate.id == stored.id
-    assert duplicate.tenant_id == stored.tenant_id
+    assert duplicate.customer_id == stored.customer_id
 
 
 async def test_a_link_is_consumed_exactly_once(dsn: str) -> None:
@@ -185,11 +185,11 @@ async def test_signing_out_everywhere_invalidates_earlier_sessions(
     assert account is not None
     issued_at = utcnow()
 
-    assert await service.session_is_current(account.tenant_id, issued_at) is True
+    assert await service.session_is_current(account.customer_id, issued_at) is True
 
-    await service.sign_out_everywhere(account.tenant_id)
+    await service.sign_out_everywhere(account.customer_id)
 
-    assert await service.session_is_current(account.tenant_id, issued_at) is False
+    assert await service.session_is_current(account.customer_id, issued_at) is False
 
 
 async def test_a_session_issued_after_the_sign_out_survives(
@@ -198,11 +198,11 @@ async def test_a_session_issued_after_the_sign_out_survives(
     """Signing out must not lock the account out of logging back in."""
     account = await service.redeem((await service.request_login(ADDRESS)).secret)
     assert account is not None
-    await service.sign_out_everywhere(account.tenant_id)
+    await service.sign_out_everywhere(account.customer_id)
 
     later = utcnow() + timedelta(seconds=1)
 
-    assert await service.session_is_current(account.tenant_id, later) is True
+    assert await service.session_is_current(account.customer_id, later) is True
 
 
 async def test_signing_out_does_not_touch_another_account(
@@ -215,9 +215,9 @@ async def test_signing_out_does_not_touch_another_account(
     assert mine is not None and theirs is not None
     issued_at = utcnow()
 
-    await service.sign_out_everywhere(mine.tenant_id)
+    await service.sign_out_everywhere(mine.customer_id)
 
-    assert await service.session_is_current(theirs.tenant_id, issued_at) is True
+    assert await service.session_is_current(theirs.customer_id, issued_at) is True
 
 
 async def test_an_account_that_never_signed_out_has_every_session_current(
@@ -226,7 +226,7 @@ async def test_an_account_that_never_signed_out_has_every_session_current(
     account = await service.redeem((await service.request_login(ADDRESS)).secret)
     assert account is not None
 
-    assert await service.session_is_current(account.tenant_id, utcnow()) is True
+    assert await service.session_is_current(account.customer_id, utcnow()) is True
 
 
 # ------------------------------------------- storage-layer guarantees (0042)
@@ -240,11 +240,11 @@ async def test_a_denormalized_address_is_refused_by_the_database(dsn: str) -> No
         with pytest.raises(asyncpg.PostgresError):
             await pool.execute(
                 """
-                INSERT INTO stafett_accounts (id, email, tenant_id, created_at)
+                INSERT INTO stafett_accounts (id, email, customer_id, created_at)
                 VALUES ($1, 'PERSON@example.com', $2, now())
                 """,
                 new_account_id(),
-                new_tenant_id(),
+                new_customer_id(),
             )
 
 
@@ -262,7 +262,7 @@ async def test_a_mixed_case_address_reaches_the_same_account(
 
     assert second is not None
     assert second.id == first.id
-    assert second.tenant_id == first.tenant_id
+    assert second.customer_id == first.customer_id
 
 
 async def test_a_consumed_link_is_deleted_by_the_sweep(dsn: str) -> None:
@@ -306,17 +306,17 @@ async def test_the_sweep_keeps_a_pending_link(dsn: str) -> None:
 # --------------------------------------------------------- self-service delete
 
 
-async def test_deleting_blocks_login_but_keeps_the_row_and_tenant(
+async def test_deleting_blocks_login_but_keeps_the_row_and_customer(
     service: AccountService,
 ) -> None:
     account = await service.redeem((await service.request_login(ADDRESS)).secret)
     assert account is not None
 
-    await service.delete_account(account.tenant_id)
+    await service.delete_account(account.customer_id)
 
     stored = await service.accounts.find_by_email(ADDRESS)
     assert stored is not None
-    assert stored.tenant_id == account.tenant_id
+    assert stored.customer_id == account.customer_id
     assert stored.deleted_at is not None
 
     with pytest.raises(AccountDeletedError):
@@ -328,9 +328,9 @@ async def test_deleting_invalidates_every_session(service: AccountService) -> No
     assert account is not None
     issued_at = utcnow()
 
-    await service.delete_account(account.tenant_id)
+    await service.delete_account(account.customer_id)
 
-    assert await service.session_is_current(account.tenant_id, issued_at) is False
+    assert await service.session_is_current(account.customer_id, issued_at) is False
 
 
 async def test_purge_removes_only_rows_past_the_cutoff(dsn: str) -> None:
@@ -340,7 +340,7 @@ async def test_purge_removes_only_rows_past_the_cutoff(dsn: str) -> None:
             Account(
                 id=new_account_id(),
                 email=EmailAddress("old@example.com"),
-                tenant_id=new_tenant_id(),
+                customer_id=new_customer_id(),
                 created_at=utcnow(),
             )
         )
@@ -348,13 +348,13 @@ async def test_purge_removes_only_rows_past_the_cutoff(dsn: str) -> None:
             Account(
                 id=new_account_id(),
                 email=EmailAddress("recent@example.com"),
-                tenant_id=new_tenant_id(),
+                customer_id=new_customer_id(),
                 created_at=utcnow(),
             )
         )
         now = utcnow()
-        await accounts.mark_deleted(old.tenant_id, now - timedelta(days=31))
-        await accounts.mark_deleted(recent.tenant_id, now - timedelta(days=1))
+        await accounts.mark_deleted(old.customer_id, now - timedelta(days=31))
+        await accounts.mark_deleted(recent.customer_id, now - timedelta(days=1))
 
         await accounts.purge_deleted_before(now - timedelta(days=30))
 
@@ -367,13 +367,13 @@ async def test_purge_removes_only_rows_past_the_cutoff(dsn: str) -> None:
 async def test_the_purge_sweep_frees_the_address_for_a_fresh_signup(
     service: AccountService,
 ) -> None:
-    """Past the retention window a delete-then-recreate mints a new tenant."""
+    """Past the retention window a delete-then-recreate mints a new customer."""
     original = await service.redeem((await service.request_login(ADDRESS)).secret)
     assert original is not None
 
-    await service.delete_account(original.tenant_id)
+    await service.delete_account(original.customer_id)
     await service.accounts.mark_deleted(
-        original.tenant_id, utcnow() - timedelta(days=31)
+        original.customer_id, utcnow() - timedelta(days=31)
     )
 
     reissued = await service.request_login(ADDRESS)
@@ -381,4 +381,4 @@ async def test_the_purge_sweep_frees_the_address_for_a_fresh_signup(
     recreated = await service.redeem(reissued.secret)
 
     assert recreated is not None
-    assert recreated.tenant_id != original.tenant_id
+    assert recreated.customer_id != original.customer_id

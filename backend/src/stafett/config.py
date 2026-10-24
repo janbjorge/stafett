@@ -142,7 +142,7 @@ class Settings(BaseSettings):
     )
 
     # Open self-serve sign-up: an unknown address that redeems a link gets an
-    # account and a freshly minted tenant. Turning this off leaves login
+    # account and a freshly minted customer. Turning this off leaves login
     # working for existing accounts only.
     signup_enabled: bool = Field(
         default=True,

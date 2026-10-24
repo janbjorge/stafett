@@ -33,7 +33,7 @@ from stafett.adapters.web.session import (
     is_staff,
     log_in,
     log_out,
-    session_tenant,
+    session_customer,
 )
 from stafett.config import Settings, get_settings
 from stafett.domain.accounts import (
@@ -41,13 +41,13 @@ from stafett.domain.accounts import (
     LoginThrottledError,
     SignupClosedError,
 )
+from stafett.domain.customers import CustomerId
 from stafett.domain.email import (
     EmailDeliveryError,
     InvalidEmailAddressError,
     normalize_email,
 )
 from stafett.domain.ratelimit import AttemptScope, TooManyAttemptsError
-from stafett.domain.tenants import TenantId
 
 _log = logging.getLogger(__name__)
 
@@ -191,7 +191,7 @@ async def _password_login(
         )
 
     await services.throttle.clear(AttemptScope.password, subject)
-    # No tenant on the session: staff access looks at the default tenant, the
+    # No customer on the session: staff access looks at the default customer, the
     # same one the in-memory app runs as.
     log_in(request, "operator", staff=True)
     _log.info("staff signed in", extra={"subject": _masked(subject)})
@@ -342,7 +342,7 @@ async def verify_login(
         )
 
     await services.throttle.clear(AttemptScope.link_verify, subject)
-    log_in(request, str(account.email), tenant_id=str(account.tenant_id))
+    log_in(request, str(account.email), customer_id=str(account.customer_id))
     _log.info("account signed in", extra={"account": _masked(str(account.email))})
     # Redirect rather than render, so the secret leaves the address bar and
     # never becomes a Referer on a page the account goes on to load.
@@ -394,7 +394,7 @@ async def impersonate(
             )
         )
 
-    log_in(request, str(account.email), tenant_id=str(account.tenant_id))
+    log_in(request, str(account.email), customer_id=str(account.customer_id))
     _log.info(
         "staff impersonated account", extra={"account": _masked(str(account.email))}
     )
@@ -416,9 +416,9 @@ async def logout(
     behind it, so there is nothing to stamp.
     """
     _check_csrf(request, csrf)
-    tenant = session_tenant(request)
-    if tenant is not None:
-        await services.accounts.sign_out_everywhere(TenantId(tenant))
+    customer = session_customer(request)
+    if customer is not None:
+        await services.accounts.sign_out_everywhere(CustomerId(customer))
     log_out(request)
     return RedirectResponse("/login", status_code=status.HTTP_303_SEE_OTHER)
 

@@ -15,8 +15,8 @@ from stafett.domain.accounts import (
     LoginTokenId,
     LoginTokenRepository,
 )
+from stafett.domain.customers import CustomerId
 from stafett.domain.email import EmailAddress
-from stafett.domain.tenants import TenantId
 
 
 class SupportsAccountSql(Protocol):
@@ -52,23 +52,23 @@ class MemoryAccountRepository(AccountRepository):
                     self._accounts[email] = replace(account, last_login_at=at)
                     return
 
-    async def sessions_valid_from(self, tenant_id: TenantId) -> datetime | None:
+    async def sessions_valid_from(self, customer_id: CustomerId) -> datetime | None:
         for account in self._accounts.values():
-            if account.tenant_id == tenant_id:
+            if account.customer_id == customer_id:
                 return account.sessions_valid_from
         return None
 
-    async def invalidate_sessions(self, tenant_id: TenantId, at: datetime) -> None:
+    async def invalidate_sessions(self, customer_id: CustomerId, at: datetime) -> None:
         async with self._lock:
             for email, account in self._accounts.items():
-                if account.tenant_id == tenant_id:
+                if account.customer_id == customer_id:
                     self._accounts[email] = replace(account, sessions_valid_from=at)
                     return
 
-    async def mark_deleted(self, tenant_id: TenantId, at: datetime) -> None:
+    async def mark_deleted(self, customer_id: CustomerId, at: datetime) -> None:
         async with self._lock:
             for email, account in self._accounts.items():
-                if account.tenant_id == tenant_id:
+                if account.customer_id == customer_id:
                     self._accounts[email] = replace(account, deleted_at=at)
                     return
 
@@ -139,11 +139,11 @@ class AccountQueries:
     async def ensure(self, account: Account) -> Account:
         # Two links redeemed at the same moment race here. The insert loses
         # quietly, and the follow-up read returns whichever row won, so the
-        # address still owns exactly one tenant.
+        # address still owns exactly one customer.
         row = await self.connection.fetchrow(
             """
             INSERT INTO stafett_accounts (
-                id, email, tenant_id, created_at, last_login_at
+                id, email, customer_id, created_at, last_login_at
             )
             VALUES ($1, $2, $3, $4, $5)
             ON CONFLICT (email) DO NOTHING
@@ -151,7 +151,7 @@ class AccountQueries:
             """,
             account.id,
             str(account.email),
-            str(account.tenant_id),
+            str(account.customer_id),
             account.created_at,
             account.last_login_at,
         )
@@ -171,36 +171,36 @@ class AccountQueries:
             at,
         )
 
-    async def sessions_valid_from(self, tenant_id: TenantId) -> datetime | None:
+    async def sessions_valid_from(self, customer_id: CustomerId) -> datetime | None:
         """Read on every authenticated dashboard request.
 
-        One lookup on the unique ``(tenant_id)`` index of a table with one row
+        One lookup on the unique ``(customer_id)`` index of a table with one row
         per account, which is what makes a signed cookie revocable at all.
         """
         value = await self.connection.fetchval(
             """
-            SELECT sessions_valid_from FROM stafett_accounts WHERE tenant_id = $1
+            SELECT sessions_valid_from FROM stafett_accounts WHERE customer_id = $1
             """,
-            str(tenant_id),
+            str(customer_id),
         )
         assert value is None or isinstance(value, datetime)
         return value
 
-    async def invalidate_sessions(self, tenant_id: TenantId, at: datetime) -> None:
+    async def invalidate_sessions(self, customer_id: CustomerId, at: datetime) -> None:
         await self.connection.execute(
             """
-            UPDATE stafett_accounts SET sessions_valid_from = $2 WHERE tenant_id = $1
+            UPDATE stafett_accounts SET sessions_valid_from = $2 WHERE customer_id = $1
             """,
-            str(tenant_id),
+            str(customer_id),
             at,
         )
 
-    async def mark_deleted(self, tenant_id: TenantId, at: datetime) -> None:
+    async def mark_deleted(self, customer_id: CustomerId, at: datetime) -> None:
         await self.connection.execute(
             """
-            UPDATE stafett_accounts SET deleted_at = $2 WHERE tenant_id = $1
+            UPDATE stafett_accounts SET deleted_at = $2 WHERE customer_id = $1
             """,
-            str(tenant_id),
+            str(customer_id),
             at,
         )
 
@@ -293,7 +293,7 @@ def _account_from_record(row: asyncpg.Record) -> Account:
     return Account(
         id=AccountId(row["id"]),
         email=EmailAddress(row["email"]),
-        tenant_id=TenantId(row["tenant_id"]),
+        customer_id=CustomerId(row["customer_id"]),
         created_at=row["created_at"],
         last_login_at=row["last_login_at"],
         sessions_valid_from=row["sessions_valid_from"],
@@ -328,17 +328,17 @@ class PgAccountRepository(AccountRepository):
         async with self._pool.acquire() as connection:
             await AccountQueries(connection).touch_login(account_id, at)
 
-    async def sessions_valid_from(self, tenant_id: TenantId) -> datetime | None:
+    async def sessions_valid_from(self, customer_id: CustomerId) -> datetime | None:
         async with self._pool.acquire() as connection:
-            return await AccountQueries(connection).sessions_valid_from(tenant_id)
+            return await AccountQueries(connection).sessions_valid_from(customer_id)
 
-    async def invalidate_sessions(self, tenant_id: TenantId, at: datetime) -> None:
+    async def invalidate_sessions(self, customer_id: CustomerId, at: datetime) -> None:
         async with self._pool.acquire() as connection:
-            await AccountQueries(connection).invalidate_sessions(tenant_id, at)
+            await AccountQueries(connection).invalidate_sessions(customer_id, at)
 
-    async def mark_deleted(self, tenant_id: TenantId, at: datetime) -> None:
+    async def mark_deleted(self, customer_id: CustomerId, at: datetime) -> None:
         async with self._pool.acquire() as connection:
-            await AccountQueries(connection).mark_deleted(tenant_id, at)
+            await AccountQueries(connection).mark_deleted(customer_id, at)
 
     async def purge_deleted_before(self, cutoff: datetime) -> None:
         async with self._pool.acquire() as connection:

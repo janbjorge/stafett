@@ -311,10 +311,10 @@ def test_a_session_minted_in_the_same_second_as_the_sign_out_is_refused(
         issued = await service.request_login(FIRST_ADDRESS)  # type: ignore[arg-type]
         account = await service.redeem(issued.secret)
         assert account is not None
-        await service.sign_out_everywhere(account.tenant_id)
-        cutoff = await accounts.sessions_valid_from(account.tenant_id)
+        await service.sign_out_everywhere(account.customer_id)
+        cutoff = await accounts.sessions_valid_from(account.customer_id)
         assert cutoff is not None
-        return await service.session_is_current(account.tenant_id, cutoff)
+        return await service.session_is_current(account.customer_id, cutoff)
 
     assert asyncio.run(scenario()) is False
 
@@ -421,15 +421,15 @@ def test_deleting_signs_out_and_blocks_relogin(
     assert len(email.sent) == sent_before
 
 
-def test_a_deleted_account_keeps_its_tenant(
+def test_a_deleted_account_keeps_its_customer(
     email: MemoryEmailSender,
     accounts: MemoryAccountRepository,
     logins: MemoryLoginTokenRepository,
 ) -> None:
-    """Delete-then-recreate must not mint a fresh tenant for the same email.
+    """Delete-then-recreate must not mint a fresh customer for the same email.
 
     It cannot, because sign-up for that address is blocked outright for 30
-    days rather than the tenant_id being freed up for reuse.
+    days rather than the customer_id being freed up for reuse.
     """
     import asyncio
 
@@ -447,7 +447,7 @@ def test_a_deleted_account_keeps_its_tenant(
 
     account_after = asyncio.run(accounts.find_by_email(EmailAddress(FIRST_ADDRESS)))
     assert account_after is not None
-    assert account_after.tenant_id == account_before.tenant_id
+    assert account_after.customer_id == account_before.customer_id
     assert account_after.deleted_at is not None
 
 
@@ -569,7 +569,7 @@ def test_a_revocation_lookup_that_raises_ends_the_session() -> None:
     import asyncio
 
     from stafett.adapters.web.deps import LoginServices
-    from stafett.adapters.web.session import SESSION_TENANT_KEY
+    from stafett.adapters.web.session import SESSION_CUSTOMER_KEY
     from stafett.adapters.web.session_guard import SessionFreshnessMiddleware
     from stafett.domain.ratelimit import AuthThrottle
 
@@ -590,7 +590,7 @@ def test_a_revocation_lookup_that_raises_ends_the_session() -> None:
     now = int(utcnow().timestamp())
     session = {
         SESSION_OPERATOR_KEY: "person@example.com",
-        SESSION_TENANT_KEY: "ten_000000000001",
+        SESSION_CUSTOMER_KEY: "cus_000000000001",
         SESSION_ISSUED_AT_KEY: now,
         SESSION_SEEN_AT_KEY: now,
     }
@@ -612,7 +612,7 @@ def test_the_guard_is_inert_when_login_services_are_missing() -> None:
     """An app assembled without login wiring must still serve, not 500."""
     import asyncio
 
-    from stafett.adapters.web.session import SESSION_TENANT_KEY
+    from stafett.adapters.web.session import SESSION_CUSTOMER_KEY
     from stafett.adapters.web.session_guard import SessionFreshnessMiddleware
 
     class App:
@@ -622,7 +622,7 @@ def test_the_guard_is_inert_when_login_services_are_missing() -> None:
     now = int(utcnow().timestamp())
     session = {
         SESSION_OPERATOR_KEY: "person@example.com",
-        SESSION_TENANT_KEY: "ten_000000000001",
+        SESSION_CUSTOMER_KEY: "cus_000000000001",
         SESSION_ISSUED_AT_KEY: now,
         SESSION_SEEN_AT_KEY: now,
     }

@@ -15,9 +15,13 @@ from stafett.adapters.web.deps import (
     control_plane,
     login_services,
 )
-from stafett.adapters.web.session import is_authenticated, operator_name, session_tenant
+from stafett.adapters.web.session import (
+    is_authenticated,
+    operator_name,
+    session_customer,
+)
 from stafett.adapters.web.templating import asset_url, build_environment
-from stafett.domain.tenants import DEFAULT_TENANT_ID, TenantId
+from stafett.domain.customers import DEFAULT_CUSTOMER_ID, CustomerId
 
 # Control plane, served at the root of its own origin (ADR 0008).
 router = APIRouter(include_in_schema=False)
@@ -49,19 +53,19 @@ def static(path: str) -> str:
     return asset_url(path)
 
 
-def current_tenant(request: Request) -> TenantId:
-    """The tenant this page acts as.
+def current_customer(request: Request) -> CustomerId:
+    """The customer this page acts as.
 
-    A customer session carries the tenant its account owns (ADR 0008). The
+    A customer session carries the customer its account owns (ADR 0008). The
     operator-password session (ADR 0008) is internal staff access with no
-    account behind it, so it keeps looking at the default tenant, which is
+    account behind it, so it keeps looking at the default customer, which is
     also what the fully in-memory app and its tests run as.
 
     Read from the signed session and never from a query parameter or header:
-    this value is the tenant boundary.
+    this value is the customer boundary.
     """
-    tenant = session_tenant(request)
-    return TenantId(tenant) if tenant is not None else DEFAULT_TENANT_ID
+    customer = session_customer(request)
+    return CustomerId(customer) if customer is not None else DEFAULT_CUSTOMER_ID
 
 
 def _require_operator(request: Request) -> None:

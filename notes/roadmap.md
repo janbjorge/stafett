@@ -51,8 +51,20 @@ are in `backend/tests/dataplane/`. Found on the way: the orjson jsonb codec
 on Stafett's connections double-encodes pgqueuer's `headers` (E1 notes, fix
 in E2).
 
-**Next action:** push, and tick E1 once CI runs `backend/tests/dataplane/`
-green. Then E2 (`self-host-epics.md`), starting with the jsonb codec fix.
+**E2 started (2026-10-24):** `worker/` package, one image with two roles
+(`STAFETT_ROLE=api|worker`, no default). Unit tests only; the Postgres API
+tests and the end-to-end test are not written, and `worker/` is not in
+pre-commit or CI yet.
+
+**Portal schema (2026-10-24):** E4 cut pulled forward so
+`backend/migrations/0001_schema.sql` matches the model: accounts, login
+tokens, auth attempts, `stafett_license_keys`, `stafett_usage_buckets`.
+`TenantId` is `CustomerId` (`cus_…`). The new tables have no code yet (E5).
+Site copy and `docs/` still describe the hosted product (E7).
+
+**Next action:** push (deploys the in-memory portal to Fly; nothing on it
+used the cut pages' data). Then finish E2: Postgres API tests, the
+end-to-end test, and wiring `worker/` into pre-commit and CI.
 
 
 **Open:** `notes/` holds pricing and competitive analysis. The repo is

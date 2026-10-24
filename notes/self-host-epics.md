@@ -515,15 +515,14 @@ what exists.
 (deferred, P1). The job dashboard stays out too.
 
 **Actions:**
-- [ ] Rename `TenantId` to `CustomerId` across the portal, its tables, and
-  the session. It is one mechanical commit, using the LSP to find
-  references.
+- [x] Rename `TenantId` to `CustomerId` across the portal, its tables, and
+  the session. Done 2026-10-24 with the schema; ids are now `cus_…`.
 - [ ] `LicenseKey`:
   - `domain/licensing.py` adds `LicenseKey`, `LicenseKeyRepository`, and
     `LicenseKeyService` (issue, list, revoke).
-  - Table `stafett_license_keys`: `id`, `customer_id`, `name`,
+  - [x] Table `stafett_license_keys`: `id`, `customer_id`, `name`,
     `issued_at`, `revoked_at`, `last_report_at`, and `signing_kid`. It does
-    not store the key.
+    not store the key. (In `0001_schema.sql`, 2026-10-24; no code yet.)
 - [ ] Signing:
   - The private key comes from Fly secret `STAFETT_LICENSE_SIGNING_KEY`
     (PEM) plus `STAFETT_LICENSE_SIGNING_KID`.
@@ -550,7 +549,8 @@ what exists.
     split intact.
   - Verifies the bearer key with the shared verifier, then rejects a
     revoked key with 401.
-  - Stores into `stafett_usage_buckets` (model doc, "Usage buckets") with
+  - Stores into `stafett_usage_buckets` (model doc, "Usage buckets"; the
+    table and both indexes exist since 2026-10-24) with
     `ON CONFLICT (license_id, bucket_start) DO UPDATE SET attempts =
     GREATEST(...)` for each counter.
   - Every row carries `customer_id`, copied from the verified key's row,

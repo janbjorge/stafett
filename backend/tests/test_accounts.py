@@ -1,4 +1,4 @@
-"""Passwordless login: issuing links, redeeming them, and minting tenants."""
+"""Passwordless login: issuing links, redeeming them, and minting customers."""
 
 from __future__ import annotations
 
@@ -20,8 +20,8 @@ from stafett.domain.accounts import (
 )
 from stafett.domain.auth import digest_secret
 from stafett.domain.clock import utcnow
+from stafett.domain.customers import is_public_customer_id
 from stafett.domain.email import EmailAddress
-from stafett.domain.tenants import is_public_tenant_id
 
 ADDRESS = EmailAddress("person@example.com")
 OTHER = EmailAddress("other@example.com")
@@ -35,7 +35,7 @@ def _service(**kwargs: object) -> AccountService:
     )
 
 
-async def test_first_redeem_creates_an_account_with_a_minted_tenant() -> None:
+async def test_first_redeem_creates_an_account_with_a_minted_customer() -> None:
     service = _service()
     issued = await service.request_login(ADDRESS)
     assert issued.is_new_account
@@ -44,13 +44,13 @@ async def test_first_redeem_creates_an_account_with_a_minted_tenant() -> None:
 
     assert account is not None
     assert account.email == ADDRESS
-    # Minted, never derived from the address: the tenant id is published to
+    # Minted, never derived from the address: the customer id is published to
     # every delivery destination (ADR 0001).
-    assert is_public_tenant_id(account.tenant_id)
-    assert ADDRESS not in account.tenant_id
+    assert is_public_customer_id(account.customer_id)
+    assert ADDRESS not in account.customer_id
 
 
-async def test_returning_login_keeps_the_same_tenant() -> None:
+async def test_returning_login_keeps_the_same_customer() -> None:
     service = _service()
     first = await service.redeem((await service.request_login(ADDRESS)).secret)
 
@@ -59,17 +59,17 @@ async def test_returning_login_keeps_the_same_tenant() -> None:
     second = await service.redeem(reissued.secret)
 
     assert first is not None and second is not None
-    assert second.tenant_id == first.tenant_id
+    assert second.customer_id == first.customer_id
     assert second.id == first.id
 
 
-async def test_two_accounts_get_different_tenants() -> None:
+async def test_two_accounts_get_different_customers() -> None:
     service = _service()
     one = await service.redeem((await service.request_login(ADDRESS)).secret)
     two = await service.redeem((await service.request_login(OTHER)).secret)
 
     assert one is not None and two is not None
-    assert one.tenant_id != two.tenant_id
+    assert one.customer_id != two.customer_id
 
 
 async def test_a_link_works_exactly_once() -> None:
@@ -177,7 +177,7 @@ async def test_signup_closed_still_lets_an_existing_account_in() -> None:
     account = await closed.redeem(issued.secret)
 
     assert account is not None
-    assert account.tenant_id == existing.tenant_id
+    assert account.customer_id == existing.customer_id
 
 
 async def test_redeeming_stamps_the_last_login() -> None:
@@ -211,7 +211,7 @@ async def test_a_deleted_account_cannot_log_in_or_sign_up_again() -> None:
     account = await service.redeem((await service.request_login(ADDRESS)).secret)
     assert account is not None
 
-    await service.delete_account(account.tenant_id)
+    await service.delete_account(account.customer_id)
 
     with pytest.raises(AccountDeletedError):
         await service.request_login(ADDRESS)
@@ -224,7 +224,7 @@ async def test_a_login_link_issued_just_before_deletion_is_refused() -> None:
     assert account is not None
 
     issued = await service.request_login(ADDRESS)
-    await service.delete_account(account.tenant_id)
+    await service.delete_account(account.customer_id)
 
     assert await service.redeem(issued.secret) is None
 
@@ -235,9 +235,9 @@ async def test_deleting_signs_out_every_session() -> None:
     assert account is not None
     issued_at = utcnow()
 
-    await service.delete_account(account.tenant_id)
+    await service.delete_account(account.customer_id)
 
-    assert not await service.session_is_current(account.tenant_id, issued_at)
+    assert not await service.session_is_current(account.customer_id, issued_at)
 
 
 async def test_deletion_expires_after_the_retention_window() -> None:
@@ -253,16 +253,16 @@ async def test_deletion_expires_after_the_retention_window() -> None:
     original = await service.redeem((await service.request_login(ADDRESS)).secret)
     assert original is not None
 
-    await service.delete_account(original.tenant_id)
+    await service.delete_account(original.customer_id)
     # Backdate the deletion rather than the clock, like the expired-link tests.
-    await accounts.mark_deleted(original.tenant_id, utcnow() - timedelta(days=31))
+    await accounts.mark_deleted(original.customer_id, utcnow() - timedelta(days=31))
 
     reissued = await service.request_login(ADDRESS)
     assert reissued.is_new_account
     recreated = await service.redeem(reissued.secret)
 
     assert recreated is not None
-    assert recreated.tenant_id != original.tenant_id
+    assert recreated.customer_id != original.customer_id
 
 
 async def test_a_link_whose_store_refuses_the_claim_is_not_redeemed() -> None:

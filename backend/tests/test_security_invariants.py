@@ -6,7 +6,7 @@ than as examples:
 1. A mutating dashboard route validates CSRF, and a control-plane route requires
    an operator session. Both are "the handler remembers to call the helper"
    patterns, which is exactly the kind that decays silently.
-2. A query that reads a tenant-scoped table filters on the tenant, or is listed
+2. A query that reads a customer-scoped table filters on the customer, or is listed
    here with a reason.
 
 Both guards read the code rather than exercising it, so a route or a query added
@@ -58,28 +58,30 @@ ANONYMOUS_BY_DESIGN: Mapping[tuple[str, str], str] = {
     ),
 }
 
-# Tables whose rows belong to exactly one tenant. A statement that names one of
-# these has to say which tenant it means.
-TENANT_SCOPED_TABLES = frozenset({"stafett_accounts"})
+# Tables whose rows belong to exactly one customer. A statement that names one of
+# these has to say which customer it means.
+CUSTOMER_SCOPED_TABLES = frozenset(
+    {"stafett_accounts", "stafett_license_keys", "stafett_usage_buckets"}
+)
 
-# Queries that touch a tenant-scoped table without filtering on the tenant, and
+# Queries that touch a customer-scoped table without filtering on the customer, and
 # why that is correct. Every entry is a place where the boundary is enforced
 # somewhere else; the reason says where.
 UNSCOPED_BY_DESIGN: Mapping[str, str] = {
     "accounts.AccountQueries.find_by_email": (
         "the address is the identity being resolved: this query is what produces "
-        "a tenant, so it cannot filter on one"
+        "a customer, so it cannot filter on one"
     ),
     "accounts.AccountQueries.touch_login": (
         "keyed by an account id that was just authenticated by redeeming a link"
     ),
     "accounts.AccountQueries.purge_deleted_before": (
-        "retention sweep: deliberately cross-tenant, like the login-link expiry "
+        "retention sweep: deliberately cross-customer, like the login-link expiry "
         "sweep it runs alongside"
     ),
 }
 
-_TENANT_PREDICATE = re.compile(r"\b(\w+\.)?tenant_id\s*=", re.IGNORECASE)
+_CUSTOMER_PREDICATE = re.compile(r"\b(\w+\.)?customer_id\s*=", re.IGNORECASE)
 # A statement, not a mention. ``"DELETE 1"`` is an asyncpg status tag and a
 # docstring can say "insert"; both start or contain the keyword without being
 # SQL. Requiring a clause keyword as well separates them.
@@ -193,7 +195,7 @@ def _sql_strings(node: ast.AST, constants: Mapping[str, str]) -> list[str]:
 def queries() -> list[tuple[str, list[str], bool]]:
     """Every persistence method that runs SQL.
 
-    Yields ``(qualified_name, statements, takes_a_tenant)``.
+    Yields ``(qualified_name, statements, takes_a_customer)``.
     """
     collected: list[tuple[str, list[str], bool]] = []
     for path in _persistence_modules():
@@ -207,9 +209,9 @@ def queries() -> list[tuple[str, list[str], bool]]:
                 if not statements:
                     continue
                 arguments = method.args.args + method.args.kwonlyargs
-                takes_tenant = any(arg.arg == "tenant_id" for arg in arguments)
+                takes_customer = any(arg.arg == "customer_id" for arg in arguments)
                 name = f"{path.stem}.{klass.name}.{method.name}"
-                collected.append((name, statements, takes_tenant))
+                collected.append((name, statements, takes_customer))
     assert collected, "no SQL found: the collector is broken, not the code"
     return collected
 
@@ -267,12 +269,12 @@ def test_the_anonymous_routers_have_no_mutating_routes() -> None:
     assert mutating == []
 
 
-def test_no_handler_derives_a_tenant_from_the_request() -> None:
-    """The session owns the tenant (agents.md).
+def test_no_handler_derives_a_customer_from_the_request() -> None:
+    """The session owns the customer (agents.md).
 
-    A ``TenantId`` built from a query parameter, form field, or header would let
+    A ``CustomerId`` built from a query parameter, form field, or header would let
     a caller pick whose data to read. The only construction in the web adapter
-    is the one in ``current_tenant``, which reads the signed session.
+    is the one in ``current_customer``, which reads the signed session.
 
     ``routes`` is a package, one module per route group, so the AST walk below
     covers every ``*.py`` file in it rather than a single module.
@@ -284,20 +286,21 @@ def test_no_handler_derives_a_tenant_from_the_request() -> None:
         tree = ast.parse(path.read_text(), filename=str(path))
 
         for node in ast.walk(tree):
-            if isinstance(node, ast.FunctionDef) and node.name == "current_tenant":
+            if isinstance(node, ast.FunctionDef) and node.name == "current_customer":
                 resolver = node
 
             if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
                 continue
 
-            # Names bound from the session, e.g. ``tenant = session_tenant(request)``.
+            # Names bound from the session, e.g.
+            # ``customer = session_customer(request)``.
             from_session = {
                 target.id
                 for assignment in ast.walk(node)
                 if isinstance(assignment, ast.Assign)
                 and isinstance(assignment.value, ast.Call)
                 and isinstance(assignment.value.func, ast.Name)
-                and assignment.value.func.id == "session_tenant"
+                and assignment.value.func.id == "session_customer"
                 for target in assignment.targets
                 if isinstance(target, ast.Name)
             }
@@ -306,7 +309,7 @@ def test_no_handler_derives_a_tenant_from_the_request() -> None:
                 if (
                     not isinstance(call, ast.Call)
                     or not isinstance(call.func, ast.Name)
-                    or call.func.id != "TenantId"
+                    or call.func.id != "CustomerId"
                 ):
                     continue
                 argument = call.args[0] if call.args else None
@@ -315,68 +318,68 @@ def test_no_handler_derives_a_tenant_from_the_request() -> None:
                 ) or (
                     isinstance(argument, ast.Call)
                     and isinstance(argument.func, ast.Name)
-                    and argument.func.id == "session_tenant"
+                    and argument.func.id == "session_customer"
                 )
                 if not built_from_session:
                     offenders.append(node.name)
 
     assert offenders == [], (
-        "these handlers build a TenantId from something other than the signed "
+        "these handlers build a CustomerId from something other than the signed "
         f"session, which would let a caller choose whose data to touch: {offenders}"
     )
 
-    assert resolver is not None, "current_tenant resolver not found in routes/*.py"
+    assert resolver is not None, "current_customer resolver not found in routes/*.py"
     called = {
         call.func.id
         for call in ast.walk(resolver)
         if isinstance(call, ast.Call) and isinstance(call.func, ast.Name)
     }
-    assert "session_tenant" in called
+    assert "session_customer" in called
 
 
-# --------------------------------------------- guard B: tenant-scoped SQL
+# --------------------------------------------- guard B: customer-scoped SQL
 
 
-def test_every_tenant_scoped_query_filters_on_the_tenant(
+def test_every_customer_scoped_query_filters_on_the_customer(
     queries: list[tuple[str, list[str], bool]],
 ) -> None:
     offenders: list[str] = []
-    for name, statements, takes_tenant in queries:
-        if not takes_tenant or name in UNSCOPED_BY_DESIGN:
+    for name, statements, takes_customer in queries:
+        if not takes_customer or name in UNSCOPED_BY_DESIGN:
             continue
         for statement in statements:
-            # An INSERT writes the tenant column rather than filtering on it.
+            # An INSERT writes the customer column rather than filtering on it.
             if _INSERT_STATEMENT.match(statement):
                 continue
-            if not _TENANT_PREDICATE.search(statement):
+            if not _CUSTOMER_PREDICATE.search(statement):
                 offenders.append(name)
                 break
 
     assert offenders == [], (
-        "these queries take a tenant and then do not filter by it, which returns "
-        f"or mutates another tenant's rows: {offenders}"
+        "these queries take a customer and then do not filter by it, which returns "
+        f"or mutates another customer's rows: {offenders}"
     )
 
 
-def test_no_query_touches_a_tenant_table_without_a_tenant_or_a_reason(
+def test_no_query_touches_a_customer_table_without_a_customer_or_a_reason(
     queries: list[tuple[str, list[str], bool]],
 ) -> None:
     offenders: list[str] = []
-    for name, statements, takes_tenant in queries:
-        if takes_tenant or name in UNSCOPED_BY_DESIGN:
+    for name, statements, takes_customer in queries:
+        if takes_customer or name in UNSCOPED_BY_DESIGN:
             continue
         for statement in statements:
-            # An INSERT writes the tenant onto the row it creates; it selects
+            # An INSERT writes the customer onto the row it creates; it selects
             # nothing, so there is nothing for it to leak.
             if _INSERT_STATEMENT.match(statement):
                 continue
             lowered = statement.lower()
-            if any(table in lowered for table in TENANT_SCOPED_TABLES):
+            if any(table in lowered for table in CUSTOMER_SCOPED_TABLES):
                 offenders.append(name)
                 break
 
     assert offenders == [], (
-        "these queries read or write a tenant-scoped table without a tenant; add "
+        "these queries read or write a customer-scoped table without a customer; add "
         f"one or declare the query in UNSCOPED_BY_DESIGN with a reason: {offenders}"
     )
 

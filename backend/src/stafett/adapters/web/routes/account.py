@@ -13,7 +13,7 @@ from stafett.adapters.web.routes._shared import (
     _check_csrf,
     _render,
     _require_operator,
-    current_tenant,
+    current_customer,
     router,
 )
 from stafett.adapters.web.session import is_staff, log_out, operator_name
@@ -61,7 +61,7 @@ async def delete_account(
             )
         )
 
-    await plane.accounts.delete_account(current_tenant(request))
+    await plane.accounts.delete_account(current_customer(request))
     log_out(request)
     return RedirectResponse("/login", status_code=status.HTTP_303_SEE_OTHER)
 

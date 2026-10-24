@@ -1,10 +1,10 @@
 """Customer accounts and passwordless (magic-link) login.
 
-An account is an email address that owns exactly one tenant. Signing up and
+An account is an email address that owns exactly one customer. Signing up and
 signing in are the same act: an address is given a single-use link, and
-redeeming it either logs the existing account in or mints a tenant for a new
+redeeming it either logs the existing account in or mints a customer for a new
 one. Nothing is created before the link is redeemed, so an unverified address
-can never own a tenant.
+can never own a customer.
 
 Only the SHA-256 digest of a login secret is stored: a
 leaked table yields nothing that can be redeemed. The secret exists in the
@@ -24,8 +24,8 @@ from uuid import UUID, uuid4
 
 from stafett.domain.auth import digest_secret
 from stafett.domain.clock import utcnow
+from stafett.domain.customers import CustomerId, new_customer_id
 from stafett.domain.email import EmailAddress
-from stafett.domain.tenants import TenantId, new_tenant_id
 
 AccountId = NewType("AccountId", UUID)
 LoginTokenId = NewType("LoginTokenId", UUID)
@@ -48,7 +48,7 @@ DEFAULT_LOGIN_INTERVAL = timedelta(minutes=1)
 # How long a self-service delete stays soft before the account row is purged
 # for good. Long enough that deleting and immediately signing up again cannot
 # be used to cycle the free plan's monthly allowance (ADR 0002): for 30 days
-# the email is simply locked out, with its tenant_id and usage untouched. Only
+# the email is simply locked out, with its customer_id and usage untouched. Only
 # after that window does the row disappear and the address become free to sign
 # up fresh.
 ACCOUNT_DELETE_RETENTION = timedelta(days=30)
@@ -66,17 +66,17 @@ def new_login_token_id() -> LoginTokenId:
 class Account:
     id: AccountId
     email: EmailAddress
-    tenant_id: TenantId
+    customer_id: CustomerId
     created_at: datetime
     last_login_at: datetime | None = None
     # Sessions issued at or before this instant are dead. ``None`` means the
     # account has never signed out everywhere. This is what makes a signed
     # cookie revocable without a server-side session store.
     sessions_valid_from: datetime | None = None
-    # Set by a self-service delete. The row, its ``tenant_id``, and everything
-    # billed against that tenant are kept rather than removed: deleting the row
+    # Set by a self-service delete. The row, its ``customer_id``, and everything
+    # billed against that customer are kept rather than removed: deleting the row
     # outright would let the same address sign up again and mint a fresh
-    # tenant with a fresh free-plan allowance, resetting usage that must not
+    # customer with a fresh free-plan allowance, resetting usage that must not
     # reset (ADR 0002). A deleted account can never log in or sign up again.
     deleted_at: datetime | None = None
 
@@ -132,11 +132,13 @@ class AccountRepository(Protocol):
 
     async def touch_login(self, account_id: AccountId, at: datetime) -> None: ...
 
-    async def sessions_valid_from(self, tenant_id: TenantId) -> datetime | None: ...
+    async def sessions_valid_from(self, customer_id: CustomerId) -> datetime | None: ...
 
-    async def invalidate_sessions(self, tenant_id: TenantId, at: datetime) -> None: ...
+    async def invalidate_sessions(
+        self, customer_id: CustomerId, at: datetime
+    ) -> None: ...
 
-    async def mark_deleted(self, tenant_id: TenantId, at: datetime) -> None: ...
+    async def mark_deleted(self, customer_id: CustomerId, at: datetime) -> None: ...
 
     async def purge_deleted_before(self, cutoff: datetime) -> None: ...
 
@@ -204,7 +206,7 @@ class AccountService:
         return IssuedLogin(token=token, secret=secret, is_new_account=account is None)
 
     async def session_is_current(
-        self, tenant_id: TenantId, issued_at: datetime
+        self, customer_id: CustomerId, issued_at: datetime
     ) -> bool:
         """Whether a session minted at ``issued_at`` is still honoured.
 
@@ -213,11 +215,11 @@ class AccountService:
         sign-out would otherwise survive it — which is exactly the second that
         matters when somebody signs out because they think they were phished.
         """
-        cutoff = await self.accounts.sessions_valid_from(tenant_id)
+        cutoff = await self.accounts.sessions_valid_from(customer_id)
         return cutoff is None or issued_at > cutoff
 
-    async def sign_out_everywhere(self, tenant_id: TenantId) -> None:
-        await self.accounts.invalidate_sessions(tenant_id, utcnow())
+    async def sign_out_everywhere(self, customer_id: CustomerId) -> None:
+        await self.accounts.invalidate_sessions(customer_id, utcnow())
 
     async def redeem(self, secret: str) -> Account | None:
         """Consume a link secret and return the account it logs in.
@@ -255,12 +257,12 @@ class AccountService:
             return None
 
         # First successful login is the sign-up. ``ensure`` returns the stored
-        # row, so two links redeemed at once still yield one tenant.
+        # row, so two links redeemed at once still yield one customer.
         return await self.accounts.ensure(
             Account(
                 id=new_account_id(),
                 email=token.email,
-                tenant_id=new_tenant_id(),
+                customer_id=new_customer_id(),
                 created_at=now,
                 last_login_at=now,
             )
@@ -286,20 +288,20 @@ class AccountService:
             Account(
                 id=new_account_id(),
                 email=email,
-                tenant_id=new_tenant_id(),
+                customer_id=new_customer_id(),
                 created_at=now,
                 last_login_at=now,
             )
         )
 
-    async def delete_account(self, tenant_id: TenantId) -> None:
-        """Deactivate the account behind ``tenant_id`` (a light delete).
+    async def delete_account(self, customer_id: CustomerId) -> None:
+        """Deactivate the account behind ``customer_id`` (a light delete).
 
         Kills every session and permanently blocks the email from logging in
-        or signing up again. The account row, its ``tenant_id``, and the
+        or signing up again. The account row, its ``customer_id``, and the
         usage keyed on it are left in place on purpose — see
         ``Account.deleted_at``.
         """
         now = utcnow()
-        await self.accounts.invalidate_sessions(tenant_id, now)
-        await self.accounts.mark_deleted(tenant_id, now)
+        await self.accounts.invalidate_sessions(customer_id, now)
+        await self.accounts.mark_deleted(customer_id, now)

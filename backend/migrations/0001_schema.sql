@@ -1,5 +1,6 @@
--- The portal's schema (stafett.dev): accounts, login links, and auth
--- attempts. Pre-alpha: one file, applied once.
+-- The portal's schema (stafett.dev): accounts, login links, auth attempts,
+-- license keys, and the usage installs report. Pre-alpha: one file, applied
+-- once. The model is notes/self-host-model.md, "Portal".
 --
 -- Customer installs never run this. Their data plane is pgqueuer's own
 -- schema, installed and upgraded by `pgq upgrade` (ADR 0004).
@@ -9,9 +10,9 @@
 -- edit this file in place and wipe the local DB rather than appending a
 -- numbered fix-up (see AGENTS.md).
 
--- Customer accounts (ADR 0008). One email owns exactly one tenant; the row is
--- created only when a login link is redeemed, so an unverified address never
--- owns a tenant. Email is stored already lower-cased by the domain, so the
+-- Customer accounts (ADR 0008). One email owns exactly one customer; the row
+-- is created only when a login link is redeemed, so an unverified address
+-- never owns a customer. Email is stored already lower-cased by the domain, so the
 -- unique index is on the column itself rather than an expression.
 CREATE TABLE stafett_accounts (
     id UUID PRIMARY KEY,
@@ -23,7 +24,7 @@ CREATE TABLE stafett_accounts (
         CHECK (char_length(email) BETWEEN 3 AND 254)
         CONSTRAINT stafett_accounts_email_lowercase_check
         CHECK (email = lower(email)),
-    tenant_id TEXT NOT NULL,
+    customer_id TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL,
     last_login_at TIMESTAMPTZ,
     -- Sessions issued at or before this instant are refused (ADR 0008). This
@@ -31,10 +32,10 @@ CREATE TABLE stafett_accounts (
     -- session store: logging out stamps it, and the freshness middleware reads
     -- it on every authenticated request.
     sessions_valid_from TIMESTAMPTZ,
-    -- Set by a self-service delete. The row (and its tenant_id, and the usage
-    -- keyed on that tenant_id) is kept for 30 days rather than
+    -- Set by a self-service delete. The row (and its customer_id, and the
+    -- usage keyed on that customer_id) is kept for 30 days rather than
     -- removed immediately: deleting it outright would let the same email sign
-    -- up again straight away and land a fresh tenant with a fresh free-plan
+    -- up again straight away and land a fresh customer with a fresh free-plan
     -- allowance, which is exactly the loop a delete button must not offer. A
     -- non-null value blocks every login and sign-up for this email. The row
     -- is hard-deleted once 30 days pass (domain/accounts.py ACCOUNT_DELETE_RETENTION).
@@ -43,7 +44,7 @@ CREATE TABLE stafett_accounts (
 
 CREATE UNIQUE INDEX stafett_accounts_email_idx ON stafett_accounts (email);
 
-CREATE UNIQUE INDEX stafett_accounts_tenant_idx ON stafett_accounts (tenant_id);
+CREATE UNIQUE INDEX stafett_accounts_customer_idx ON stafett_accounts (customer_id);
 
 -- Serves the retention sweep (purge_deleted_before): partial, since almost
 -- every row has a null deleted_at and a full index would just carry dead
@@ -97,3 +98,64 @@ CREATE INDEX stafett_auth_attempts_lookup_idx
 -- Serves the opportunistic sweep.
 CREATE INDEX stafett_auth_attempts_sweep_idx
     ON stafett_auth_attempts (created_at);
+
+-- License keys (ADR 0002). The key itself is a signed JWT shown once and
+-- never stored: this row is its metadata, and `id` is the token's `jti`.
+-- Revoked, never deleted, so a usage bucket can always name its key.
+CREATE TABLE stafett_license_keys (
+    id UUID PRIMARY KEY,
+    -- Copied into the token as `sub`. No foreign key: an account row is
+    -- purged 30 days after a delete, and its keys' history outlives it.
+    customer_id TEXT NOT NULL,
+    name TEXT NOT NULL
+        CONSTRAINT stafett_license_keys_name_check
+        CHECK (char_length(name) BETWEEN 1 AND 80),
+    issued_at TIMESTAMPTZ NOT NULL,
+    revoked_at TIMESTAMPTZ,
+    -- When the report endpoint last accepted this key.
+    last_report_at TIMESTAMPTZ,
+    -- Which of our signing keys signed it, so a rotation can find the keys
+    -- still on the old one.
+    signing_kid TEXT NOT NULL
+);
+
+-- Serves the keys page, which lists one customer's keys newest first.
+CREATE INDEX stafett_license_keys_customer_idx
+    ON stafett_license_keys (customer_id, issued_at DESC);
+
+-- Usage installs report, one row per key per 5-minute bucket (model doc,
+-- "Usage buckets"). Each report carries running totals, and the upsert keeps
+-- the GREATEST per counter, so a resend or a stale lower total never
+-- decreases a count. Hours, days, and months are aggregates at query time.
+CREATE TABLE stafett_usage_buckets (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    -- Copied from the verified key's row at insert, never taken from the
+    -- request body. A key never changes customer, so the copy cannot go stale.
+    customer_id TEXT NOT NULL,
+    license_id UUID NOT NULL REFERENCES stafett_license_keys (id),
+    -- UTC, aligned to 5 minutes from 2000-01-01 (date_bin). The endpoint
+    -- rejects anything else with 422.
+    bucket_start TIMESTAMPTZ NOT NULL,
+    -- attempts = delivered + retried + dead is a check on the report, not a
+    -- stored column.
+    attempts BIGINT NOT NULL
+        CONSTRAINT stafett_usage_buckets_attempts_check CHECK (attempts >= 0),
+    delivered BIGINT NOT NULL
+        CONSTRAINT stafett_usage_buckets_delivered_check CHECK (delivered >= 0),
+    retried BIGINT NOT NULL
+        CONSTRAINT stafett_usage_buckets_retried_check CHECK (retried >= 0),
+    dead BIGINT NOT NULL
+        CONSTRAINT stafett_usage_buckets_dead_check CHECK (dead >= 0),
+    -- Request body bytes put on the wire, so a retried body counts again.
+    delivered_bytes BIGINT NOT NULL
+        CONSTRAINT stafett_usage_buckets_bytes_check CHECK (delivered_bytes >= 0),
+    received_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- The upsert arbiter, and it covers per-key charts.
+    CONSTRAINT stafett_usage_buckets_license_bucket_key
+        UNIQUE (license_id, bucket_start)
+);
+
+-- Per-customer charts and the operator overview. Every per-customer query
+-- filters on customer_id (tests/test_security_invariants.py).
+CREATE INDEX stafett_usage_buckets_customer_idx
+    ON stafett_usage_buckets (customer_id, bucket_start);
