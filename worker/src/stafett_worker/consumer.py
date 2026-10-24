@@ -13,12 +13,10 @@ from stafett_worker.jobs import DELIVERY_ENTRYPOINT
 _log = logging.getLogger(__name__)
 
 
-def register_delivery(
-    pgqueuer: PgQueuer, deliverer: Deliverer, *, concurrency: int = 0
-) -> None:
-    @pgqueuer.entrypoint(
-        DELIVERY_ENTRYPOINT, on_failure="hold", concurrency_limit=concurrency
-    )
+def register_delivery(pgqueuer: PgQueuer, deliverer: Deliverer) -> None:
+    # No concurrency_limit: pgqueuer enforces that one across every replica,
+    # so it would cap the whole install. The per-process cap is set on run().
+    @pgqueuer.entrypoint(DELIVERY_ENTRYPOINT, on_failure="hold")
     async def deliver(job: Job) -> None:
         if job.payload is None:
             raise DeliveryDeadError("missing envelope")

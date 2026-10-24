@@ -73,14 +73,16 @@ def create_worker_app(settings: WorkerSettings) -> FastAPI:
                 channel=ENGINE.channel,
                 queries=engine_queries(connection),
             )
-            register_delivery(
-                pgqueuer,
-                build_deliverer(settings, client),
-                concurrency=settings.concurrency,
-            )
+            register_delivery(pgqueuer, build_deliverer(settings, client))
 
             consumer = asyncio.create_task(
-                pgqueuer.qm.run(dequeue_timeout=DEQUEUE_TIMEOUT)
+                pgqueuer.qm.run(
+                    dequeue_timeout=DEQUEUE_TIMEOUT,
+                    # Caps this process's picked jobs, so replicas add capacity.
+                    # pgqueuer requires the cap to be at least twice the batch.
+                    max_concurrent_tasks=settings.concurrency,
+                    batch_size=settings.concurrency // 2,
+                )
             )
             # /healthz reports a dead consumer, so the orchestrator restarts
             # a process that still answers HTTP but no longer delivers.

@@ -11,7 +11,7 @@ import asyncio
 import socket
 import time
 from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass, field
 
 import asyncpg
@@ -30,6 +30,7 @@ from stafett_worker.settings import WorkerSettings
 SECRET = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"
 MAX_ATTEMPTS = 2
 SETTLE_SECONDS = 30.0
+PICKUP_SECONDS = 5.0
 
 
 @dataclass(slots=True)
@@ -45,6 +46,10 @@ class Receiver:
     statuses: list[int] = field(default_factory=list)
     deliveries: list[Delivery] = field(default_factory=list)
     webhook: Webhook = field(default_factory=lambda: Webhook(SECRET))
+    # Set, each request waits for it before answering, so a test can count
+    # how many deliveries are in flight at once.
+    hold: asyncio.Event | None = None
+    in_flight: int = 0
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -58,6 +63,10 @@ class Receiver:
         headers = {name.decode(): value.decode() for name, value in scope["headers"]}
         self.webhook.verify(body.decode(), headers)
         self.deliveries.append(Delivery(headers["webhook-id"], orjson.loads(body)))
+        if self.hold is not None:
+            self.in_flight += 1
+            await self.hold.wait()
+            self.in_flight -= 1
         status = self.statuses.pop(0) if self.statuses else 204
         await send({"type": "http.response.start", "status": status, "headers": []})
         await send({"type": "http.response.body", "body": b""})
@@ -81,7 +90,9 @@ async def receiver() -> AsyncIterator[tuple[Receiver, str]]:
         sock.close()
 
 
-def settings(role: str, dsn: str, *, retry_delay: float = 0.1) -> WorkerSettings:
+def settings(
+    role: str, dsn: str, *, retry_delay: float = 0.1, concurrency: int = 10
+) -> WorkerSettings:
     return WorkerSettings.model_validate(
         {
             "STAFETT_ROLE": role,
@@ -90,6 +101,7 @@ def settings(role: str, dsn: str, *, retry_delay: float = 0.1) -> WorkerSettings
             "STAFETT_MAX_DELIVERY_ATTEMPTS": MAX_ATTEMPTS,
             "STAFETT_RETRY_INITIAL_DELAY_SECONDS": retry_delay,
             "STAFETT_RETRY_MAX_DELAY_SECONDS": retry_delay,
+            "STAFETT_CONCURRENCY": concurrency,
         }
     )
 
@@ -107,8 +119,12 @@ async def api(dsn: str) -> AsyncIterator[httpx2.AsyncClient]:
 
 
 @asynccontextmanager
-async def running_worker(dsn: str, *, retry_delay: float = 0.1) -> AsyncIterator[None]:
-    app = create_app(settings("worker", dsn, retry_delay=retry_delay))
+async def running_worker(
+    dsn: str, *, retry_delay: float = 0.1, concurrency: int = 10
+) -> AsyncIterator[None]:
+    app = create_app(
+        settings("worker", dsn, retry_delay=retry_delay, concurrency=concurrency)
+    )
     async with app.router.lifespan_context(app):
         yield
 
@@ -238,3 +254,39 @@ async def test_a_retry_waits_out_its_backoff(
         await connection.close()
     assert 50 < wait.total_seconds() <= 60
     assert len(hook.deliveries) == 1
+
+
+async def until(
+    condition: Callable[[], bool], *, within: float = SETTLE_SECONDS
+) -> None:
+    deadline = time.monotonic() + within
+    while not condition():
+        assert time.monotonic() < deadline
+        await asyncio.sleep(0.05)
+
+
+async def test_concurrency_caps_each_worker_not_the_install(
+    api: httpx2.AsyncClient, receiver: tuple[Receiver, str], dsn: str
+) -> None:
+    hook, url = receiver
+    hook.hold = asyncio.Event()
+    for _ in range(6):
+        await api.post("/enqueue", json={"url": url})
+
+    async with AsyncExitStack() as stack:
+        # Each worker's shutdown waits for its in-flight requests, so the hold
+        # is released before it, pass or fail (the stack unwinds in reverse).
+        await stack.enter_async_context(running_worker(dsn, concurrency=2))
+        stack.callback(hook.hold.set)
+        await until(lambda: hook.in_flight == 2, within=PICKUP_SECONDS)
+        await asyncio.sleep(0.5)
+        assert hook.in_flight == 2
+
+        # A second replica adds its own capacity rather than sharing one cap.
+        await stack.enter_async_context(running_worker(dsn, concurrency=2))
+        stack.callback(hook.hold.set)
+        # Well under pgqueuer's 30 s stale-job re-pick, which would let a
+        # second worker in even under a cap shared by the whole install.
+        await until(lambda: hook.in_flight == 4, within=PICKUP_SECONDS)
+        hook.hold.set()
+        await until(lambda: len(hook.deliveries) == 6)

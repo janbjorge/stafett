@@ -202,6 +202,10 @@ API, envelope, job store, consumer, reasons, header policy, and settings:
   `worker/tests/test_end_to_end_pg.py` (success, retry→DLQ→replay, backoff,
   unknown envelope version). Finding: a `requeue_jobs` replay is picked up
   on the 5 s dequeue poll, not at once.
+- [x] `STAFETT_CONCURRENCY` checked: pgqueuer's entrypoint
+  `concurrency_limit` is database-wide, so the worker now caps each process
+  with `max_concurrent_tasks` (minimum 2) and replicas add capacity.
+  Tested in `test_end_to_end_pg.py`.
 - [ ] Pooler latency.
 
 **Actions:**

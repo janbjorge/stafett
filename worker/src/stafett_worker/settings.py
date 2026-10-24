@@ -38,9 +38,11 @@ class WorkerSettings(BaseSettings):
 
     host: str = Field(default="0.0.0.0", validation_alias="STAFETT_HOST")
     port: int = Field(default=8000, ge=1, le=65535, validation_alias="STAFETT_PORT")
+    # Deliveries in flight in this process. pgqueuer dequeues in batches of
+    # half the cap, and a batch holds at least one job.
     concurrency: int = Field(
         default=10,
-        ge=1,
+        ge=2,
         validation_alias="STAFETT_CONCURRENCY",
     )
 

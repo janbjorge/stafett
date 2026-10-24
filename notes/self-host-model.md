@@ -111,9 +111,10 @@ Open:
   yet; there is no migration runner.
 - **A dead consumer.** A worker pod's `/healthz` answers `503` when the
   delivery loop has stopped, so liveness probes (E6) must point at it.
-- **Concurrency across replicas.** `STAFETT_CONCURRENCY` is per worker
-  process (assumed, not yet checked in pgqueuer), so one receiver can see
-  replicas × concurrency requests at once.
+- **Concurrency across replicas.** `STAFETT_CONCURRENCY` (minimum 2) is
+  per worker process: pgqueuer's `max_concurrent_tasks`, not the
+  entrypoint's `concurrency_limit`, which pgqueuer enforces across every
+  replica. One receiver can see replicas × concurrency requests at once.
 - **Replica count in the report (E3).** Heartbeats should carry the role,
   so the report counts API and worker replicas separately.
 
