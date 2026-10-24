@@ -62,8 +62,11 @@ tokens, auth attempts, `stafett_license_keys`, `stafett_usage_buckets`.
 `TenantId` is `CustomerId` (`cus_…`). The new tables have no code yet (E5).
 Site copy and `docs/` still describe the hosted product (E7).
 
-**Next action:** push (deploys the in-memory portal to Fly; nothing on it
-used the cut pages' data). Then finish E2: Postgres API tests, the
+**Fly (2026-10-24):** `deploy/fly.toml` and the CI deploy job are gone, so a
+push deploys nothing. The Fly app keeps running its last deploy until someone
+stops it.
+
+**Next action:** push. Then finish E2: Postgres API tests, the
 end-to-end test, and wiring `worker/` into pre-commit and CI.
 
 

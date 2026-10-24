@@ -10,4 +10,4 @@ queue.
 - `backend/`  — the HTTP server + delivery engine (Python, pgqueuer)
 - `docs/`     — public documentation
 - `notes/`    — internal strategy & planning (see notes/README.md)
-- `deploy/`   — Dockerfile, Fly.io config (`fly.toml`)
+- `deploy/`   — Dockerfile

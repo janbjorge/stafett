@@ -138,27 +138,6 @@ def test_the_control_plane_serves_robots_without_a_session() -> None:
     assert _client().get("/robots.txt").status_code == 200
 
 
-def test_the_preview_serves_both_origins_from_one_process() -> None:
-    """The site and the control plane share one in-memory Machine."""
-    from stafett.app import create_web_app, memory_control_app
-
-    # Built here rather than imported: the module-level app mapped its hosts
-    # from the environment at import time, before this test set it.
-    preview = create_web_app(control=memory_control_app, site=create_site_app())
-    client = TestClient(preview, follow_redirects=False)
-
-    def get(host: str, path: str) -> int:
-        return client.get(path, headers={"host": host}).status_code
-
-    site_host = "stafett.test"
-    assert get(site_host, "/") == 200
-    assert get(site_host, "/docs") == 200
-    assert get(site_host, "/health") == 200
-
-    assert get("app.stafett.test", "/") == 303
-    assert get("app.stafett.test", "/login") == 200
-
-
 def test_landing_explains_the_delivery_contract() -> None:
     """The landing page has to answer more than "what is this"."""
     body = _site().get("/").text.lower()

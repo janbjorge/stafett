@@ -344,7 +344,8 @@ needed, once E1 and E2 are green. The portal stays.
 - The control plane: login links, sessions, CSRF, auth attempts, and the
   operator password.
 - Accounts, email, and Logfire for the portal.
-- `hosts.py`, `deploy/fly.toml`, and the CI deploy job.
+- `hosts.py`. (`deploy/fly.toml` and the CI deploy job were removed
+  2026-10-24: nothing deploys until E6 decides how the portal ships.)
 
 **Out of scope:** retiring anything live.
 

@@ -373,11 +373,6 @@ site_app = create_site_app()
 # The web service: site and control plane in one process, split by host.
 web_app = create_web_app(control=control_app, site=site_app)
 
-# Preview on Fly without Postgres. State lives in this process only: auto-stop
-# or restart wipes accounts and sessions.
-memory_control_app = create_control_app(build_services())
-memory_web_app = create_web_app(control=memory_control_app, site=create_site_app())
-
 # Import time is the right moment for a gunicorn deployment: workers import
 # this module after they fork (ADR 0008). Only the apps this module serves get
 # instrumented — an app built by a factory elsewhere is a test or a demo, and
@@ -385,4 +380,3 @@ memory_web_app = create_web_app(control=memory_control_app, site=create_site_app
 if configure_observability(service_name=API_SERVICE_NAME):
     instrument_app(control_app)
     instrument_app(site_app)
-    instrument_app(memory_control_app)
