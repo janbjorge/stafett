@@ -11,4 +11,3 @@ queue.
 - `docs/`     — public documentation
 - `notes/`    — internal strategy & planning (see notes/README.md)
 - `deploy/`   — Dockerfile, Fly.io config (`fly.toml`)
-- `examples/` — runnable example apps
