@@ -66,7 +66,11 @@ Site copy and `docs/` still describe the hosted product (E7).
 push deploys nothing. The Fly app keeps running its last deploy until someone
 stops it.
 
-**Next action:** push. Then finish E2: Postgres API tests, the
+**E1 (2026-10-24):** all actions done. The codec finding is closed: the
+portal's orjson `json`/`jsonb` codec is removed (no portal JSON columns),
+and ADR 0007 rule 13 now forbids one. CI passed on `ded23a1`; gate ticked.
+
+**Next action:** finish E2: Postgres API tests, the
 end-to-end test, and wiring `worker/` into pre-commit and CI.
 
 
@@ -81,7 +85,7 @@ The epics' "Done when" lines are the gates. Tick an epic here when its done
 criteria hold, with the date and the commit.
 
 - [ ] E0 Decide and freeze
-- [ ] E1 Data plane schema (`pgq upgrade`)
+- [x] E1 Data plane schema (`pgq upgrade`), 2026-10-24, CI green at `ded23a1`
 
 
 - [ ] E2 Worker: enqueue API and delivery

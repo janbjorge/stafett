@@ -68,8 +68,10 @@ its own sake.
 12. **`httpx2` for all HTTP**, production and tests. One pooled
     `AsyncClient` per process, never one per job. TLS uses the system trust
     store through `truststore`.
-13. **`orjson` for Stafett-owned JSON.** asyncpg connections install orjson
-    codecs for `json` and `jsonb`. No stdlib `json` on these paths.
+13. **`orjson` for Stafett-owned JSON.** No stdlib `json` on these paths.
+    asyncpg connections carry no `json` or `jsonb` codec: pgqueuer passes
+    JSON to asyncpg already encoded as text, and a codec would encode it
+    again, storing `headers` as a JSON string that `pgq failed` cannot read.
 14. **Postgres tests run on real Postgres** through testcontainers: one
     session container, a migrated template database, a clone per test. No
     environment-variable escape hatch. Warnings are errors in the suite.

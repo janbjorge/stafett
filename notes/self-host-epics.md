@@ -164,10 +164,12 @@ tables are created.
     channels stay separate.
   - A stock pgqueuer worker runs a job from `Queries.enqueue`; `pgq failed`,
     `pgq requeue`, and `pgq stale` work against the schema.
-- [ ] Finding for E2: Stafett's orjson jsonb codec (`open_connection`,
+- [x] Finding for E2: Stafett's orjson jsonb codec (`open_connection`,
   `open_pool`) double-encodes the JSON text pgqueuer passes for `headers`,
   so the row stores the JSON string `"null"` and `pgq failed` fails to
   parse it. Connections handed to pgqueuer must not carry that codec.
+  Resolved: `worker/` connects without one, and the portal codec is gone
+  (no portal table has a JSON column). ADR 0007 rule 13 records it.
 
 **Done when:** the tests above pass in CI.
 

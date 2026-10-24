@@ -47,11 +47,12 @@ async def pgq(dsn: str, *args: str) -> tuple[int, str]:
 
 @asynccontextmanager
 async def pgqueuer_connection(dsn: str) -> AsyncIterator[asyncpg.Connection]:
-    """A connection without Stafett's orjson codecs.
+    """A plain connection, never one with a JSON codec.
 
-    pgqueuer hands asyncpg JSON already encoded as text; the jsonb codec in
-    ``open_connection`` would encode it again and store headers as a JSON
-    string, which ``pgq failed`` then cannot read.
+    pgqueuer hands asyncpg JSON already encoded as text; a jsonb codec would
+    encode it again and store headers as a JSON string, which ``pgq failed``
+    then cannot read. Kept apart from the portal's ``open_connection`` so
+    these tests move to ``worker/tests/`` unchanged.
     """
     connection = await asyncpg.connect(dsn)
     try:
