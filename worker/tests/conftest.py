@@ -148,6 +148,18 @@ async def dsn(template_db: str) -> AsyncIterator[str]:
 
 
 @pytest_asyncio.fixture
+async def empty_dsn(postgres_container: str) -> AsyncIterator[str]:
+    name = f"empty_{uuid.uuid4().hex}"
+    admin = await asyncpg.connect(dsn_for(postgres_container, "postgres"))
+    try:
+        await admin.execute(f"CREATE DATABASE {name}")
+        yield dsn_for(postgres_container, name)
+    finally:
+        await admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+        await admin.close()
+
+
+@pytest_asyncio.fixture
 async def pool(dsn: str) -> AsyncIterator[asyncpg.Pool]:
     async with asyncpg.create_pool(dsn, min_size=1, max_size=4) as created:
         yield created

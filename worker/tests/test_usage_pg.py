@@ -2,35 +2,20 @@
 
 from __future__ import annotations
 
-import uuid
-from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 
 import asyncpg
 import pytest
-import pytest_asyncio
 
 from stafett_worker.policy import Disposition, Failure, Outcome
 from stafett_worker.schema import SetupRequiredError, require_setup, setup
 from stafett_worker.settings import Role
 from stafett_worker.usage import Heartbeat, UsageMeter, bucket_start
-from tests.conftest import dsn_for, pgq
+from tests.conftest import pgq
 
 DELIVERED = Outcome(Disposition.delivered, status_code=204, sent_bytes=100)
 RETRIED = Outcome(Disposition.retry, status_code=503, sent_bytes=100)
 DEAD = Outcome(Disposition.dead, failure=Failure.connect_error)
-
-
-@pytest_asyncio.fixture
-async def empty_dsn(postgres_container: str) -> AsyncIterator[str]:
-    name = f"empty_{uuid.uuid4().hex}"
-    admin = await asyncpg.connect(dsn_for(postgres_container, "postgres"))
-    try:
-        await admin.execute(f"CREATE DATABASE {name}")
-        yield dsn_for(postgres_container, name)
-    finally:
-        await admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
-        await admin.close()
 
 
 async def usage_rows(pool: asyncpg.Pool) -> list[asyncpg.Record]:

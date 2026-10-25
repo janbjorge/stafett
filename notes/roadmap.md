@@ -86,6 +86,16 @@ policy is `worker/.../policy.py`, checked by `tests/test_architecture.py`;
 AGENTS.md is 85 lines. Numbers and gaps are in the ES status block. Open
 gap: the portal's in-memory repositories stay until E5 reshapes accounts.
 
+**Test audit (2026-10-25):** CI runs every test file in both packages
+(portal 275, worker 109 on `92b5830`, none skipped; Postgres tests run in
+Docker on the runner). 46 deliberate breaks of core behaviour, one at a
+time: 43 caught, 1 equivalent (single-use login links are also enforced by
+the store's `consumed_at IS NULL`), 2 real holes, now closed with tests:
+a forged CSRF token was never tested as refused (`portal/tests/test_csrf.py`),
+and cancel of a started or dead job was untested (`test_api_pg.py`). The
+`stafett-worker` command now has tests (`test_cli_pg.py`). Not in CI: any
+Docker image build (portal `deploy/Dockerfile`; the worker image is E6).
+
 **Next action:** E6 (packaging) or E5 (portal).
 
 

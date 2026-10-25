@@ -195,3 +195,34 @@ async def test_cancel_turns_a_queued_job_canceled(
 async def test_an_unknown_job_is_404(api: httpx2.AsyncClient, method: str) -> None:
     response = await api.request(method, "/jobs/987654321")
     assert response.status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("engine_status", "shown"),
+    [("picked", "delivering"), ("failed", "dead")],
+)
+async def test_cancel_leaves_a_started_job_alone(
+    api: httpx2.AsyncClient, dsn: str, engine_status: str, shown: str
+) -> None:
+    # Delivery started or the job is in the DLQ: cancel must not touch it,
+    # or a dead job would lose its replay.
+    enqueued = (await api.post("/enqueue", json={"url": URL})).json()
+    connection = await asyncpg.connect(dsn)
+    try:
+        await connection.execute(
+            """
+            UPDATE stafett.pgqueuer SET status = $1::stafett.pgqueuer_status
+            WHERE id = $2
+            """,
+            engine_status,
+            enqueued["id"],
+        )
+    finally:
+        await connection.close()
+
+    cancel = await api.delete(enqueued["status_url"])
+
+    assert cancel.status_code == 204
+    assert len(await committed_rows(dsn)) == 1
+    status = (await api.get(enqueued["status_url"])).json()
+    assert status["status"] == shown
