@@ -22,32 +22,6 @@ async def landing(request: Request) -> HTMLResponse:
     return await _render(request, "landing.html", with_csrf=False)
 
 
-@public_router.get("/about")
-async def about(request: Request) -> HTMLResponse:
-    return await _render(request, "about.html", with_csrf=False)
-
-
-@public_router.get("/abuse")
-async def abuse(request: Request) -> HTMLResponse:
-    """Where the delivery User-Agent points (ADR 0005).
-
-    A destination operator reaching this page is not a customer and may be
-    having a bad day, so it stays reachable without a session and says what to
-    send us and how to stop the traffic themselves.
-    """
-    return await _render(request, "abuse.html", with_csrf=False)
-
-
-@public_router.get("/terms")
-async def terms(request: Request) -> HTMLResponse:
-    return await _render(request, "terms.html", with_csrf=False)
-
-
-@public_router.get("/privacy")
-async def privacy(request: Request) -> HTMLResponse:
-    return await _render(request, "privacy.html", with_csrf=False)
-
-
 @public_router.get("/llms.txt")
 async def llms_txt() -> PlainTextResponse:
     """Index for agents reading the site, per the llmstxt.org convention.

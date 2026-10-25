@@ -12,7 +12,7 @@ Stafett answers on three hostnames (ADR 0008):
 
 | Host | Serves |
 | --- | --- |
-| `stafett.dev` | landing, about, pricing, legal, `/docs`, `llms.txt` |
+| `stafett.dev` | landing, `/docs`, `llms.txt` |
 | `app.stafett.dev` | control plane at the root: `/`, `/jobs`, `/dlq`, `/tokens`, `/profile`, `/login` |
 | `api.stafett.dev` | `/enqueue`, `/jobs/{id}`, `/health`, `/openapi.json`, `/api-docs` |
 

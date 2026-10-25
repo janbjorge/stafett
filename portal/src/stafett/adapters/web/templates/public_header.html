@@ -1,13 +1,9 @@
 <header class="site-header">
   <a class="brand" href="/">STAFETT</a>
   <nav class="site-nav" aria-label="Public navigation">
-    {# Docs first: the product is an API, so Quickstart is the real front door.
-       About follows. Abuse/Terms/Privacy are duty pages rather than
-       destinations, so they live in the page footer (public_footer.html)
-       instead of competing with real destinations here. #}
+    {# Docs first: the product is an API, so Quickstart is the real front door. #}
     <a href="/docs/getting-started">Quickstart</a>
     <a href="/docs/api-reference">API reference</a>
-    <a href="/about">About</a>
     {# The control plane is a different origin (ADR 0008), so this cannot be a
        root-relative path. #}
     <a class="btn small" href="{{ app_url() }}">Control plane</a>

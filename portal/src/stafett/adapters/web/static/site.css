@@ -103,19 +103,6 @@ a {
   letter-spacing: 0.14em;
 }
 
-.eyebrow-amber {
-  color: var(--amber);
-}
-.eyebrow-red {
-  color: var(--red);
-}
-.eyebrow-green {
-  color: var(--green);
-}
-.eyebrow-signal {
-  color: var(--signal);
-}
-
 .btn {
   font: 600 12px/1 var(--font-sans);
   padding: 10px 16px;
@@ -202,23 +189,6 @@ input:focus-visible {
   text-decoration: underline;
 }
 
-.site-footer {
-  display: flex;
-  justify-content: center;
-  gap: 18px;
-  padding: 20px 24px 32px;
-  font: 500 11px/1 var(--font-sans);
-}
-
-.site-footer a {
-  color: var(--muted);
-  text-decoration: none;
-}
-
-.site-footer a:hover {
-  text-decoration: underline;
-}
-
 /* ------------------------------------------------------------------- shell */
 
 .shell {
@@ -249,14 +219,6 @@ input:focus-visible {
   gap: 2px;
 }
 
-.navlabel {
-  font: 600 0.62rem/1 var(--font-sans);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--muted);
-  margin: 14px 0 6px;
-}
-
 .navitem {
   font: 500 13px/1 var(--font-sans);
   padding: 9px 10px;
@@ -278,12 +240,6 @@ input:focus-visible {
   background: var(--tint-soft);
 }
 
-.nav-badge {
-  margin-left: auto;
-  font: 600 11px/1 var(--font-mono);
-  color: var(--red);
-}
-
 .sidebar-foot {
   margin-top: auto;
   font-size: 11px;
@@ -301,11 +257,6 @@ input:focus-visible {
 /* Re-establishes the main column's vertical rhythm inside a wrapper element.
  * The DLQ needs one form around both its header button and its table, and that
  * form would otherwise collapse the spacing into a single flex child. */
-.stack {
-  display: flex;
-  flex-direction: column;
-  gap: 28px;
-}
 
 .pagehead {
   display: flex;
@@ -328,373 +279,7 @@ input:focus-visible {
   letter-spacing: -0.02em;
 }
 
-.timestamp {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.backlink {
-  font-size: 11px;
-  color: var(--muted);
-  text-decoration: none;
-  align-self: flex-start;
-}
-
-.backlink:hover {
-  text-decoration: underline;
-}
-
-.section-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  margin-bottom: 10px;
-}
-
-.viewall {
-  font: 600 11px var(--font-sans);
-  color: var(--ink);
-  text-decoration: underline;
-}
-
-/* ------------------------------------------------------------ metric strip */
-
-.metrics {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  border: 1px solid var(--ink);
-}
-
-.metric {
-  padding: 20px 22px;
-  border-right: 1px solid var(--ink);
-  min-width: 0;
-}
-
-.metric:last-child {
-  border-right: none;
-}
-
-.metric-value {
-  font: 850 3rem/0.9 var(--font-sans);
-  letter-spacing: -0.04em;
-  margin-top: 8px;
-}
-
-.metric-value.amber {
-  color: var(--amber);
-}
-.metric-value.red {
-  color: var(--red);
-}
-.metric-value.green {
-  color: var(--green);
-}
-
-/* --------------------------------------------------------------- sparkline */
-
-.sparkline {
-  display: flex;
-  align-items: flex-end;
-  gap: 3px;
-  height: 48px;
-  border-bottom: 1px solid var(--line);
-}
-
-.sparkline .bar {
-  flex: 1;
-  background: var(--ink);
-  min-height: 1px;
-}
-
-/* The design fades the window's older end out rather than drawing every bar at
- * one weight, so the eye lands on the recent right-hand side. Opacity ramps
- * with recency across the twenty buckets the read model returns. */
-.sparkline .bar:nth-child(1) {
-  opacity: 0.15;
-}
-.sparkline .bar:nth-child(2) {
-  opacity: 0.17;
-}
-.sparkline .bar:nth-child(3) {
-  opacity: 0.2;
-}
-.sparkline .bar:nth-child(4) {
-  opacity: 0.22;
-}
-.sparkline .bar:nth-child(5) {
-  opacity: 0.24;
-}
-.sparkline .bar:nth-child(6) {
-  opacity: 0.27;
-}
-.sparkline .bar:nth-child(7) {
-  opacity: 0.29;
-}
-.sparkline .bar:nth-child(8) {
-  opacity: 0.31;
-}
-.sparkline .bar:nth-child(9) {
-  opacity: 0.34;
-}
-.sparkline .bar:nth-child(10) {
-  opacity: 0.36;
-}
-.sparkline .bar:nth-child(11) {
-  opacity: 0.39;
-}
-.sparkline .bar:nth-child(12) {
-  opacity: 0.41;
-}
-.sparkline .bar:nth-child(13) {
-  opacity: 0.43;
-}
-.sparkline .bar:nth-child(14) {
-  opacity: 0.46;
-}
-.sparkline .bar:nth-child(15) {
-  opacity: 0.48;
-}
-.sparkline .bar:nth-child(16) {
-  opacity: 0.5;
-}
-.sparkline .bar:nth-child(17) {
-  opacity: 0.53;
-}
-.sparkline .bar:nth-child(18) {
-  opacity: 0.55;
-}
-.sparkline .bar:nth-child(19) {
-  opacity: 0.58;
-}
-.sparkline .bar:nth-child(20) {
-  opacity: 0.6;
-}
-
-.sparkline .bar.now {
-  background: var(--signal);
-  opacity: 1;
-}
-
-/* Bar heights are classes rather than inline styles: `style-src 'self'` also
- * governs style attributes, so an inline height would be blocked. Steps of 5%
- * are indistinguishable at this size. */
-.bar-h-0 {
-  height: 0;
-}
-.bar-h-5 {
-  height: 5%;
-}
-.bar-h-10 {
-  height: 10%;
-}
-.bar-h-15 {
-  height: 15%;
-}
-.bar-h-20 {
-  height: 20%;
-}
-.bar-h-25 {
-  height: 25%;
-}
-.bar-h-30 {
-  height: 30%;
-}
-.bar-h-35 {
-  height: 35%;
-}
-.bar-h-40 {
-  height: 40%;
-}
-.bar-h-45 {
-  height: 45%;
-}
-.bar-h-50 {
-  height: 50%;
-}
-.bar-h-55 {
-  height: 55%;
-}
-.bar-h-60 {
-  height: 60%;
-}
-.bar-h-65 {
-  height: 65%;
-}
-.bar-h-70 {
-  height: 70%;
-}
-.bar-h-75 {
-  height: 75%;
-}
-.bar-h-80 {
-  height: 80%;
-}
-.bar-h-85 {
-  height: 85%;
-}
-.bar-h-90 {
-  height: 90%;
-}
-.bar-h-95 {
-  height: 95%;
-}
-.bar-h-100 {
-  height: 100%;
-}
-
-/* ------------------------------------------------------------ usage meter */
-
-/* Free-allowance meter on the billing page. Same constraint as the sparkline:
- * `style-src 'self'` governs style attributes, so the fill width is a class in
- * 5% steps rather than an inline percentage. */
-
-.meter {
-  height: 10px;
-  border: 1px solid var(--ink);
-  background: var(--paper);
-}
-
-.meter-fill {
-  height: 100%;
-  background: var(--ink);
-}
-
-.meter-w-0 {
-  width: 0;
-}
-.meter-w-5 {
-  width: 5%;
-}
-.meter-w-10 {
-  width: 10%;
-}
-.meter-w-15 {
-  width: 15%;
-}
-.meter-w-20 {
-  width: 20%;
-}
-.meter-w-25 {
-  width: 25%;
-}
-.meter-w-30 {
-  width: 30%;
-}
-.meter-w-35 {
-  width: 35%;
-}
-.meter-w-40 {
-  width: 40%;
-}
-.meter-w-45 {
-  width: 45%;
-}
-.meter-w-50 {
-  width: 50%;
-}
-.meter-w-55 {
-  width: 55%;
-}
-.meter-w-60 {
-  width: 60%;
-}
-.meter-w-65 {
-  width: 65%;
-}
-.meter-w-70 {
-  width: 70%;
-}
-.meter-w-75 {
-  width: 75%;
-}
-.meter-w-80 {
-  width: 80%;
-}
-.meter-w-85 {
-  width: 85%;
-}
-.meter-w-90 {
-  width: 90%;
-}
-.meter-w-95 {
-  width: 95%;
-}
-.meter-w-100 {
-  width: 100%;
-  /* The cap is a refusal, not a warning, so a full meter reads as the stop it
-   * is rather than as one more filled bar. */
-  background: var(--red);
-}
-
-/* --------------------------------------------------------- endpoint health */
-
-.endpoints {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  border: 1px solid var(--ink);
-  border-top: none;
-}
-
-.endpoint {
-  padding: 12px 16px;
-  border-top: 1px solid var(--ink);
-  border-right: 1px solid var(--line);
-  min-width: 0;
-}
-
-.endpoint:last-child {
-  border-right: none;
-}
-
-.endpoint-host {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.endpoint-stat {
-  font-size: 11px;
-  margin-top: 3px;
-}
-
-.endpoint-stat.green {
-  color: var(--green);
-}
-.endpoint-stat.amber {
-  color: var(--amber);
-}
-.endpoint-stat.red {
-  color: var(--red);
-}
-
-/* ------------------------------------------------------------------- facts */
-
-.facts {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  border: 1px solid var(--ink);
-}
-
-.fact {
-  padding: 14px 18px;
-  border-right: 1px solid var(--line);
-  min-width: 0;
-}
-
-.fact:last-child {
-  border-right: none;
-}
-
-.fact-value {
-  font-family: var(--font-mono);
-  font-size: 12.5px;
-  margin-top: 5px;
-  overflow-wrap: anywhere;
-}
+/* ----------------------------------------------------------------- notices */
 
 .notice {
   border: 1px solid var(--line);
@@ -706,7 +291,7 @@ input:focus-visible {
 
 /* A notice stacked directly above another notice or a form (e.g. the delete
  * account confirmation) has no flex gap between them — both are plain block
- * children of the same wrapping div, not siblings inside .main or .stack. */
+ * children of the same wrapping div, not siblings inside .main. */
 .notice + .notice,
 .notice + .create-row {
   margin-top: 14px;
@@ -740,170 +325,14 @@ td.mono {
   font-family: var(--font-mono);
 }
 
-.col-check {
-  width: 24px;
-}
-
-.rowlink {
-  font-size: 11px;
-  color: var(--ink);
-}
-
 /* Turns a table cell's own text into the row's link without reading as a link
  * until hover. Used where the design has no separate "view" column. */
-.cell-link {
-  color: var(--ink);
-  text-decoration: none;
-}
-
-.cell-link:hover {
-  text-decoration: underline;
-}
-
-.empty {
-  padding: 24px 12px;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.error-cell {
-  color: var(--red);
-}
 
 .muted {
   color: var(--muted);
 }
 
-/* ------------------------------------------------------------------ status */
-
-.status-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  display: inline-block;
-  margin-right: 7px;
-  background: currentColor;
-}
-
-.status-pill {
-  font: 600 0.64rem/1 var(--font-mono);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  padding: 4px 8px;
-  border: 1px solid currentColor;
-  display: inline-block;
-}
-
-.st-delivered {
-  color: var(--green);
-}
-.st-dead {
-  color: var(--red);
-}
-.st-retry,
-.st-retrying {
-  color: var(--amber);
-}
-.st-delivering {
-  color: var(--signal);
-}
-.st-queued {
-  color: var(--muted);
-}
-.st-canceled {
-  color: var(--muted);
-}
-
-/* ------------------------------------------------------------------- chips */
-
-.chips {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.chip {
-  font: 600 11px var(--font-mono);
-  padding: 6px 12px;
-  border: 1px solid var(--line);
-  color: var(--muted);
-  text-decoration: none;
-  cursor: pointer;
-  background: transparent;
-  border-radius: 0;
-}
-
-.chip.chip-retrying {
-  border-color: var(--amber);
-  color: var(--amber);
-}
-.chip.chip-dead {
-  border-color: var(--red);
-  color: var(--red);
-}
-.chip.chip-delivered {
-  border-color: var(--green);
-  color: var(--green);
-}
-.chip.chip-delivering {
-  border-color: var(--signal);
-  color: var(--signal);
-}
-
-.chip.active {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--paper);
-}
-
-/* -------------------------------------------------------------- pagination */
-
-.pagination {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.pagination .pages {
-  display: flex;
-  gap: 6px;
-}
-
-.pagination .page {
-  padding: 6px 10px;
-  border: 1px solid var(--ink);
-  color: var(--ink);
-  text-decoration: none;
-}
-
-.pagination .page.disabled {
-  border-color: var(--line);
-  color: var(--muted);
-  pointer-events: none;
-}
-
-/* ------------------------------------------------------------------ tokens */
-
-.reveal {
-  border: 1px solid var(--signal);
-  background: rgba(113, 112, 255, 0.08);
-  padding: 14px 16px;
-}
-
-.reveal-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-}
-
-.reveal-secret {
-  font-family: var(--font-mono);
-  font-size: 12.5px;
-  overflow-wrap: anywhere;
-}
+/* ------------------------------------------------------------------- forms */
 
 .create-row {
   display: flex;
@@ -969,16 +398,6 @@ td.mono {
   content: "◐ light mode";
 }
 
-.revoke {
-  color: var(--red);
-  font: 11px var(--font-sans);
-  cursor: pointer;
-  background: none;
-  border: none;
-  padding: 0;
-  text-decoration: underline;
-}
-
 .inline-form {
   display: inline;
 }
@@ -991,10 +410,6 @@ td.mono {
 
 .field-label {
   margin-bottom: 6px;
-}
-
-.search-input {
-  width: 260px;
 }
 
 .flash {
@@ -1209,12 +624,6 @@ td.mono {
 
 /* OpenAPI explorer page. Swagger UI ships its own layout, so this only supplies
    the outer gutter and the link back to the prose reference. */
-.explorer {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 24px 24px 48px;
-}
 
 .prose h1,
 .prose h2,
@@ -1290,14 +699,9 @@ td.mono {
     padding: 24px 20px 40px;
   }
 
-  .metrics,
-  .facts {
-    grid-template-columns: repeat(2, 1fr);
-  }
+  
 
-  .endpoints {
-    grid-template-columns: 1fr;
-  }
+  
 
   .cardgrid {
     grid-template-columns: 1fr;

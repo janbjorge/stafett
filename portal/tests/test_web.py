@@ -100,11 +100,22 @@ def test_landing_renders_without_a_session() -> None:
 def test_public_site_exposes_only_marketing_docs_and_health() -> None:
     client = _site()
 
-    for path in ("/", "/about", "/docs", "/docs/api-reference", "/health"):
+    for path in ("/", "/docs", "/docs/api-reference", "/health"):
         assert client.get(path).status_code == 200
 
-    # Everything with a session behind it lives elsewhere.
-    for path in ("/enqueue", "/api-docs", "/login", "/profile", "/pricing"):
+    # Everything with a session behind it lives elsewhere, and the hosted
+    # relay's about, abuse, and legal pages are gone (ES, 2026-10-25).
+    for path in (
+        "/enqueue",
+        "/api-docs",
+        "/login",
+        "/profile",
+        "/pricing",
+        "/about",
+        "/abuse",
+        "/terms",
+        "/privacy",
+    ):
         assert client.get(path).status_code == 404
 
     # The header links out to the control plane by absolute URL, because it is
@@ -119,7 +130,7 @@ def test_public_site_exposes_only_marketing_docs_and_health() -> None:
 def test_the_public_site_never_issues_a_cookie() -> None:
     """It carries no session middleware at all, so there is nothing to set."""
     client = _site()
-    for path in ("/", "/about", "/docs", "/health"):
+    for path in ("/", "/docs", "/health"):
         assert "set-cookie" not in client.get(path).headers, path
 
 
@@ -165,20 +176,9 @@ def test_landing_does_not_lead_with_the_storage_engine() -> None:
     assert "postgres" not in _site().get("/").text.lower()
 
 
-def test_about_renders_without_a_session() -> None:
-    response = _site().get("/about")
-    assert response.status_code == 200
-    body = response.text.lower()
-    # The page exists to explain the name and where the project comes from.
-    assert "relay" in body
-    assert "pgqueuer" in body
-    # at-least-once delivery has to be stated wherever we describe delivery
-    assert "at-least-once" in body
-
-
 def test_public_pages_share_the_compact_docs_header() -> None:
     client = _site()
-    for path in ("/", "/about", "/docs"):
+    for path in ("/", "/docs"):
         body = client.get(path).text
         assert '<header class="site-header">' in body
         assert '<a class="brand" href="/">STAFETT</a>' in body
@@ -187,11 +187,7 @@ def test_public_pages_share_the_compact_docs_header() -> None:
 
 
 def test_public_header_leads_with_the_docs() -> None:
-    """Order is deliberate: docs, then about, then account access.
-
-    Duty pages (abuse/terms/privacy) live in the footer, not this nav — see
-    public_footer.html.
-    """
+    """Order is deliberate: docs, then account access."""
     body = _site().get("/").text
     nav = body.split('<nav class="site-nav"', 1)[1].split("</nav>", 1)[0]
     positions = [
@@ -199,12 +195,10 @@ def test_public_header_leads_with_the_docs() -> None:
         for href in (
             "/docs/getting-started",
             "/docs/api-reference",
-            "/about",
             f"{APP_ORIGIN}/",
         )
     ]
     assert positions == sorted(positions), nav
-    assert 'href="/abuse"' not in nav
 
 
 def test_docs_index_is_stafett_documentation_not_swagger() -> None:

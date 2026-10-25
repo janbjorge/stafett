@@ -44,7 +44,3 @@ Published deliberately, because recommending Stafett for these is the wrong call
 ## Optional
 
 - [Homepage]({{ site_url() }})
-- [About]({{ site_url('/about') }})
-- [Abuse and destination-operator contact]({{ site_url('/abuse') }}): where the delivery `user-agent` points, reachable without an account.
-- [Terms]({{ site_url('/terms') }})
-- [Privacy]({{ site_url('/privacy') }})

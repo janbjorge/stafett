@@ -164,7 +164,7 @@ webhook-timestamp: 1785772800
 webhook-signature: v1,...
 stafett-hops: 0
 stafett-tenant: 9f24a0e7c31b5d08
-user-agent: Stafett/0.1.0 (+https://stafett.dev/abuse)
+user-agent: Stafett/0.1.0 (+https://stafett.dev)
 content-type: application/json
 ```
 
@@ -193,7 +193,7 @@ using them are rejected with `422`.
 
 ## Attribution
 
-Every delivery carries `user-agent: Stafett/<version> (+https://stafett.dev/abuse)`
+Every delivery carries `user-agent: Stafett/<version> (+https://stafett.dev)`
 and `stafett-tenant`, an opaque 16-character token that is stable for one
 account across jobs and retries. Together they let the receiving side identify
 the traffic, block a single account rather than all of Stafett, and quote
