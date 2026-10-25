@@ -290,7 +290,7 @@ reports usage without ever touching delivery.
 
 **Out of scope:** the portal side (E5) and any pricing.
 
-**Status (2026-10-24):** code and tests done, not yet through CI.
+**Status (2026-10-25):** done, CI green at `3359b53`.
 - `worker/` is one flat package, so the modules are
   `stafett_worker/licensing.py`, `usage.py`, `report.py`, and `schema.py`
   rather than `domain/` and `adapters/`.

@@ -73,14 +73,14 @@ and ADR 0007 rule 13 now forbids one. CI passed on `ded23a1`; gate ticked.
 **E2 (2026-10-24):** done, gate ticked at `5566d8f`. Transaction poolers
 are out of scope: `DATABASE_URL` must be a direct connection.
 
-**E3 (2026-10-24):** code and tests done, waiting on CI. Two decisions:
+**E3 (2026-10-25):** done, gate ticked at `3359b53`. Two decisions:
 `stafett-worker setup` creates Stafett's tables after pgqueuer's upgrade
 (ADR 0004 rule 10), and both roles need a valid key. No production signing
 key exists yet, so `stafett_worker/keys/` is empty and no real key verifies
-until E5 makes one.
+until E5 makes one (deferred, decided 2026-10-25).
 
-**Next action:** push E3, tick its gate when CI is green, then E5 (portal:
-register, keys, usage insight) or E6 (packaging).
+**Next action:** E5 (portal: register, keys, usage insight) or E6
+(packaging).
 
 
 **Open:** `notes/` holds pricing and competitive analysis. The repo is
@@ -98,7 +98,7 @@ criteria hold, with the date and the commit.
 
 
 - [x] E2 Worker: enqueue API and delivery, 2026-10-24, CI green at `5566d8f`
-- [ ] E3 Worker license key and usage reporting
+- [x] E3 Worker license key and usage reporting, 2026-10-25, CI green at `3359b53`
 - [ ] E4 Cut the hosted job relay and billing
 - [ ] ES Major simplification
 - [ ] E5 Portal: register, keys, usage insight, operator overview
