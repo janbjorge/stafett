@@ -458,8 +458,37 @@ hollowed-out platform.
 
 Code has 21 `Protocol` classes. There are 49 ADRs.
 
+**Status (2026-10-25):** done except the portal's in-memory backend (see
+the gaps). Measured by shell after the work:
+
+| Area | Target | Now |
+|---|---|---|
+| Worker source | under 1,500 | 1,742 (16 modules) |
+| Worker tests | under 2,500 | 2,080 |
+| Portal source (Python) | | 3,758 |
+| Portal templates / CSS | | 492 / 731 (CSS was 1,327) |
+| Portal tests | | 4,704 |
+| `app.py` / `config.py` | | 382 / 250 (14 settings) |
+| AGENTS.md | under 100 | 85 |
+| `Protocol` classes | | worker 0, portal 6 (was 21) |
+| ADRs | | 9 (was 49) |
+
+Gaps:
+- Worker source is 242 lines over. E3 added 488 lines after the target was
+  set (licensing, schema, usage, report), and the eight-module table left
+  out jobs, consumer, headers, and url safety.
+- The portal keeps its in-memory account, login-token, and auth-attempt
+  repositories and their `Protocol`s, against ADR 0007 rule 4. About 1,650
+  lines of login and session tests run on them. E5 reshapes accounts into
+  customers and keys, so the move to Postgres-backed tests belongs there.
+- "One portal deploy" waits on E6, which decides how the portal ships.
+
+Deviations from the target layout: `licensing.py`, not `license.py` (a
+builtin's name); the pure policy is `policy.py`, the attempt `delivery.py`;
+`report.py` is split from `usage.py`.
+
 **Actions:**
-- [ ] S2: flat worker package.
+- [x] S2: flat worker package.
   - Keep the delivery policy pure: retry decision, backoff, and reasons.
   - Remove every `Protocol` that has one production implementation and
     existed only for the in-memory backend.
@@ -483,11 +512,11 @@ Code has 21 `Protocol` classes. There are 49 ADRs.
     | `main` | Entrypoint |
 
   - AGENTS.md's hexagonal rules and old ADRs 0006/0007 get an amending note.
-- [ ] S3: split the composition roots.
+- [x] S3: split the composition roots.
   - The worker gets `main.py`.
   - The portal keeps `app.py`, trimmed to site, control, and the usage API.
   - `config.py` splits into `WorkerSettings` and `PortalSettings`.
-- [ ] S3b: trim the portal to its pages:
+- [x] S3b: trim the portal to its pages:
   - landing
   - docs
   - login
@@ -497,7 +526,7 @@ Code has 21 `Protocol` classes. There are 49 ADRs.
 
   Delete templates, CSS, and JS that nothing renders. Measure CSS and
   template lines before and after.
-- [ ] S4: tests.
+- [x] S4: tests.
   - Rebuild around one end-to-end harness: `POST /enqueue`, then the real
     worker, then a local receiver that verifies the signature.
   - Keep focused unit tests only for pure policy: backoff, retry decision,
@@ -507,19 +536,19 @@ Code has 21 `Protocol` classes. There are 49 ADRs.
     harness reuses them.
   - `test_architecture.py` checks the new rule: `delivery` imports no I/O
     library.
-- [ ] S5: dependencies.
+- [x] S5: dependencies.
   - The worker image installs only what the worker imports: FastAPI and
     uvicorn for its API, pgqueuer with its CLI and `web` extra for `pgq`.
     Jinja2 (beyond `pgq web`), gunicorn, Logfire, and the email libraries
     live only in `portal/pyproject.toml`.
   - Drop anything neither side imports.
-- [ ] S6: notes and ADRs.
+- [x] S6: notes and ADRs.
   - Hosted-era notes were deleted on 2026-10-24 (read them at `a576927`).
     Re-check what is left: pricing, the brand and site notes.
   - `notes/decisions/README.md` exists (2026-10-24); keep it current.
   - Rewrite AGENTS.md to the target length: overview, commands, five or so
     invariants, and style. Everything else links to an ADR.
-- [ ] S7: measure.
+- [x] S7: measure.
   - Line counts after the work, by shell, against the starting table.
   - The count of `Protocol` classes and of settings.
   - Record the results in the roadmap handoff.

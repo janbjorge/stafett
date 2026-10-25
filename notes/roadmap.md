@@ -79,8 +79,15 @@ are out of scope: `DATABASE_URL` must be a direct connection.
 key exists yet, so `stafett_worker/keys/` is empty and no real key verifies
 until E5 makes one (deferred, decided 2026-10-25).
 
-**Next action:** E5 (portal: register, keys, usage insight) or E6
-(packaging).
+**ES (2026-10-25):** `backend/` is `portal/`; data plane tests live in
+`worker/tests/dataplane/`; `/about`, `/abuse`, `/terms`, `/privacy` deleted
+(user's call); unused CSS and portal dependencies gone; the pure delivery
+policy is `worker/.../policy.py`, checked by `tests/test_architecture.py`;
+AGENTS.md is 85 lines. Numbers and gaps are in the ES status block. Open
+gap: the portal's in-memory repositories stay until E5 reshapes accounts.
+
+**Next action:** push ES and tick its gate on green CI, then E6 (packaging)
+or E5 (portal).
 
 
 **Open:** `notes/` holds pricing and competitive analysis. The repo is
@@ -100,7 +107,7 @@ criteria hold, with the date and the commit.
 - [x] E2 Worker: enqueue API and delivery, 2026-10-24, CI green at `5566d8f`
 - [x] E3 Worker license key and usage reporting, 2026-10-25, CI green at `3359b53`
 - [x] E4 Cut the hosted job relay and billing, 2026-10-24 (ticked 2026-10-25; CI green on later commits, last at `3359b53`)
-- [ ] ES Major simplification
+- [ ] ES Major simplification (done 2026-10-25 except the portal's in-memory backend; gate after CI)
 - [ ] E5 Portal: register, keys, usage insight, operator overview
 - [ ] E6 Packaging
 - [ ] E7 Docs and site
