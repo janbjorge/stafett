@@ -1,48 +1,26 @@
 """Data plane fixtures: an empty database per test, as on a customer's install.
 
-pgqueuer's own ``pgq upgrade`` creates and upgrades the ``stafett`` schema;
-Stafett ships no SQL for it. The Helm chart runs the same command.
+These test pgqueuer's own ``pgq upgrade`` and operator tools against the
+``stafett`` schema. ``stafett-worker setup`` runs the same upgrade first.
 """
 
 from __future__ import annotations
 
-import asyncio
-import os
-import sys
 import uuid
 from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
-from pathlib import Path
 
 import asyncpg
 import pytest
 import pytest_asyncio
 from pgqueuer.domain.settings import DBSettings, db_settings
 
-from tests.conftest import build_dsn_for
+from tests.conftest import dsn_for, pgq
 
 SCHEMA = "stafett"
 CHANNEL = "stafett_ch_pgqueuer"
-PGQ = Path(sys.executable).parent / "pgq"
 
-
-async def pgq(dsn: str, *args: str) -> tuple[int, str]:
-    env = {
-        **os.environ,
-        "PGDSN": dsn,
-        "PGQUEUER_SCHEMA": SCHEMA,
-        "PGQUEUER_CHANNEL": CHANNEL,
-    }
-    process = await asyncio.create_subprocess_exec(
-        PGQ,
-        *args,
-        env=env,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.STDOUT,
-    )
-    stdout, _ = await process.communicate()
-    assert process.returncode is not None
-    return process.returncode, stdout.decode()
+__all__ = ["CHANNEL", "SCHEMA", "pgq", "pgqueuer_connection"]
 
 
 @asynccontextmanager
@@ -51,8 +29,7 @@ async def pgqueuer_connection(dsn: str) -> AsyncIterator[asyncpg.Connection]:
 
     pgqueuer hands asyncpg JSON already encoded as text; a jsonb codec would
     encode it again and store headers as a JSON string, which ``pgq failed``
-    then cannot read. Kept apart from the portal's ``open_connection`` so
-    these tests move to ``worker/tests/`` unchanged.
+    then cannot read.
     """
     connection = await asyncpg.connect(dsn)
     try:
@@ -64,11 +41,11 @@ async def pgqueuer_connection(dsn: str) -> AsyncIterator[asyncpg.Connection]:
 @pytest_asyncio.fixture
 async def empty_db(postgres_container: str) -> AsyncIterator[str]:
     name = f"dataplane_{uuid.uuid4().hex}"
-    admin_dsn = build_dsn_for(postgres_container, "/postgres")
+    admin_dsn = dsn_for(postgres_container, "postgres")
     async with asyncpg.create_pool(dsn=admin_dsn) as pool:
         await pool.execute(f"CREATE DATABASE {name}")
         try:
-            yield build_dsn_for(postgres_container, f"/{name}")
+            yield dsn_for(postgres_container, name)
         finally:
             await pool.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
 
