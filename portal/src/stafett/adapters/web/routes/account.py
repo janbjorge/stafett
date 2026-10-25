@@ -1,4 +1,4 @@
-"""The signed-in home: the account. Keys and usage join it in E5."""
+"""The signed-in home: the quickstart and the account."""
 
 from __future__ import annotations
 
@@ -18,6 +18,10 @@ from stafett.adapters.web.routes._shared import (
 )
 from stafett.adapters.web.session import is_staff, log_out, operator_name
 from stafett.config import get_settings
+
+# The image the quickstart runs. E6 publishes it; until then the commands
+# show the shape of an install rather than something that pulls today.
+WORKER_IMAGE = "ghcr.io/janbjorge/stafett:edge"
 
 
 # Login lands on "/" by default, so the profile answers there too while it is
@@ -78,5 +82,6 @@ async def _profile_view(
         page_title="Profile",
         is_staff=is_staff(request),
         delete_error=delete_error,
+        worker_image=WORKER_IMAGE,
         dev_impersonate_enabled=get_settings().email_log_links,
     )

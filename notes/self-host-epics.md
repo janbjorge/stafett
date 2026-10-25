@@ -575,21 +575,24 @@ delivery on their own Postgres in minutes. We can see who registered.
 **Out of scope:** keys, usage, prices, checkout, Polar, and enforcing
 allowances.
 
+**Status (2026-10-25):** done. The in-memory repositories stay for now (the
+user's call: "we keep the in-memeory for now"), so that item left E5 and is
+listed under ES's gaps.
+
 **Actions:**
 - [x] Rename `TenantId` to `CustomerId` across the portal, its tables, and
   the session. Done 2026-10-24; ids are now `cus_…`.
-- [ ] Onboarding: after first login, show the quickstart with a copy-paste
-  `docker run` (or compose) line for the worker image (E6 publishes it).
-- [ ] Signup consent: registration says what we store (the email address).
-  `/privacy` was deleted on 2026-10-25, so the text lives on the form.
-- [ ] Operator overview (staff only, behind the existing operator login,
-  ADR 0008): accounts with email and signup date, totals at the top, and a
-  CSV export.
-- [ ] Carried from ES: the in-memory account, login-token, and auth-attempt
-  repositories and their `Protocol`s go (ADR 0007 rule 4); the login and
-  session tests move to Postgres.
-- [ ] Tests: the overview requires the operator login; customer A never
-  sees customer B.
+- [x] Onboarding: a signed-in customer's home (`/`) shows the quickstart:
+  `setup`, the `api` and `worker` containers, and a first `curl`, with a
+  copy button. The image is `WORKER_IMAGE` in `routes/account.py`; E6
+  publishes it with `stafett-worker` as the entrypoint so `... setup` works.
+- [x] Signup consent: the login form says signing up stores the email
+  address and the last sign-in time. `/privacy` is gone, so it lives there.
+- [x] Operator overview: `/accounts` and `/accounts.csv`, staff only
+  (`_require_staff`), with totals; CSV cells cannot start a formula.
+- [x] Tests: `tests/test_overview.py` (the done-when flow, staff only,
+  customer isolation, CSV, consent) and the Postgres listing in
+  `test_accounts_pg.py`.
 
 **Done when:** a new address registers, logs in, sees the quickstart, and
 shows up in the operator overview.
@@ -614,8 +617,9 @@ plain manifest.
 - [ ] `deploy/Dockerfile`: add a `worker` target.
   - Only the worker's dependencies.
   - Non-root.
-  - `ENTRYPOINT` runs the worker. The same image runs
-    `stafett-worker setup` as the schema step (ADR 0004 rule 10).
+  - `ENTRYPOINT ["stafett-worker"]`, so `docker run <image> setup` is the
+    schema step (ADR 0004 rule 10). The portal's quickstart depends on
+    this, and on the name `ghcr.io/janbjorge/stafett:edge`.
   - The portal target stays as it is.
 - [ ] CI:
   - Build the worker image on main and push it to

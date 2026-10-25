@@ -102,7 +102,12 @@ are removed, as are the portal's key and usage tables. ADR 0002 is marked
 deferred; the restore list is "Deferred: license keys and usage" in the
 epics. E5 is rescoped to register and onboard. `stafett-worker setup` stays.
 
-**Next action:** E6 (packaging) or E5 (portal: register and onboard).
+**E5 (2026-10-25):** done as rescoped: quickstart on the signed-in home,
+consent text on the login form, `/accounts` overview and CSV for staff. The
+in-memory repositories stay for now (user's call).
+
+**Next action:** E6 (packaging): the worker image the quickstart points at,
+and an image build in CI.
 
 
 **Open:** `notes/` holds pricing and competitive analysis. The repo is
@@ -123,7 +128,7 @@ criteria hold, with the date and the commit.
 - [~] E3 Worker license key and usage reporting: built at `3359b53`, removed 2026-10-25 (deferred, major TODO)
 - [x] E4 Cut the hosted job relay and billing, 2026-10-24 (ticked 2026-10-25; CI green on later commits, last at `3359b53`)
 - [x] ES Major simplification, 2026-10-25, hooks green at `4914cc1`; gaps in the ES status block
-- [ ] E5 Portal: register and onboard (rescoped 2026-10-25)
+- [x] E5 Portal: register and onboard (rescoped), 2026-10-25, hooks green at the E5 commit
 - [ ] E6 Packaging
 - [ ] E7 Docs and site
 - [ ] E8 Launch

@@ -26,6 +26,8 @@ class SupportsAccountSql(Protocol):
 
     async def fetchval(self, query: str, *args: object) -> object: ...
 
+    async def fetch(self, query: str, *args: object) -> list[asyncpg.Record]: ...
+
 
 class MemoryAccountRepository(AccountRepository):
     """Ephemeral account store for tests and demos (mirrors ADR 0001)."""
@@ -71,6 +73,9 @@ class MemoryAccountRepository(AccountRepository):
                 if account.customer_id == customer_id:
                     self._accounts[email] = replace(account, deleted_at=at)
                     return
+
+    async def list_all(self) -> list[Account]:
+        return sorted(self._accounts.values(), key=lambda a: a.created_at, reverse=True)
 
     async def purge_deleted_before(self, cutoff: datetime) -> None:
         async with self._lock:
@@ -203,6 +208,14 @@ class AccountQueries:
             str(customer_id),
             at,
         )
+
+    async def list_all(self) -> list[Account]:
+        rows = await self.connection.fetch(
+            """
+            SELECT * FROM stafett_accounts ORDER BY created_at DESC, id
+            """
+        )
+        return [_account_from_record(row) for row in rows]
 
     async def purge_deleted_before(self, cutoff: datetime) -> None:
         await self.connection.execute(
@@ -339,6 +352,10 @@ class PgAccountRepository(AccountRepository):
     async def mark_deleted(self, customer_id: CustomerId, at: datetime) -> None:
         async with self._pool.acquire() as connection:
             await AccountQueries(connection).mark_deleted(customer_id, at)
+
+    async def list_all(self) -> list[Account]:
+        async with self._pool.acquire() as connection:
+            return await AccountQueries(connection).list_all()
 
     async def purge_deleted_before(self, cutoff: datetime) -> None:
         async with self._pool.acquire() as connection:

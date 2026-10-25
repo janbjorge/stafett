@@ -1,8 +1,9 @@
 {% extends "app_base.html" %}
 
 {#
-  The account. Keys and usage arrive here in E5; billing stays out of the MVP
-  (notes/self-host-epics.md, P1).
+  The signed-in home: a quickstart from here to a first delivery on the
+  customer's own Postgres, then the account. Keys and usage are deferred
+  (ADR 0002).
 #}
 
 {% block main %}
@@ -15,6 +16,35 @@
 
 {% if delete_error %}
 <div class="flash flash-error">{{ delete_error }}</div>
+{% endif %}
+
+{% if not is_staff %}
+<div class="prose">
+  <div class="eyebrow stack-label">Quickstart</div>
+  <p>
+    Stafett runs on your infrastructure, against your own Postgres. Set
+    <code>DATABASE_URL</code> to a direct connection the containers can reach
+    (not a transaction pooler), then:
+  </p>
+  <pre id="quickstart">{% filter trim %}
+# 1. Install the schema, once and after each upgrade
+docker run --rm -e DATABASE_URL="$DATABASE_URL" {{ worker_image }} setup
+
+# 2. The API your apps call. Keep the port off the public internet.
+docker run -d --name stafett-api -e STAFETT_ROLE=api \
+  -e DATABASE_URL="$DATABASE_URL" -p 127.0.0.1:8000:8000 {{ worker_image }}
+
+# 3. The worker that signs and delivers. Keep the secret: receivers verify with it.
+export STAFETT_SIGNING_SECRET="whsec_$(openssl rand -base64 24)"
+docker run -d --name stafett-worker -e STAFETT_ROLE=worker \
+  -e DATABASE_URL="$DATABASE_URL" -e STAFETT_SIGNING_SECRET {{ worker_image }}
+
+# 4. Send a webhook
+curl -X POST localhost:8000/enqueue -H 'content-type: application/json' \
+  -d '{"url": "https://example.com/hook", "payload": {"hello": "world"}}'
+{% endfilter %}</pre>
+  <button class="btn small ghost" type="button" data-copy="#quickstart">Copy</button>
+</div>
 {% endif %}
 
 <div>

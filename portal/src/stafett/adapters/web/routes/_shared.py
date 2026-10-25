@@ -17,6 +17,7 @@ from stafett.adapters.web.deps import (
 )
 from stafett.adapters.web.session import (
     is_authenticated,
+    is_staff,
     operator_name,
     session_customer,
 )
@@ -88,6 +89,13 @@ def _require_operator(request: Request) -> None:
     )
 
 
+def _require_staff(request: Request) -> None:
+    """A customer session is authenticated too; only the operator login is staff."""
+    _require_operator(request)
+    if not is_staff(request):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="staff only")
+
+
 def _check_csrf(request: Request, submitted: str | None) -> None:
     if not csrf_valid(request, submitted):
         raise HTTPException(
@@ -110,6 +118,7 @@ async def _render(
         static=static,
         csrf=csrf_token(request) if with_csrf else "",
         operator=operator_name(request),
+        staff=is_staff(request),
         **context,
     )
     return HTMLResponse(body)

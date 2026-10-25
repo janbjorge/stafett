@@ -21,6 +21,9 @@
     <a class="brand" href="{{ site_url() }}" hx-boost="false">STAFETT</a>
     <div class="navgroup">
       <a class="navitem{{ ' active' if active == 'profile' }}" href="/profile">Profile</a>
+      {% if staff %}
+      <a class="navitem{{ ' active' if active == 'accounts' }}" href="/accounts">Accounts</a>
+      {% endif %}
     </div>
     <div class="sidebar-foot">
       <button class="linkbtn theme-toggle" type="button" data-theme-toggle

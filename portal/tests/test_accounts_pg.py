@@ -382,3 +382,21 @@ async def test_the_purge_sweep_frees_the_address_for_a_fresh_signup(
 
     assert recreated is not None
     assert recreated.customer_id != original.customer_id
+
+
+async def test_the_overview_lists_every_account_newest_first(
+    service: AccountService,
+) -> None:
+    first = normalize_email("first@example.com")
+    second = normalize_email("second@example.com")
+    await service.redeem((await service.request_login(first)).secret)
+    await service.redeem((await service.request_login(second)).secret)
+    gone = await service.redeem((await service.request_login(ADDRESS)).secret)
+    assert gone is not None
+    await service.delete_account(gone.customer_id)
+
+    listed = await service.list_accounts()
+
+    assert [a.email for a in listed] == [ADDRESS, second, first]
+    # Deleted accounts stay listed, marked, so the overview counts them.
+    assert listed[0].deleted_at is not None

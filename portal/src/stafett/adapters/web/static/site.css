@@ -325,9 +325,6 @@ td.mono {
   font-family: var(--font-mono);
 }
 
-/* Turns a table cell's own text into the row's link without reading as a link
- * until hover. Used where the design has no separate "view" column. */
-
 .muted {
   color: var(--muted);
 }

@@ -140,6 +140,8 @@ class AccountRepository(Protocol):
 
     async def mark_deleted(self, customer_id: CustomerId, at: datetime) -> None: ...
 
+    async def list_all(self) -> list[Account]: ...
+
     async def purge_deleted_before(self, cutoff: datetime) -> None: ...
 
 
@@ -305,3 +307,7 @@ class AccountService:
         now = utcnow()
         await self.accounts.invalidate_sessions(customer_id, now)
         await self.accounts.mark_deleted(customer_id, now)
+
+    async def list_accounts(self) -> list[Account]:
+        """Every account, newest first: the operator overview, staff only."""
+        return await self.accounts.list_all()

@@ -9,12 +9,13 @@ import time; importing them here is what mounts the control plane.
 
 from __future__ import annotations
 
-from stafett.adapters.web.routes import account, auth, public
+from stafett.adapters.web.routes import account, auth, overview, public
 from stafett.adapters.web.routes._shared import public_router, router, static
 
 __all__ = [
     "account",
     "auth",
+    "overview",
     "public",
     "public_router",
     "router",

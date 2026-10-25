@@ -40,7 +40,8 @@ MUTATING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 # grants no privilege until the credential checks out.
 CSRF_HELPERS = frozenset({"_check_csrf", "csrf_valid"})
 
-OPERATOR_HELPER = frozenset({"_require_operator"})
+# ``_require_staff`` calls ``_require_operator`` first, then narrows to staff.
+OPERATOR_HELPER = frozenset({"_require_operator", "_require_staff"})
 
 # Control-plane routes that are reachable without a session, each for a stated
 # reason. Anything not listed here must guard itself.
@@ -72,6 +73,10 @@ UNSCOPED_BY_DESIGN: Mapping[str, str] = {
     ),
     "accounts.AccountQueries.touch_login": (
         "keyed by an account id that was just authenticated by redeeming a link"
+    ),
+    "accounts.AccountQueries.list_all": (
+        "the operator overview: served only to the staff login (_require_staff), "
+        "never to a customer session"
     ),
     "accounts.AccountQueries.purge_deleted_before": (
         "retention sweep: deliberately cross-customer, like the login-link expiry "
