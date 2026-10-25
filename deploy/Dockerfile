@@ -30,7 +30,7 @@ WORKDIR /app
 # the ~57MB venv layer and forces a full re-push on a one-line code change.
 # Deps go in a layer keyed on uv.lock; source rides in a ~2MB layer of its own,
 # and the app is importable via PYTHONPATH (see runtime).
-COPY backend/pyproject.toml backend/uv.lock backend/README.md ./
+COPY portal/pyproject.toml portal/uv.lock portal/README.md ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --no-install-project --no-dev
 
@@ -101,9 +101,9 @@ RUN useradd --uid 10001 --user-group --no-create-home --shell /usr/sbin/nologin 
 # migrations come straight from the build context (schema.py resolves
 # migrations next to src/), so a code deploy pushes ~2MB, not ~60MB.
 COPY --from=build /app/.venv /app/.venv
-COPY backend/src /app/src
-COPY backend/migrations /app/migrations
-COPY backend/pyproject.toml /app/pyproject.toml
+COPY portal/src /app/src
+COPY portal/migrations /app/migrations
+COPY portal/pyproject.toml /app/pyproject.toml
 
 # The Markdown docs are rendered by the in-app /docs shell but live at the
 # repository root, outside the installed package. STAFETT_DOCS_DIR points there.

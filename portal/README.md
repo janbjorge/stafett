@@ -1,4 +1,4 @@
-# stafett (backend)
+# stafett (portal)
 
 Python package for the HTTP API and delivery worker.
 

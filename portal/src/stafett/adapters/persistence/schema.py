@@ -1,6 +1,6 @@
 """Apply the portal's Postgres schema on startup.
 
-``backend/migrations/`` holds a single ``0001_schema.sql``: the portal's
+``portal/migrations/`` holds a single ``0001_schema.sql``: the portal's
 tables (accounts, logins, auth attempts). It is not idempotent (bare
 ``CREATE TABLE``), so a file is applied once and recorded rather than re-run
 on every boot. Customer installs never run this: their data plane is

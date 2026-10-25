@@ -17,7 +17,7 @@ from pydantic import ValidationError
 
 from stafett.config import get_settings
 
-# backend/src/stafett/adapters/web/docs.py -> repository root. Correct when
+# portal/src/stafett/adapters/web/docs.py -> repository root. Correct when
 # running from a checkout; a container image sets STAFETT_DOCS_DIR instead,
 # because the docs are not part of the installed package.
 REPO_DOCS = Path(__file__).parents[5] / "docs"

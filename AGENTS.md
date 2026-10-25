@@ -8,7 +8,7 @@ dead-letter queue.
 stafett.dev is the portal: registration, license keys, usage insight.
 **Status:** pre-alpha, mid-pivot (ADR 0001).
 
-`worker/` is the self-hosted image (E2). `backend/` is the portal; E4 cut the
+`worker/` is the self-hosted image (E2). `portal/` is stafett.dev; E4 cut the
 hosted relay from it (API tokens, job dashboard, billing). The public site
 copy and `docs/` still describe the hosted product until E7.
 
@@ -27,8 +27,8 @@ GitHub Issues is the backlog. Close an issue in the commit that resolves it
 ## Commands
 
 Python 3.14, `uv`, `ruff`, `mypy` (strict), pgqueuer 1.6, PostgreSQL 17.
-Versions are pinned in `backend/pyproject.toml` / `backend/uv.lock`, never
-here. Run from `backend/`:
+Versions are pinned in `portal/pyproject.toml` / `portal/uv.lock`, never
+here. Run from `portal/`:
 
 ```bash
 uv sync                                       # install deps into .venv
@@ -44,19 +44,19 @@ throwaway `postgres:17` testcontainer and need a running Docker daemon.
 
 ## Layout
 
-- `backend/src/stafett/domain/` — pure core. Never imports FastAPI, Pydantic,
+- `portal/src/stafett/domain/` — pure core. Never imports FastAPI, Pydantic,
   httpx2, pgqueuer, or adapters; `tests/test_architecture.py` enforces it.
 - `worker/` — the self-hosted image: `STAFETT_ROLE=api` serves the HTTP API,
   `STAFETT_ROLE=worker` delivers.
-- `backend/src/stafett/adapters/` — `persistence/`, `web/` (portal: Jinja2 +
+- `portal/src/stafett/adapters/` — `persistence/`, `web/` (portal: Jinja2 +
   htmx), `email/`, `api/` (health only; `/v1/usage` lands in E5).
-- `backend/src/stafett/app.py` — composition root.
-- `backend/migrations/` — the portal's schema, `0001_schema.sql`, applied by
+- `portal/src/stafett/app.py` — composition root.
+- `portal/migrations/` — the portal's schema, `0001_schema.sql`, applied by
   `persistence/schema.py`. Pre-alpha: edit in place.
   The data plane (customer installs) has no SQL files:
   `stafett-worker setup` runs pgqueuer's upgrade into schema `stafett`, then
   creates the usage and heartbeat tables with `IF NOT EXISTS` (ADR 0004).
-- `backend/tests/dataplane/` — the data plane against a customer-shaped
+- `portal/tests/dataplane/` — the data plane against a customer-shaped
   database: `pgq upgrade`, coexistence, and pgqueuer's operator tools.
 - `docs/`
  is public. `notes/` is internal and never published.

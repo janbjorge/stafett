@@ -88,7 +88,7 @@ Two Fly apps, one image.
 - `api`: Gunicorn/FastAPI on port 8000 serving `api.stafett.dev`
 - `worker`: pgqueuer delivery worker
 
-A release command on the api app applies `backend/migrations/` before either of
+A release command on the api app applies `portal/migrations/` before either of
 its process groups rolls out (`python -m stafett.adapters.persistence.schema`).
 That covers pgqueuer's schema too — it is vendored into the migration — so there
 is no separate `pgq install` step, and re-running it is a no-op once recorded.

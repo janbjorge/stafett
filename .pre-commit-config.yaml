@@ -1,49 +1,49 @@
 # Mirrors .github/workflows/ci.yml.
 # Tool versions and ruff/mypy/pytest settings come only from each package's
-# pyproject.toml and uv.lock (backend/, worker/). This file must not pin rev /
+# pyproject.toml and uv.lock (portal/, worker/). This file must not pin rev /
 # args for those tools.
 #
 # Install once per clone:
-#   cd backend && uv sync && uv run pre-commit install
-# Skip: SKIP=ruff-check,ruff-format,mypy,pytest git commit … (worker-* for worker/)
+#   cd portal && uv sync && uv run pre-commit install
+# Skip: SKIP=portal-ruff-check,portal-ruff-format,portal-mypy,portal-pytest git commit … (worker-* for worker/)
 # Or: git commit --no-verify
 repos:
   - repo: local
     hooks:
-      - id: uv-sync
-        name: uv sync --frozen
+      - id: portal-uv-sync
+        name: portal uv sync --frozen
         language: system
-        entry: uv sync --frozen --directory backend
+        entry: uv sync --frozen --directory portal
         pass_filenames: false
         always_run: true
 
-      - id: ruff-check
-        name: ruff check
+      - id: portal-ruff-check
+        name: portal ruff check
         language: system
-        entry: uv run --directory backend ruff check .
+        entry: uv run --directory portal ruff check .
         pass_filenames: false
-        files: ^backend/
+        files: ^portal/
 
-      - id: ruff-format
-        name: ruff format
+      - id: portal-ruff-format
+        name: portal ruff format
         language: system
-        entry: uv run --directory backend ruff format --check .
+        entry: uv run --directory portal ruff format --check .
         pass_filenames: false
-        files: ^backend/
+        files: ^portal/
 
-      - id: mypy
-        name: mypy
+      - id: portal-mypy
+        name: portal mypy
         language: system
-        entry: uv run --directory backend mypy .
+        entry: uv run --directory portal mypy .
         pass_filenames: false
-        files: ^backend/
+        files: ^portal/
 
-      - id: pytest
-        name: pytest
+      - id: portal-pytest
+        name: portal pytest
         language: system
-        entry: uv run --directory backend pytest
+        entry: uv run --directory portal pytest
         pass_filenames: false
-        files: ^backend/
+        files: ^portal/
 
       - id: worker-uv-sync
         name: worker uv sync --frozen

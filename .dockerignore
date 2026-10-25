@@ -12,18 +12,18 @@
 **/id_rsa*
 
 # Local tooling and caches — never needed in the image.
-backend/.mypy_cache
-backend/.pytest_cache
-backend/.ruff_cache
-backend/.venv
-backend/.coverage
-backend/.coverage.*
-backend/htmlcov
-backend/**/__pycache__
-backend/**/*.py[cod]
+portal/.mypy_cache
+portal/.pytest_cache
+portal/.ruff_cache
+portal/.venv
+portal/.coverage
+portal/.coverage.*
+portal/htmlcov
+portal/**/__pycache__
+portal/**/*.py[cod]
 
 # Tests stay out of the production image.
-backend/tests
+portal/tests
 
 # Repo content that is not part of the runtime.
 notes

@@ -99,7 +99,7 @@ criteria hold, with the date and the commit.
 
 - [x] E2 Worker: enqueue API and delivery, 2026-10-24, CI green at `5566d8f`
 - [x] E3 Worker license key and usage reporting, 2026-10-25, CI green at `3359b53`
-- [ ] E4 Cut the hosted job relay and billing
+- [x] E4 Cut the hosted job relay and billing, 2026-10-24 (ticked 2026-10-25; CI green on later commits, last at `3359b53`)
 - [ ] ES Major simplification
 - [ ] E5 Portal: register, keys, usage insight, operator overview
 - [ ] E6 Packaging
