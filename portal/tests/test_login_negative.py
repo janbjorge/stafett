@@ -32,7 +32,7 @@ from stafett.adapters.web import routes as web_routes
 from stafett.domain.accounts import LOGIN_SECRET_PREFIX
 from stafett.domain.auth import digest_secret
 from stafett.domain.clock import utcnow
-from tests.dashboard import (
+from tests.control import (
     OPERATOR_PASSWORD,
     client,
     csrf_from,

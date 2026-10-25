@@ -30,7 +30,7 @@ from stafett.domain.ratelimit import (
     default_limits,
     subject_digest,
 )
-from tests.dashboard import (
+from tests.control import (
     FIRST_ADDRESS,
     OPERATOR_PASSWORD,
     client,

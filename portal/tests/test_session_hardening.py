@@ -47,7 +47,7 @@ from stafett.app import (
 )
 from stafett.config import get_settings
 from stafett.domain.clock import utcnow
-from tests.dashboard import (
+from tests.control import (
     CLIENT_ORIGIN,
     FIRST_ADDRESS,
     SESSION_SECRET,
