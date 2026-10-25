@@ -128,7 +128,7 @@ criteria hold, with the date and the commit.
 - [~] E3 Worker license key and usage reporting: built at `3359b53`, removed 2026-10-25 (deferred, major TODO)
 - [x] E4 Cut the hosted job relay and billing, 2026-10-24 (ticked 2026-10-25; CI green on later commits, last at `3359b53`)
 - [x] ES Major simplification, 2026-10-25, hooks green at `4914cc1`; gaps in the ES status block
-- [x] E5 Portal: register and onboard (rescoped), 2026-10-25, hooks green at the E5 commit
+- [x] E5 Portal: register and onboard (rescoped), 2026-10-25, hooks green at `4871dcc`
 - [ ] E6 Packaging
 - [ ] E7 Docs and site
 - [ ] E8 Launch
