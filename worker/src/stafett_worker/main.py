@@ -18,7 +18,7 @@ from pgqueuer.adapters.drivers.asyncpg import AsyncpgDriver
 
 from stafett_worker.api import create_api
 from stafett_worker.consumer import register_delivery
-from stafett_worker.delivery import Deliverer, RetryPolicy
+from stafett_worker.delivery import Deliverer
 from stafett_worker.jobs import ENGINE, JobStore, engine_queries
 from stafett_worker.licensing import (
     InvalidLicenseError,
@@ -26,6 +26,7 @@ from stafett_worker.licensing import (
     bundled_keys,
     verify_license,
 )
+from stafett_worker.policy import RetryPolicy
 from stafett_worker.report import Reporter
 from stafett_worker.schema import require_setup, setup
 from stafett_worker.settings import Role, SetupSettings, WorkerSettings

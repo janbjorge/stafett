@@ -10,7 +10,7 @@ import asyncpg
 import pytest
 import pytest_asyncio
 
-from stafett_worker.delivery import Disposition, Failure, Outcome
+from stafett_worker.policy import Disposition, Failure, Outcome
 from stafett_worker.schema import SetupRequiredError, require_setup, setup
 from stafett_worker.settings import Role
 from stafett_worker.usage import Heartbeat, UsageMeter, bucket_start

@@ -11,14 +11,9 @@ import pytest
 import pytest_asyncio
 from standardwebhooks.webhooks import Webhook
 
-from stafett_worker.delivery import (
-    USER_AGENT,
-    Deliverer,
-    Disposition,
-    Failure,
-    RetryPolicy,
-)
+from stafett_worker.delivery import USER_AGENT, Deliverer
 from stafett_worker.envelope import DeliveryEnvelope
+from stafett_worker.policy import Disposition, Failure, RetryPolicy
 from stafett_worker.signing import StandardWebhooksSigner
 
 SECRET = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"

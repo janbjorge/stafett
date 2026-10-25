@@ -6,15 +6,10 @@ import logging
 
 from pgqueuer import Job, PgQueuer, RetryRequested
 
-from stafett_worker.delivery import (
-    Deliverer,
-    DeliveryDeadError,
-    Disposition,
-    Failure,
-    Outcome,
-)
+from stafett_worker.delivery import Deliverer
 from stafett_worker.envelope import DeliveryEnvelope, UnknownEnvelopeVersionError
 from stafett_worker.jobs import DELIVERY_ENTRYPOINT
+from stafett_worker.policy import DeliveryDeadError, Disposition, Failure, Outcome
 from stafett_worker.usage import UsageMeter
 
 _log = logging.getLogger(__name__)

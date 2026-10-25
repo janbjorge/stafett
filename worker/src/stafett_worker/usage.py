@@ -17,7 +17,7 @@ from datetime import UTC, datetime, timedelta
 import asyncpg
 
 from stafett_worker import __version__
-from stafett_worker.delivery import Disposition, Outcome
+from stafett_worker.policy import Disposition, Outcome
 from stafett_worker.settings import Role
 
 _log = logging.getLogger(__name__)
