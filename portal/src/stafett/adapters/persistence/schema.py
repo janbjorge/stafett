@@ -4,7 +4,7 @@
 tables (accounts, logins, auth attempts). It is not idempotent (bare
 ``CREATE TABLE``), so a file is applied once and recorded rather than re-run
 on every boot. Customer installs never run this: their data plane is
-pgqueuer's, installed by ``pgq upgrade`` (ADR 0004).
+pgqueuer's, installed by ``stafett-worker setup`` (ADR 0004).
 
 Pre-alpha: the file is edited in place and the local DB wiped, rather than
 appending a numbered fix-up (see AGENTS.md). The glob and the ledger stay so

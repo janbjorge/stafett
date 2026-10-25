@@ -14,11 +14,8 @@ dependencies = [
     "logfire[asyncpg,fastapi,httpx,system-metrics]>=4.40.0",
     "markdown-it-py>=4.2.0",
     "orjson>=3.11",
-    "pgqueuer>=1.6",
     "pydantic-settings>=2.14",
     "python-multipart>=0.0.32",
-    "sse-starlette>=3.4.6",
-    "standardwebhooks>=1.1.0",
     "uvicorn[standard]>=0.52",
 ]
 
