@@ -14,7 +14,7 @@ its successor.
 | ADR | Decision |
 |---|---|
 | [0001](0001-self-hosted-on-the-customers-postgres.md) | Self-hosted on the customer's Postgres |
-| [0002](0002-license-keys-and-usage-reporting.md) | License keys and usage reporting |
+| [0002](0002-license-keys-and-usage-reporting.md) | License keys and usage reporting (deferred 2026-10-25) |
 | [0003](0003-delivery-contract.md) | Delivery contract |
 | [0004](0004-pgqueuer-owns-queue-state-and-the-http-contract.md) | pgqueuer owns queue state, and the HTTP API is the contract |
 | [0005](0005-header-safety.md) | Header safety |

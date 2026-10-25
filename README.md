@@ -8,7 +8,7 @@ queue.
 
 ## Repo layout
 - `worker/`   — the self-hosted image: HTTP API and delivery (Python, pgqueuer)
-- `portal/`   — stafett.dev: site, login, license keys, usage
+- `portal/`   — stafett.dev: site, docs, login
 - `docs/`     — public documentation
 - `notes/`    — internal strategy & planning (see notes/README.md)
 - `deploy/`   — Dockerfile

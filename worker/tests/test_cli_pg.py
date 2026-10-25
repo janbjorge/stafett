@@ -9,8 +9,6 @@ from pathlib import Path
 
 import asyncpg
 
-from tests.conftest import Issuer
-
 STAFETT_WORKER = Path(sys.executable).parent / "stafett-worker"
 
 
@@ -35,29 +33,9 @@ async def test_setup_installs_the_schema(empty_dsn: str) -> None:
     try:
         assert await connection.fetchval(
             """
-            SELECT to_regclass('stafett.usage') IS NOT NULL
-               AND to_regclass('stafett.workers') IS NOT NULL
-               AND to_regclass('stafett.pgqueuer') IS NOT NULL
+            SELECT to_regclass('stafett.pgqueuer') IS NOT NULL
+               AND to_regclass('stafett.pgqueuer_log') IS NOT NULL
             """
         )
     finally:
         await connection.close()
-
-
-async def test_the_worker_exits_without_a_key(dsn: str) -> None:
-    code, output = await run({"DATABASE_URL": dsn, "STAFETT_ROLE": "api"})
-
-    assert code == 1
-    assert "get a key at https://stafett.dev" in output
-
-
-async def test_an_untrusted_key_exits_and_stays_out_of_the_output(dsn: str) -> None:
-    # Well formed, but signed by someone other than stafett.dev.
-    key = Issuer().issue()
-    code, output = await run(
-        {"DATABASE_URL": dsn, "STAFETT_ROLE": "api", "STAFETT_LICENSE_KEY": key}
-    )
-
-    assert code == 1
-    assert "get a key at https://stafett.dev" in output
-    assert key.removeprefix("stk_") not in output

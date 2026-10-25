@@ -1,5 +1,11 @@
 # Self-hosted Stafett: domain model
 
+> **Deferred (2026-10-25):** license keys and usage reporting are out of the
+> MVP (ADR 0002). Sections below on the key, usage buckets, the report, and
+> the portal's key and usage tables are the design to restore, not what
+> runs. The worker has no `STAFETT_LICENSE_KEY` and sends nothing to
+> stafett.dev.
+
 **Date:** 2026-10-24
 **Status:** proposal, input to ADR 0001 (self-hosted) and ADR 0002 (license keys: JWT EdDSA, usage reporting).
 **Companion:** `notes/self-host-mvp-plan.md` (epics and order of work).
@@ -258,9 +264,6 @@ The docs say to set both and keep it internal.
 | `DATABASE_URL` | yes | The only database setting (decided 2026-10-24). Queries and LISTEN both use it. Must be a direct connection: transaction poolers break LISTEN and are not supported. |
 | `STAFETT_ROLE` | yes, no default | `api` serves the HTTP API. `worker` runs delivery and serves only `/healthz`. Each deployment picks one (decided 2026-10-24). |
 | `STAFETT_SIGNING_SECRET` | `worker` only | Standard Webhooks `whsec_…` (ADR 0003) |
-| `STAFETT_LICENSE_KEY` | yes, both roles | Signed key from the portal, free in the MVP |
-| `STAFETT_REPORT_URL` | no, default `https://api.stafett.dev/v1/usage` | For tests and staging |
-| `STAFETT_REPORT_INTERVAL_SECONDS` | no, default `300` | |
 | `STAFETT_BLOCK_PRIVATE_URLS` | no, default `false` | Self-hosted users call internal services |
 | retry, timeout, and concurrency settings | no | Existing `RetryPolicy` fields |
 | API auth | no, off | Not in the MVP. Reserved for opt-in auth configuration (ADR 0004). |

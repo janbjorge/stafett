@@ -84,14 +84,13 @@ server. Stafett does not rebuild them.
    the caller through one dependency, so adding auth touches one place.
    Until then the docs tell users to keep the port off the public internet.
 10. **No Stafett migration runner.** Customer databases cannot be wiped, so
-    schema changes go through `pgq upgrade`, never a hand-written file.
-    E3's own two tables (usage buckets, worker heartbeat) are created by
-    `stafett-worker setup` (decided 2026-10-24): it runs pgqueuer's upgrade
-    in process, then idempotent `CREATE TABLE IF NOT EXISTS` statements. A
-    later change is another idempotent statement (`ADD COLUMN IF NOT
-    EXISTS`), never a numbered file. The Helm hook Job and the compose
+    schema changes go through pgqueuer's upgrade, never a hand-written file.
+    `stafett-worker setup` runs it in process with the schema and channel
+    set in code (decided 2026-10-24). The Helm hook Job and the compose
     one-shot run `setup`; runtime pods need no DDL rights and refuse to
-    start until it has run.
+    start until it has run. Should Stafett ever own a table again (the
+    deferred usage meter, ADR 0002), `setup` creates it with idempotent
+    `IF NOT EXISTS` statements, never a numbered file.
 
 ## Consequences
 

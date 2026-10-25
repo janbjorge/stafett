@@ -1,4 +1,4 @@
-"""Customer ids are minted opaque: a license key carries one as `sub` (ADR 0002)."""
+"""Customer ids are minted opaque: `cus_` plus lowercase hex."""
 
 from __future__ import annotations
 

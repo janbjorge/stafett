@@ -68,6 +68,11 @@ The full model is `notes/self-host-model.md`. The plan and epics are
    `LICENSE` file changes and #14 closes, the license is not yet decided.
    The repository is private for now, so nothing is published either way.
 
+**Amended 2026-10-25:** license keys and usage reporting are deferred
+(ADR 0002). Until they return, the worker has no start gate and sends
+nothing to stafett.dev; the rules above about keys and reports apply when
+they do.
+
 ## Consequences
 
 - The HTTP enqueue API stays, single-tenant and served by the customer's

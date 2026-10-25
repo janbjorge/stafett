@@ -60,9 +60,7 @@ ANONYMOUS_BY_DESIGN: Mapping[tuple[str, str], str] = {
 
 # Tables whose rows belong to exactly one customer. A statement that names one of
 # these has to say which customer it means.
-CUSTOMER_SCOPED_TABLES = frozenset(
-    {"stafett_accounts", "stafett_license_keys", "stafett_usage_buckets"}
-)
+CUSTOMER_SCOPED_TABLES = frozenset({"stafett_accounts"})
 
 # Queries that touch a customer-scoped table without filtering on the customer, and
 # why that is correct. Every entry is a place where the boundary is enforced

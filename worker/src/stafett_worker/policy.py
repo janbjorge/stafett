@@ -48,8 +48,8 @@ class Outcome:
     status_code: int | None = None
     failure: Failure | None = None
     retry_delay: timedelta | None = None
-    # Body bytes this attempt put on the wire; 0 when it never left. E3's
-    # usage meter counts these.
+    # Body bytes this attempt put on the wire; 0 when it never left. The
+    # deferred usage meter counts these (ADR 0002).
     sent_bytes: int = 0
 
     @property

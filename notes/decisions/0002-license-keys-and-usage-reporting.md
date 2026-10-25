@@ -1,6 +1,11 @@
 # 0002: License keys and usage reporting
 
-**Status:** accepted (2026-10-24)
+**Status:** deferred (2026-10-25). Accepted 2026-10-24 and built in E3
+(`3359b53`), then removed from the MVP on the user's call: "lets drop the
+key, major todo". The worker starts without a key and reports nothing; the
+portal has no key or usage tables. This ADR stays as the design to restore.
+The tracking item is "Deferred: license keys and usage" in
+`notes/self-host-epics.md`.
 
 **Replaces (old numbering):** ADR 0039 (usage meter and the enqueue billing gate), the meter
 part only. The enqueue gate is dropped. Read it at `a576927`.

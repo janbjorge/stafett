@@ -29,8 +29,8 @@ so we at some point can have ppl. migrate to paid keys."
 
 ```text
 E0 decide ─┬─► E1 schema ─────────────► E2 worker ─────┬─► E4 cut ─► ES simplify ─► E6 package ─► E8 launch
-           ├─► E3 worker key + usage ───────────────────┤                                ▲
-           └─► E5 portal: register, keys, usage ────────┴─► E7 docs and site ────────────┘
+           ├─► E3 key + usage (deferred) ───────────────┤                                ▲
+           └─► E5 portal: register and onboard ─────────┴─► E7 docs and site ────────────┘
 ```
 
 - E1 and E2 must pass before E4 deletes anything.
@@ -290,7 +290,10 @@ reports usage without ever touching delivery.
 
 **Out of scope:** the portal side (E5) and any pricing.
 
-**Status (2026-10-25):** done, CI green at `3359b53`.
+**Status (2026-10-25):** built (`3359b53`), then removed from the MVP the
+same day on the user's call ("lets drop the key, major todo"). The code is
+recoverable from `3359b53`; what restoring it takes is in "Deferred: license
+keys and usage" below. What stays from E3: `stafett-worker setup`.
 - `worker/` is one flat package, so the modules are
   `stafett_worker/licensing.py`, `usage.py`, `report.py`, and `schema.py`
   rather than `domain/` and `adapters/`.
@@ -559,98 +562,37 @@ what exists.
 
 ---
 
-## E5: Portal: register, keys, usage insight (L)
+## E5: Portal: register and onboard (M)
 
-**Goal:**
-- A person can register, get a free key, and see their installs' usage.
-- We can see every account, key, active install, and volume, which is the
-  base for converting users to paid keys later.
+**Rescoped 2026-10-25:** license keys, signing, the keys page, usage charts,
+`POST /v1/usage`, and the usage half of the operator overview moved to
+"Deferred: license keys and usage" below. The original actions are at
+`3359b53`.
 
-**In scope:**
-- `CustomerId`
-- `LicenseKey`
-- the report endpoint
-- usage per key
-- the keys and usage page
-- the operator overview
+**Goal:** a person can register, log in, and get from the portal to a first
+delivery on their own Postgres in minutes. We can see who registered.
 
-**Out of scope:** prices, checkout, Polar, and enforcing allowances
-(deferred, P1). The job dashboard stays out too.
+**Out of scope:** keys, usage, prices, checkout, Polar, and enforcing
+allowances.
 
 **Actions:**
 - [x] Rename `TenantId` to `CustomerId` across the portal, its tables, and
-  the session. Done 2026-10-24 with the schema; ids are now `cus_…`.
-- [ ] `LicenseKey`:
-  - `domain/licensing.py` adds `LicenseKey`, `LicenseKeyRepository`, and
-    `LicenseKeyService` (issue, list, revoke).
-  - [x] Table `stafett_license_keys`: `id`, `customer_id`, `name`,
-    `issued_at`, `revoked_at`, `last_report_at`, and `signing_kid`. It does
-    not store the key. (In `0001_schema.sql`, 2026-10-24; no code yet.)
-- [ ] Signing:
-  - The private key comes from Fly secret `STAFETT_LICENSE_SIGNING_KEY`
-    (PEM) plus `STAFETT_LICENSE_SIGNING_KID`.
-  - The matching public key is committed under `worker/src/stafett_worker/keys/<kid>.pem`,
-    which the worker image bundles.
-  - Document a rotation runbook in `docs/` (internal) or `notes/`.
-- [ ] Keys page: `tokens_billing.py` becomes keys and usage.
-  - Create a key (shown once) and revoke a key.
-  - List keys with their last report, worker version, replicas, and
-    attempts this month and last month.
-- [ ] Usage charts on the keys page, per account and per key, aggregated
-  from 5-minute buckets:
-  - The last 24 h by hour.
-  - The last 30 days by day.
-  - The last 6 hours at 5 minutes.
-  - Server-rendered SVG. SVG attributes are not inline styles, so this
-    fits the strict CSP (verify with the CSP test).
-  - Delivered, retried, and dead are stacked.
-  - CSRF and the session guard as today (ADR 0008).
-  - Update `test_security_invariants.py`.
-- [ ] Usage endpoint `POST /v1/usage`:
-  - Runs on the API origin, served from the web process through
-    `hosts.py`. That keeps one deployable and leaves ADR 0008's origin
-    split intact.
-  - Verifies the bearer key with the shared verifier, then rejects a
-    revoked key with 401.
-  - Stores into `stafett_usage_buckets` (model doc, "Usage buckets"; the
-    table and both indexes exist since 2026-10-24) with
-    `ON CONFLICT (license_id, bucket_start) DO UPDATE SET attempts =
-    GREATEST(...)` for each counter.
-  - Every row carries `customer_id`, copied from the verified key's row,
-    never from the body. Add an index on `(customer_id, bucket_start)`.
-  - Rejects a bucket that is not aligned to 5 minutes, or that lies more
-    than 10 minutes in the future (422).
-  - Deletes buckets older than 90 days, opportunistically on insert like
-    the login-token sweep, or with a daily job.
-  - Rate-limited per key. This absorbs #17.
+  the session. Done 2026-10-24; ids are now `cus_…`.
+- [ ] Onboarding: after first login, show the quickstart with a copy-paste
+  `docker run` (or compose) line for the worker image (E6 publishes it).
+- [ ] Signup consent: registration says what we store (the email address).
+  `/privacy` was deleted on 2026-10-25, so the text lives on the form.
 - [ ] Operator overview (staff only, behind the existing operator login,
-  ADR 0008). These are the insight metrics. Per account:
-  - email and signup date
-  - keys
-  - active installs (keys that reported in the last 7 days)
-  - the same charts, across all accounts and per account
-  - attempts this month and last month
-  - worker versions in use
+  ADR 0008): accounts with email and signup date, totals at the top, and a
+  CSV export.
+- [ ] Carried from ES: the in-memory account, login-token, and auth-attempt
+  repositories and their `Protocol`s go (ADR 0007 rule 4); the login and
+  session tests move to Postgres.
+- [ ] Tests: the overview requires the operator login; customer A never
+  sees customer B.
 
-  Totals at the top. Add a CSV export, so outreach to heavy users can start
-  before any paid plan exists.
-- [ ] Signup consent: registration says what we store (email, usage counts,
-  versions) and links the privacy page (E7).
-- [ ] Onboarding: after first login, show the key with a copy-paste
-  `docker run` line. This step is what makes "every tier needs a key"
-  bearable: register to first delivery should take minutes.
-- [ ] Tests:
-  - Key issue, list, and revoke, including tenant isolation for keys.
-  - Endpoint: valid, revoked, tampered, `alg: none`, replayed lower total
-    (the stored max wins), and rate limit.
-  - Usage:
-    - Two keys for one customer sum per bucket.
-    - Customer A's page never shows customer B's buckets.
-    - A body cannot set `customer_id`.
-  - The operator overview requires the operator login.
-
-**Done when:** a real worker started with a key from the staging portal
-shows up on the keys page with correct usage within one report interval.
+**Done when:** a new address registers, logs in, sees the quickstart, and
+shows up in the operator overview.
 
 ---
 
@@ -848,6 +790,27 @@ Milestones: replace `beta`, `beta-hardening`, and `paid-ga` with
 `self-host-mvp` (E0–E8) and `paid` (P0–P1).
 
 ---
+
+## Deferred: license keys and usage (major TODO, 2026-10-25)
+
+Dropped from the MVP on the user's call: "lets no get stuck on the key for
+now, we are still doing mvp, so lets drop the key, major todo". The design
+stands in ADR 0002 and `notes/self-host-model.md`. Restoring it takes:
+
+- Worker (all built in E3, recoverable from `3359b53`): key verification
+  and the start gate, the in-process meter and `stafett.usage`, heartbeats
+  in `stafett.workers`, the report loop, `STAFETT_LICENSE_KEY`,
+  `STAFETT_REPORT_URL`, `STAFETT_REPORT_INTERVAL_SECONDS`, `pyjwt[crypto]`,
+  and their tests (`test_licensing.py`, `test_usage_pg.py`,
+  `test_report_pg.py`, the end-to-end usage tests).
+- The production Ed25519 signing key pair, where the portal keeps the
+  private key (Fly is gone), and a rotation runbook.
+- Portal: `stafett_license_keys` and `stafett_usage_buckets` (removed from
+  `0001_schema.sql`; the DDL is at `3359b53`), key issue, list, and revoke,
+  the keys page, usage charts, `POST /v1/usage`, and the usage half of the
+  operator overview.
+- Re-decide: whether a key gates startup again (ADR 0002 rule 7), and
+  whether air-gapped installs stay out of scope (ADR 0001 rule 7).
 
 ## Deferred: paid version
 

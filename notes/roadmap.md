@@ -96,7 +96,13 @@ and cancel of a started or dead job was untested (`test_api_pg.py`). The
 `stafett-worker` command now has tests (`test_cli_pg.py`). Not in CI: any
 Docker image build (portal `deploy/Dockerfile`; the worker image is E6).
 
-**Next action:** E6 (packaging) or E5 (portal).
+**License keys dropped (2026-10-25):** the user's call, "lets drop the key,
+major todo". The worker's key gate, usage meter, heartbeat, and report loop
+are removed, as are the portal's key and usage tables. ADR 0002 is marked
+deferred; the restore list is "Deferred: license keys and usage" in the
+epics. E5 is rescoped to register and onboard. `stafett-worker setup` stays.
+
+**Next action:** E6 (packaging) or E5 (portal: register and onboard).
 
 
 **Open:** `notes/` holds pricing and competitive analysis. The repo is
@@ -114,10 +120,10 @@ criteria hold, with the date and the commit.
 
 
 - [x] E2 Worker: enqueue API and delivery, 2026-10-24, CI green at `5566d8f`
-- [x] E3 Worker license key and usage reporting, 2026-10-25, CI green at `3359b53`
+- [~] E3 Worker license key and usage reporting: built at `3359b53`, removed 2026-10-25 (deferred, major TODO)
 - [x] E4 Cut the hosted job relay and billing, 2026-10-24 (ticked 2026-10-25; CI green on later commits, last at `3359b53`)
 - [x] ES Major simplification, 2026-10-25, hooks green at `4914cc1`; gaps in the ES status block
-- [ ] E5 Portal: register, keys, usage insight, operator overview
+- [ ] E5 Portal: register and onboard (rescoped 2026-10-25)
 - [ ] E6 Packaging
 - [ ] E7 Docs and site
 - [ ] E8 Launch
