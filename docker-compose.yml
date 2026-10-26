@@ -1,8 +1,45 @@
-# Local portal stack: Postgres and the two stafett.dev origins. The
-# self-hosted worker gets its own compose example in E6.
+# Local development stack: the stafett.dev portal and the self-hosted worker,
+# on one Postgres. From the repository root:
 #
-#   http://localhost:8000  public site and prose docs
-#   http://localhost:8001  control plane
+#   docker compose up --build
+#
+#   http://localhost:8000  portal: public site and prose docs
+#   http://localhost:8001  portal: control plane
+#   http://localhost:8002  worker: the enqueue API
+#
+# Enqueue a delivery to the receiver, then watch it arrive verified:
+#
+#   curl -X POST localhost:8002/enqueue -H 'content-type: application/json' \
+#     -d '{"url": "http://receiver:9000/", "payload": {"hello": "world"}}'
+#   docker compose logs receiver
+#
+# Every port binds to loopback only. For the worker on its own, see
+# examples/quickstart.
+
+x-portal: &portal
+  build:
+    context: .
+    dockerfile: deploy/Dockerfile
+  image: stafett-portal:local
+  # See deploy/Dockerfile. gunicorn keeps worker heartbeat files in /tmp.
+  read_only: true
+  tmpfs: /tmp
+
+x-worker: &worker
+  build:
+    context: .
+    dockerfile: deploy/Dockerfile
+    target: worker
+  image: stafett-worker:local
+  read_only: true
+
+x-worker-database: &worker-database
+  DATABASE_URL: postgresql://stafett:stafett@db:5432/stafett
+
+# Development only, shared by the worker that signs and the receiver that
+# verifies.
+x-signing-secret: &signing-secret
+  STAFETT_SIGNING_SECRET: whsec_OO6aSWatGs7mb7l44Rz8J/bT69fc7qGc
 
 services:
   db:
@@ -12,20 +49,19 @@ services:
       POSTGRES_PASSWORD: stafett
       POSTGRES_DB: stafett
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U stafett -d stafett"]
-      interval: 5s
+      interval: 2s
       timeout: 3s
-      retries: 10
+      retries: 15
 
+  # The portal's migration runner applies its migration file once and
+  # records it.
   schema:
-    build:
-      context: .
-      dockerfile: deploy/Dockerfile
-    # The runner applies the portal's migration file once and records it.
+    <<: *portal
     command: ["python", "-m", "stafett.adapters.persistence.schema"]
     environment:
       STAFETT_DATABASE_URL: postgresql://stafett:stafett@db:5432/stafett
@@ -36,11 +72,9 @@ services:
   # Two origins in production (ADR 0008), two services here. Locally they
   # are told apart by port rather than by host: *.localhost is resolved by some
   # browsers but not by curl, and an /etc/hosts entry is not something a clone
-  # should need. The host router that fronts them on Fly is unit-tested instead.
+  # should need. The host router that fronts them is unit-tested instead.
   site:
-    build:
-      context: .
-      dockerfile: deploy/Dockerfile
+    <<: *portal
     command:
       [
         "gunicorn",
@@ -71,15 +105,13 @@ services:
       # exclusive and config refuses both at once.
       STAFETT_EMAIL_LOG_LINKS: "true"
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     depends_on:
       schema:
         condition: service_completed_successfully
 
   app:
-    build:
-      context: .
-      dockerfile: deploy/Dockerfile
+    <<: *portal
     command:
       [
         "gunicorn",
@@ -92,133 +124,50 @@ services:
       ]
     environment: *origins
     ports:
-      - "8001:8000"
+      - "127.0.0.1:8001:8000"
     depends_on:
       schema:
         condition: service_completed_successfully
 
-volumes:
-      - pgdata:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U stafett -d stafett"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-
-  schema:
-    build:
-      context: .
-      dockerfile: deploy/Dockerfile
-    # The runner applies the portal's migration file once and records it.
-    command: ["python", "-m", "stafett.adapters.persistence.schema"]
-    environment:
-      STAFETT_DATABASE_URL: postgresql://stafett:stafett@db:5432/stafett
+  # pgqueuer's upgrade into schema "stafett" (ADR 0004), beside the portal's
+  # tables in the same database.
+  setup:
+    <<: *worker
+    command: ["setup"]
+    environment: *worker-database
     depends_on:
       db:
         condition: service_healthy
-
-  # Two origins in production (ADR 0008), two services here. Locally they
-  # are told apart by port rather than by host: *.localhost is resolved by some
-  # browsers but not by curl, and an /etc/hosts entry is not something a clone
-  # should need. The host router that fronts them on Fly is unit-tested instead.
-  site:
-    build:
-      context: .
-      dockerfile: deploy/Dockerfile
-    command:
-      [
-        "gunicorn",
-        "stafett.app:site_app",
-        "-k",
-        "uvicorn.workers.UvicornWorker",
-        "-b",
-        "0.0.0.0:8000",
-        # Matches the image CMD; see deploy/Dockerfile.
-        "--no-control-socket",
-      ]
-    environment: &origins
-      # Loopback, so plaintext is allowed and the session cookie stays
-      # non-Secure — a Secure cookie over http:// is never sent back (ADR 0008).
-      STAFETT_SITE_BASE_URL: http://localhost:8000
-      STAFETT_APP_BASE_URL: http://localhost:8001
-      STAFETT_DATABASE_URL: postgresql://stafett:stafett@db:5432/stafett
-      # Local-only credentials: a real deployment must supply its own, and the
-      # session secret has to be identical across control-plane processes or
-      # gunicorn workers will reject each other's session cookies.
-      STAFETT_OPERATOR_PASSWORD: local_dev_only
-      STAFETT_SESSION_SECRET: local_dev_only_session_secret_change_me
-      # Passwordless customer login (ADR 0008). No Resend key locally: links
-      # are written to the app container's log instead of being emailed
-      # (`docker compose logs -f app`), which is a working credential in a log
-      # and therefore development-only. Set STAFETT_RESEND_API_KEY and
-      # STAFETT_EMAIL_FROM to send for real; the two settings are mutually
-      # exclusive and config refuses both at once.
-      STAFETT_EMAIL_LOG_LINKS: "true"
-    ports:
-      - "8000:8000"
-    depends_on:
-      schema:
-        condition: service_completed_successfully
-
-  app:
-    build:
-      context: .
-      dockerfile: deploy/Dockerfile
-    command:
-      [
-        "gunicorn",
-        "stafett.app:control_app",
-        "-k",
-        "uvicorn.workers.UvicornWorker",
-        "-b",
-        "0.0.0.0:8000",
-        "--no-control-socket",
-      ]
-    environment: *origins
-    ports:
-      - "8001:8000"
-    depends_on:
-      schema:
-        condition: service_completed_successfully
 
   api:
-    build:
-      context: .
-      dockerfile: deploy/Dockerfile
-    command:
-      [
-        "gunicorn",
-        "stafett.app:api_app",
-        "-k",
-        "uvicorn.workers.UvicornWorker",
-        "-b",
-        "0.0.0.0:8000",
-        "--no-control-socket",
-      ]
-    environment: *origins
+    <<: *worker
+    environment:
+      <<: *worker-database
+      STAFETT_ROLE: api
+    # Loopback only: the API has no auth (ADR 0004).
     ports:
-      - "8002:8000"
+      - "127.0.0.1:8002:8000"
     depends_on:
-      schema:
+      setup:
         condition: service_completed_successfully
 
   worker:
-    build:
-      context: .
-      dockerfile: deploy/Dockerfile
-    command:
-      [
-        "pgq",
-        "run",
-        "stafett.adapters.queue.pgqueuer_worker:worker_factory",
-      ]
+    <<: *worker
     environment:
-      STAFETT_DATABASE_URL: postgresql://stafett:stafett@db:5432/stafett
-      STAFETT_LISTENER_DATABASE_URL: postgresql://stafett:stafett@db:5432/stafett
-      STAFETT_SIGNING_SECRET: whsec_local_dev_only
+      <<: [*worker-database, *signing-secret]
+      STAFETT_ROLE: worker
     depends_on:
-      schema:
+      setup:
         condition: service_completed_successfully
+
+  # The quickstart's receiver: verifies each signature, answers 401 to a bad
+  # one. Reuses the worker image for Python and standardwebhooks.
+  receiver:
+    <<: *worker
+    entrypoint: ["python", "/receiver/receiver.py"]
+    environment: *signing-secret
+    volumes:
+      - ./examples/quickstart/receiver.py:/receiver/receiver.py:ro
 
 volumes:
   pgdata:

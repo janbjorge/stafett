@@ -120,9 +120,12 @@ restricted Pod Security Standard; verified on k3s (details in E6).
 `deploy/helm/stafett-worker/` renders the same objects; CI's `helm-chart`
 job fails if the two drift.
 
-**Next action:** E6: the local `docker-compose.yml` (db, portal, api,
-worker, receiver). The managed Postgres matrix needs accounts the user
-creates.
+The root `docker-compose.yml` runs the portal and the worker together.
+
+**Next action:** E6: the managed Postgres matrix (Supabase, Neon, RDS),
+which needs accounts the user creates, and the portal deploy job (#12).
+Portal leftover: `STAFETT_API_BASE_URL` (`portal/src/stafett/config.py`)
+only served the removed usage report.
 
 
 **Open:** `notes/` holds pricing and competitive analysis. The repo is

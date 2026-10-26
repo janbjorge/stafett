@@ -686,8 +686,13 @@ plain manifest.
 
   The results go in a docs table. Each run uses accounts the user creates,
   which needs approval.
-- [ ] Local `docker-compose.yml`: replace the hosted services with `db`,
-  `portal`, `api`, `worker`, and `receiver`.
+- [x] Local `docker-compose.yml`: replace the hosted services with `db`,
+  `portal`, `api`, `worker`, and `receiver`. The file had not parsed since
+  E4 (a duplicated tail). The portal stays two services (`site` :8000,
+  `app` :8001, ADR 0008); the worker API is on :8002; every port binds to
+  loopback; all app containers run with a read-only root. Verified
+  2026-10-26: all services up, enqueue 202, delivered on attempt 1,
+  receiver verified the signature.
 - [ ] CI keeps the portal deploy job (#12, gate it).
 
 **Done when:** a clean machine goes from zero to a verified delivery using
