@@ -628,9 +628,12 @@ plain manifest.
   - [x] `worker-image` job: build `--target worker`, then smoke it against
     Postgres: the API refuses to start before setup, setup runs twice, both
     roles answer `/healthz`.
-  - [ ] Push it to `ghcr.io/janbjorge/stafett` with the `edge` tag on main.
-  - [ ] Release tags `vX.Y.Z` push `X.Y.Z` and `latest`.
-  - Publishing is externally visible: confirm the first push.
+  - Publishing is deferred (user, 2026-10-26): build, never push. Nothing
+    goes to ghcr until the user asks. Until then the portal quickstart's
+    `ghcr.io/janbjorge/stafett:edge` does not resolve, and the examples build
+    the image from this repo.
+    - [ ] Push it to `ghcr.io/janbjorge/stafett` with the `edge` tag on main.
+    - [ ] Release tags `vX.Y.Z` push `X.Y.Z` and `latest`.
 - [ ] `examples/quickstart/docker-compose.yml`: Postgres 17, an `api` and a `worker` service,
   and a tiny receiver that verifies signatures. Running
   `docker compose up` plus one `curl -X POST localhost:8000/enqueue` shows

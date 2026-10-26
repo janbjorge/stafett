@@ -108,11 +108,11 @@ in-memory repositories stay for now (user's call).
 
 **E6 (2026-10-26), in progress:** `deploy/Dockerfile --target worker` builds
 the worker image (non-root, entrypoint `python -m stafett_worker.main`), and
-CI's `worker-image` job builds and smoke-tests it. Not yet published to ghcr:
-the first push needs the user's confirmation.
+CI's `worker-image` job builds and smoke-tests it. Publishing to ghcr is
+deferred (user, 2026-10-26): build only, never push.
 
-**Next action:** E6: confirm and add the ghcr publish, then the quickstart
-compose example with a signature-verifying receiver.
+**Next action:** E6: the quickstart compose example (builds the image from
+this repo) with a signature-verifying receiver.
 
 
 **Open:** `notes/` holds pricing and competitive analysis. The repo is
