@@ -601,7 +601,7 @@ shows up in the operator overview.
 
 ## E6: Packaging and release (M)
 
-**Goal:** `docker run` plus a `DATABASE_URL`, a signing secret, and a free key is the whole install,
+**Goal:** `docker run` plus a `DATABASE_URL` and a signing secret is the whole install,
 on the managed Postgres people actually use.
 
 **In scope:**
@@ -614,24 +614,29 @@ on the managed Postgres people actually use.
 plain manifest.
 
 **Actions:**
-- [ ] `deploy/Dockerfile`: add a `worker` target.
+- [x] `deploy/Dockerfile`: add a `worker` target.
   - Only the worker's dependencies.
   - Non-root.
-  - `ENTRYPOINT ["stafett-worker"]`, so `docker run <image> setup` is the
-    schema step (ADR 0004 rule 10). The portal's quickstart depends on
-    this, and on the name `ghcr.io/janbjorge/stafett:edge`.
-  - The portal target stays as it is.
+  - `ENTRYPOINT ["python", "-m", "stafett_worker.main"]`, so
+    `docker run <image> setup` is the schema step (ADR 0004 rule 10). Not
+    the `stafett-worker` script: the project is never installed into the
+    venv (same layering as the portal), so the script does not exist. The
+    portal's quickstart depends on this, and on the name
+    `ghcr.io/janbjorge/stafett:edge`.
+  - The portal target stays as it is, and stays the default (last) stage.
 - [ ] CI:
-  - Build the worker image on main and push it to
-    `ghcr.io/janbjorge/stafett` with the `edge` tag.
-  - Release tags `vX.Y.Z` push `X.Y.Z` and `latest`.
+  - [x] `worker-image` job: build `--target worker`, then smoke it against
+    Postgres: the API refuses to start before setup, setup runs twice, both
+    roles answer `/healthz`.
+  - [ ] Push it to `ghcr.io/janbjorge/stafett` with the `edge` tag on main.
+  - [ ] Release tags `vX.Y.Z` push `X.Y.Z` and `latest`.
   - Publishing is externally visible: confirm the first push.
 - [ ] `examples/quickstart/docker-compose.yml`: Postgres 17, an `api` and a `worker` service,
   and a tiny receiver that verifies signatures. Running
   `docker compose up` plus one `curl -X POST localhost:8000/enqueue` shows
   a delivery. The worker port is published on `127.0.0.1` only.
 - [ ] `examples/kubernetes/stafett-worker.yaml`: Secret (`DATABASE_URL`,
-  `STAFETT_SIGNING_SECRET`, `STAFETT_LICENSE_KEY`), two Deployments of
+  `STAFETT_SIGNING_SECRET`), two Deployments of
   the same image (`STAFETT_ROLE=api` and `STAFETT_ROLE=worker`, 1 replica
   each, the API one with an init container running `stafett-worker setup`), and a
   `ClusterIP` Service for the API only. No Ingress: the API has no auth (ADR 0004). The
@@ -641,10 +646,9 @@ plain manifest.
     resources, and probes. Liveness on `/healthz` for both. The signing
     secret is mounted only into `worker`.
   - Values: image tag, replicas per role, an existing Secret name or inline values
-    for `DATABASE_URL`, the signing secret, and the license key,
-    resources, Service type (default `ClusterIP`).
+    for `DATABASE_URL` and the signing secret, resources, Service type (default `ClusterIP`).
   - A `pre-install,pre-upgrade` hook Job runs `stafett-worker setup`
-    (pgqueuer's upgrade into `stafett`, then Stafett's two tables) before
+    (pgqueuer's upgrade into `stafett`) before
     the Deployment rolls (ADR 0004). A failed Job fails the release.
   - No Ingress template until opt-in auth exists.
 
@@ -668,8 +672,7 @@ plain manifest.
   The results go in a docs table. Each run uses accounts the user creates,
   which needs approval.
 - [ ] Local `docker-compose.yml`: replace the hosted services with `db`,
-  `portal`, `worker`, and `receiver`. The worker reports to the local
-  portal.
+  `portal`, `api`, `worker`, and `receiver`.
 - [ ] CI keeps the portal deploy job (#12, gate it).
 
 **Done when:** a clean machine goes from zero to a verified delivery using

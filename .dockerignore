@@ -21,9 +21,16 @@ portal/.coverage.*
 portal/htmlcov
 portal/**/__pycache__
 portal/**/*.py[cod]
+worker/.mypy_cache
+worker/.pytest_cache
+worker/.ruff_cache
+worker/.venv
+worker/**/__pycache__
+worker/**/*.py[cod]
 
 # Tests stay out of the production image.
 portal/tests
+worker/tests
 
 # Repo content that is not part of the runtime.
 notes

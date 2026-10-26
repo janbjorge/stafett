@@ -57,6 +57,73 @@ RUN apt-get update && apt-get install -y --no-install-recommends binutils && \
     find /usr/local/lib/python3.14 -name '*.so' -exec strip --strip-unneeded {} +
 
 
+# The self-hosted worker image, `--target worker`. Same layering as the portal:
+# a deps-only venv keyed on worker/uv.lock, source in a small layer of its own.
+FROM ghcr.io/astral-sh/uv:0.12.3-python3.14-trixie-slim AS worker-build
+
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PROJECT_ENVIRONMENT=/app/.venv \
+    UV_PYTHON_DOWNLOADS=never \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /app
+
+COPY worker/pyproject.toml worker/uv.lock ./
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --no-install-project --no-dev
+
+RUN apt-get update && apt-get install -y --no-install-recommends binutils && \
+    find /app/.venv -name '*.so' -exec strip --strip-unneeded {} +
+
+
+FROM debian:13.6-slim AS worker
+
+# The same shared libraries as the portal runtime below; see there.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates \
+      libbz2-1.0 \
+      libdb5.3t64 \
+      libffi8 \
+      libgdbm6t64 \
+      liblzma5 \
+      libncursesw6 \
+      libreadline8t64 \
+      libsqlite3-0 \
+      libssl3t64 \
+      libtinfo6 \
+      libuuid1 \
+      libzstd1 \
+      tzdata \
+      zlib1g && \
+    rm -rf /var/lib/apt/lists/*
+
+COPY --from=pytrim /usr/local /usr/local
+
+ENV PATH="/app/.venv/bin:$PATH" \
+    PYTHONPATH=/app/src \
+    PYTHONSAFEPATH=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /app
+
+RUN useradd --uid 10001 --user-group --no-create-home --shell /usr/sbin/nologin app
+
+COPY --from=worker-build /app/.venv /app/.venv
+COPY worker/src /app/src
+
+USER app
+
+EXPOSE 8000
+# The project is never installed (see the portal's build stage), so there is no
+# stafett-worker console script; `python -m` is the same entrypoint. Arguments
+# go to it: `docker run <image> setup` installs the schema (ADR 0004), and no
+# argument serves STAFETT_ROLE.
+ENTRYPOINT ["python", "-m", "stafett_worker.main"]
+
+
 FROM debian:13.6-slim AS runtime
 
 # Exactly the shared libraries the interpreter and its extension modules link
