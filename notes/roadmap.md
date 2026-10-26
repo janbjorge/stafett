@@ -16,7 +16,7 @@ The epics carry the work; this file carries state.
 Rolling state for whoever (human or agent) picks this up next. Update this
 section at the end of a working session; keep it short and factual.
 
-**Last updated:** 2026-10-24
+**Last updated:** 2026-10-26
 
 **Just landed (2026-10-24):**
 - Pivot notes: the model, the MVP plan, and the epics.
@@ -114,7 +114,11 @@ deferred (user, 2026-10-26): build only, never push.
 `examples/quickstart/` runs Postgres, setup, api, worker, and a receiver
 that verifies signatures; one `curl` shows a verified delivery.
 
-**Next action:** E6: the plain Kubernetes manifest, then the Helm chart.
+`examples/kubernetes/stafett-worker.yaml` runs both roles under the
+restricted Pod Security Standard; verified on k3s (details in E6).
+
+**Next action:** E6: the Helm chart, rendering the same objects as the
+plain manifest.
 
 
 **Open:** `notes/` holds pricing and competitive analysis. The repo is

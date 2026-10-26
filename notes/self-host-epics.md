@@ -642,12 +642,19 @@ plain manifest.
   worker image (`receiver.py`, stdlib server + standardwebhooks) and answers
   401 to an unsigned POST. Verified 2026-10-26: enqueue 202, delivered on
   attempt 1, receiver logged the verified id.
-- [ ] `examples/kubernetes/stafett-worker.yaml`: Secret (`DATABASE_URL`,
-  `STAFETT_SIGNING_SECRET`), two Deployments of
+- [x] `examples/kubernetes/stafett-worker.yaml`: two Deployments of
   the same image (`STAFETT_ROLE=api` and `STAFETT_ROLE=worker`, 1 replica
-  each, the API one with an init container running `stafett-worker setup`), and a
-  `ClusterIP` Service for the API only. No Ingress: the API has no auth (ADR 0004). The
-  quickstart path.
+  each), and a `ClusterIP` Service for the API only. No Ingress: the API has
+  no auth (ADR 0004). The quickstart path. Changed on the way (2026-10-26):
+  - No Secret in the file; the header creates it with `kubectl create
+    secret generic`, so no secret lands in a repository.
+  - Both roles run `setup` as an init container. With only the API's, the
+    worker crashed once on a fresh install. pgqueuer's schema lock makes
+    concurrent runs safe.
+  - Meets the restricted Pod Security Standard. The worker's 60s grace
+    period outlasts the 30s delivery timeout.
+  - Verified on k3s v1.33.1 with `restricted` enforced: enqueue 202,
+    delivered on attempt 1, signature verified, rollout restart clean.
 - [ ] `deploy/helm/stafett-worker/`: a small chart for real installs.
   - Two Deployments, `api` and `worker`, each with its own replicas,
     resources, and probes. Liveness on `/healthz` for both. The signing

@@ -1,0 +1,162 @@
+# Stafett on Kubernetes: the API and the delivery worker, two Deployments of
+# one image, against a Postgres you already run.
+#
+# The image is not published yet. Build it from the repository root and load
+# it into your cluster (kind shown):
+#
+#   docker build -f deploy/Dockerfile --target worker -t ghcr.io/janbjorge/stafett:edge .
+#   kind load docker-image ghcr.io/janbjorge/stafett:edge
+#
+# Then create the Secret by hand (a committed Secret manifest is the secret in
+# plain text) and apply. DATABASE_URL must be a direct connection, not a pooler.
+#
+#   kubectl create namespace stafett
+#   kubectl -n stafett create secret generic stafett-worker \
+#     --from-literal=DATABASE_URL='postgresql://user:password@host:5432/db' \
+#     --from-literal=STAFETT_SIGNING_SECRET="whsec_$(openssl rand -base64 24)"
+#   kubectl -n stafett apply -f examples/kubernetes/stafett-worker.yaml
+#
+# Apps in the cluster enqueue at http://stafett-worker-api.stafett:8000/enqueue.
+# No Ingress: the API has no auth (ADR 0004), so keep it in-cluster.
+apiVersion: v1
+kind: Service
+metadata:
+  name: stafett-worker-api
+spec:
+  selector:
+    app.kubernetes.io/name: stafett-worker
+    app.kubernetes.io/component: api
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: stafett-worker-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: stafett-worker
+      app.kubernetes.io/component: api
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: stafett-worker
+        app.kubernetes.io/component: api
+    spec:
+      automountServiceAccountToken: false
+      # Service links inject <SERVICE>_PORT=tcp://... variables; a Service
+      # named "stafett" would collide with STAFETT_PORT.
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      # pgqueuer's upgrade into schema "stafett" (ADR 0004). Both roles run it,
+      # so neither starts on a schema older than its image; it is idempotent
+      # and pgqueuer's schema lock serialises concurrent runs.
+      initContainers:
+        - name: setup
+          image: ghcr.io/janbjorge/stafett:edge
+          args: ["setup"]
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef: {name: stafett-worker, key: DATABASE_URL}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+      containers:
+        - name: api
+          image: ghcr.io/janbjorge/stafett:edge
+          # No signing secret: only the worker signs.
+          env:
+            - name: STAFETT_ROLE
+              value: api
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef: {name: stafett-worker, key: DATABASE_URL}
+          ports:
+            - name: http
+              containerPort: 8000
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 256Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: stafett-worker-worker
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: stafett-worker
+      app.kubernetes.io/component: worker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: stafett-worker
+        app.kubernetes.io/component: worker
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      # Above the 30s delivery timeout, so deliveries in flight finish on
+      # SIGTERM instead of being retried as duplicates.
+      terminationGracePeriodSeconds: 60
+      initContainers:
+        - name: setup
+          image: ghcr.io/janbjorge/stafett:edge
+          args: ["setup"]
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef: {name: stafett-worker, key: DATABASE_URL}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+      containers:
+        - name: worker
+          image: ghcr.io/janbjorge/stafett:edge
+          env:
+            - name: STAFETT_ROLE
+              value: worker
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef: {name: stafett-worker, key: DATABASE_URL}
+            - name: STAFETT_SIGNING_SECRET
+              valueFrom:
+                secretKeyRef: {name: stafett-worker, key: STAFETT_SIGNING_SECRET}
+          # /healthz fails once the delivery loop stops, so the kubelet
+          # restarts a worker that answers HTTP but no longer delivers.
+          ports:
+            - name: http
+              containerPort: 8000
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 256Mi}
