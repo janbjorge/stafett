@@ -655,21 +655,22 @@ plain manifest.
     period outlasts the 30s delivery timeout.
   - Verified on k3s v1.33.1 with `restricted` enforced: enqueue 202,
     delivered on attempt 1, signature verified, rollout restart clean.
-- [ ] `deploy/helm/stafett-worker/`: a small chart for real installs.
-  - Two Deployments, `api` and `worker`, each with its own replicas,
-    resources, and probes. Liveness on `/healthz` for both. The signing
-    secret is mounted only into `worker`.
-  - Values: image tag, replicas per role, an existing Secret name or inline values
-    for `DATABASE_URL` and the signing secret, resources, Service type (default `ClusterIP`).
-  - A `pre-install,pre-upgrade` hook Job runs `stafett-worker setup`
-    (pgqueuer's upgrade into `stafett`) before
-    the Deployment rolls (ADR 0004). A failed Job fails the release.
+- [x] `deploy/helm/stafett-worker/`: a small chart for real installs.
+  - Same objects as the plain manifest. CI's `helm-chart` job lints it and
+    runs `deploy/helm/check_manifest.py`, which fails if the default render
+    drifts from the manifest (Helm labels and Kubernetes defaults ignored).
+  - Values: image, replicas, resources, and extra `env` per role, the
+    Service type and port, `existingSecret` or inline `databaseUrl` and
+    `signingSecret` (required, one or the other), pull secrets,
+    `nodeSelector`, `tolerations`. An inline secret change rolls the pods.
+  - Setup is the same init container as the manifest, not a
+    `pre-install,pre-upgrade` hook Job (decided 2026-10-26): hooks run
+    before the chart's own Secret exists, so the Job could not read an
+    inline `DATABASE_URL`. A failed setup fails `helm install --wait`.
   - No Ingress template until opt-in auth exists.
-
-  - Renders the same Secret, Deployment, and Service as the plain manifest;
-    a CI `helm template` check keeps the two in step.
-  - Publishing the chart (OCI on ghcr) is externally visible: confirm the
-    first push.
+  - Verified 2026-10-26 on k3s v1.33.1 with `restricted` enforced: install
+    with inline secrets, delivery verified, `helm upgrade` rolled the pods.
+  - Publishing the chart (OCI on ghcr) is deferred with the image.
 - [ ] Managed Postgres matrix. Run enqueue, deliver, DLQ, and replay on:
 
   | Provider | Connection |

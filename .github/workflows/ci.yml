@@ -152,3 +152,24 @@ jobs:
             curl --retry 20 --retry-connrefused --retry-delay 1 -fsS \
               "localhost:$port/healthz"
           done
+
+  helm-chart:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/setup-helm@v4
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Lint
+        run: helm lint --strict deploy/helm/stafett-worker --set secret.existingSecret=stafett-worker
+
+      - name: Chart defaults match the plain manifest
+        run: >-
+          helm template stafett-worker deploy/helm/stafett-worker
+          --set secret.existingSecret=stafett-worker
+          | uv run --no-project --with pyyaml python deploy/helm/check_manifest.py

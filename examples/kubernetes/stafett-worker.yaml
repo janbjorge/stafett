@@ -1,5 +1,7 @@
 # Stafett on Kubernetes: the API and the delivery worker, two Deployments of
-# one image, against a Postgres you already run.
+# one image, against a Postgres you already run. For real installs, use the
+# chart in deploy/helm/stafett-worker; CI checks its defaults render these
+# same objects, so change both together.
 #
 # The image is not published yet. Build it from the repository root and load
 # it into your cluster (kind shown):

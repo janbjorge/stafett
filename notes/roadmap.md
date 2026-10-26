@@ -117,8 +117,12 @@ that verifies signatures; one `curl` shows a verified delivery.
 `examples/kubernetes/stafett-worker.yaml` runs both roles under the
 restricted Pod Security Standard; verified on k3s (details in E6).
 
-**Next action:** E6: the Helm chart, rendering the same objects as the
-plain manifest.
+`deploy/helm/stafett-worker/` renders the same objects; CI's `helm-chart`
+job fails if the two drift.
+
+**Next action:** E6: the local `docker-compose.yml` (db, portal, api,
+worker, receiver). The managed Postgres matrix needs accounts the user
+creates.
 
 
 **Open:** `notes/` holds pricing and competitive analysis. The repo is
