@@ -634,10 +634,14 @@ plain manifest.
     the image from this repo.
     - [ ] Push it to `ghcr.io/janbjorge/stafett` with the `edge` tag on main.
     - [ ] Release tags `vX.Y.Z` push `X.Y.Z` and `latest`.
-- [ ] `examples/quickstart/docker-compose.yml`: Postgres 17, an `api` and a `worker` service,
+- [x] `examples/quickstart/docker-compose.yml`: Postgres 17, an `api` and a `worker` service,
   and a tiny receiver that verifies signatures. Running
   `docker compose up` plus one `curl -X POST localhost:8000/enqueue` shows
   a delivery. The worker port is published on `127.0.0.1` only.
+  Builds the image from the repo (not published). The receiver reuses the
+  worker image (`receiver.py`, stdlib server + standardwebhooks) and answers
+  401 to an unsigned POST. Verified 2026-10-26: enqueue 202, delivered on
+  attempt 1, receiver logged the verified id.
 - [ ] `examples/kubernetes/stafett-worker.yaml`: Secret (`DATABASE_URL`,
   `STAFETT_SIGNING_SECRET`), two Deployments of
   the same image (`STAFETT_ROLE=api` and `STAFETT_ROLE=worker`, 1 replica
