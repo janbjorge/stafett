@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Callable, Sequence
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import httpx2
 import orjson
@@ -52,13 +52,14 @@ def deliverer(
     client: httpx2.AsyncClient,
     *,
     block_private_urls: bool = False,
+    signed: bool = True,
 ) -> Deliverer:
     async def resolver(host: str) -> Sequence[str]:
         return ["10.0.0.7"]
 
     return Deliverer(
         client=client,
-        signer=StandardWebhooksSigner.from_secret(SECRET),
+        signer=StandardWebhooksSigner.from_secret(SECRET) if signed else None,
         policy=POLICY,
         block_private_urls=block_private_urls,
         resolve=resolver,
@@ -89,6 +90,99 @@ async def test_success_posts_signed_json(
     assert request.headers["authorization"] == "Bearer t"
     assert request.headers["webhook-id"] == sent.msg_id
     Webhook(SECRET).verify(request.content.decode(), dict(request.headers))
+
+
+async def test_unsigned_sends_no_webhook_headers_of_its_own(
+    client: httpx2.AsyncClient, receiver: Receiver
+) -> None:
+    sent = DeliveryEnvelope.new(
+        url="https://hooks.example.com/orders",
+        payload={"order": 42},
+        headers={"webhook-signature": "v1,presigned", "webhook-timestamp": "1"},
+    )
+    await deliverer(client, signed=False).deliver(sent, attempt=1)
+
+    [request] = receiver.requests
+    assert request.headers["webhook-signature"] == "v1,presigned"
+    assert request.headers["webhook-timestamp"] == "1"
+    assert "webhook-id" not in request.headers
+
+
+async def test_signing_overrides_the_callers_signature_headers(
+    client: httpx2.AsyncClient, receiver: Receiver
+) -> None:
+    sent = DeliveryEnvelope.new(
+        url="https://hooks.example.com/orders",
+        payload={"order": 42},
+        headers={"webhook-signature": "v1,presigned", "webhook-source": "app"},
+    )
+    await deliverer(client).deliver(sent, attempt=1)
+
+    [request] = receiver.requests
+    assert request.headers["webhook-signature"] != "v1,presigned"
+    assert request.headers["webhook-source"] == "app"
+    Webhook(SECRET).verify(request.content.decode(), dict(request.headers))
+
+
+async def test_the_callers_user_agent_and_content_type_win(
+    client: httpx2.AsyncClient, receiver: Receiver
+) -> None:
+    sent = DeliveryEnvelope.new(
+        url="https://hooks.example.com/orders",
+        payload={"order": 42},
+        headers={"User-Agent": "shop/2", "Content-Type": "application/vnd.shop+json"},
+    )
+    await deliverer(client).deliver(sent, attempt=1)
+
+    [request] = receiver.requests
+    assert request.headers["user-agent"] == "shop/2"
+    assert request.headers["content-type"] == "application/vnd.shop+json"
+
+
+@pytest.mark.parametrize("signed", [True, False])
+async def test_a_raw_body_goes_out_byte_for_byte(
+    client: httpx2.AsyncClient, receiver: Receiver, signed: bool
+) -> None:
+    form = "order=42&note=caf%C3%A9"
+    sent = DeliveryEnvelope.new(
+        url="https://hooks.example.com/orders",
+        body=form,
+        headers={"content-type": "application/x-www-form-urlencoded"},
+    )
+    outcome = await deliverer(client, signed=signed).deliver(sent, attempt=1)
+
+    [request] = receiver.requests
+    assert request.content == form.encode()
+    assert outcome.sent_bytes == len(form)
+    assert request.headers["content-type"] == "application/x-www-form-urlencoded"
+    if signed:
+        # verify() also parses the body as JSON, so check the signature itself.
+        expected = Webhook(SECRET).sign(
+            msg_id=request.headers["webhook-id"],
+            timestamp=datetime.fromtimestamp(
+                int(request.headers["webhook-timestamp"]), UTC
+            ),
+            data=form,
+        )
+        assert request.headers["webhook-signature"] == expected
+
+
+async def test_a_stored_header_http_cannot_carry_is_dropped_not_fatal(
+    client: httpx2.AsyncClient, receiver: Receiver
+) -> None:
+    # Rows written straight through pgqueuer skip the API's validation.
+    sent = DeliveryEnvelope.new(
+        url="https://hooks.example.com/orders",
+        payload={"order": 42},
+        headers={"x-note": "café", "content-length": "1", "x-ok": "1"},
+    )
+    outcome = await deliverer(client).deliver(sent, attempt=1)
+
+    assert outcome.disposition is Disposition.delivered
+    [request] = receiver.requests
+    assert "x-note" not in request.headers
+    assert request.headers["content-length"] == str(len(request.content))
+    assert request.headers["x-ok"] == "1"
 
 
 async def test_server_error_retries_with_backoff(

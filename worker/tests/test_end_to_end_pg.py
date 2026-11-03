@@ -39,15 +39,20 @@ PICKUP_SECONDS = 5.0
 class Delivery:
     msg_id: str
     body: object
+    raw: bytes = b""
+    headers: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(slots=True)
 class Receiver:
-    """Answers each POST with the next status, after verifying its signature."""
+    """Answers each POST with the next status, after verifying its signature.
+
+    With ``webhook`` unset it takes unsigned deliveries as they come.
+    """
 
     statuses: list[int] = field(default_factory=list)
     deliveries: list[Delivery] = field(default_factory=list)
-    webhook: Webhook = field(default_factory=lambda: Webhook(SECRET))
+    webhook: Webhook | None = field(default_factory=lambda: Webhook(SECRET))
     # Set, each request waits for it before answering, so a test can count
     # how many deliveries are in flight at once.
     hold: asyncio.Event | None = None
@@ -63,8 +68,13 @@ class Receiver:
             if not message.get("more_body"):
                 break
         headers = {name.decode(): value.decode() for name, value in scope["headers"]}
-        self.webhook.verify(body.decode(), headers)
-        self.deliveries.append(Delivery(headers["webhook-id"], orjson.loads(body)))
+        if self.webhook is None:
+            self.deliveries.append(Delivery("", None, body, headers))
+        else:
+            self.webhook.verify(body.decode(), headers)
+            self.deliveries.append(
+                Delivery(headers["webhook-id"], orjson.loads(body), body, headers)
+            )
         if self.hold is not None:
             self.in_flight += 1
             await self.hold.wait()
@@ -103,17 +113,23 @@ async def receiver() -> AsyncIterator[tuple[Receiver, str]]:
 
 
 def settings(
-    role: str, dsn: str, *, retry_delay: float = 0.1, concurrency: int = 10
+    role: str,
+    dsn: str,
+    *,
+    retry_delay: float = 0.1,
+    concurrency: int = 10,
+    signed: bool = True,
 ) -> WorkerSettings:
     values: dict[str, object] = {
         "STAFETT_ROLE": role,
         "DATABASE_URL": dsn,
-        "STAFETT_SIGNING_SECRET": SECRET,
         "STAFETT_MAX_DELIVERY_ATTEMPTS": MAX_ATTEMPTS,
         "STAFETT_RETRY_INITIAL_DELAY_SECONDS": retry_delay,
         "STAFETT_RETRY_MAX_DELAY_SECONDS": retry_delay,
         "STAFETT_CONCURRENCY": concurrency,
     }
+    if signed:
+        values["STAFETT_SIGNING_SECRET"] = SECRET
     return WorkerSettings.model_validate(values)
 
 
@@ -131,10 +147,16 @@ async def api(dsn: str) -> AsyncIterator[httpx2.AsyncClient]:
 
 @asynccontextmanager
 async def running_worker(
-    dsn: str, *, retry_delay: float = 0.1, concurrency: int = 10
+    dsn: str, *, retry_delay: float = 0.1, concurrency: int = 10, signed: bool = True
 ) -> AsyncIterator[None]:
     app = create_app(
-        settings("worker", dsn, retry_delay=retry_delay, concurrency=concurrency)
+        settings(
+            "worker",
+            dsn,
+            retry_delay=retry_delay,
+            concurrency=concurrency,
+            signed=signed,
+        )
     )
     async with app.router.lifespan_context(app):
         yield
@@ -227,7 +249,7 @@ async def test_an_unknown_envelope_version_dies_without_a_request(
     dsn: str,
 ) -> None:
     hook, url = receiver
-    newer = {"v": 2, "msg_id": "m", "url": url, "payload": None, "headers": {}}
+    newer = {"v": 3, "msg_id": "m", "url": url, "payload": None, "headers": {}}
     connection = await asyncpg.connect(dsn)
     try:
         [engine_id] = await engine_queries(connection).enqueue(
@@ -309,3 +331,33 @@ async def test_no_role_starts_before_setup(postgres_container: str, role: str) -
     with pytest.raises(SetupRequiredError, match="stafett-worker setup"):
         async with app.router.lifespan_context(app):
             pass
+
+
+async def test_an_unsigned_worker_sends_the_callers_body_and_headers(
+    api: httpx2.AsyncClient, receiver: tuple[Receiver, str], dsn: str
+) -> None:
+    hook, url = receiver
+    hook.webhook = None
+    response = await api.post(
+        "/enqueue",
+        json={
+            "url": url,
+            "body": "<order id='42'/>",
+            "headers": {
+                "Content-Type": "application/xml",
+                "User-Agent": "shop/2",
+                "webhook-signature": "v1,presigned",
+            },
+        },
+    )
+    assert response.status_code == 202
+
+    async with running_worker(dsn, signed=False):
+        await settled(api, response.json()["id"], lambda s: s["status"] == "delivered")
+
+    [delivery] = hook.deliveries
+    assert delivery.raw == b"<order id='42'/>"
+    assert delivery.headers["content-type"] == "application/xml"
+    assert delivery.headers["user-agent"] == "shop/2"
+    assert delivery.headers["webhook-signature"] == "v1,presigned"
+    assert "webhook-id" not in delivery.headers

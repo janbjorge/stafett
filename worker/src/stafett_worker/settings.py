@@ -33,7 +33,9 @@ class WorkerSettings(BaseSettings):
     # on it, which transaction poolers break. Poolers are out of scope.
     database_url: PostgresDsn = Field(validation_alias="DATABASE_URL")
 
-    # Only the worker signs, so API pods never hold the secret.
+    # Optional: unset, deliveries carry no signature and the caller's headers
+    # go out as given (ADR 0003). Only the worker signs, so API pods never
+    # hold the secret.
     signing_secret: SecretStr | None = Field(
         default=None, validation_alias="STAFETT_SIGNING_SECRET"
     )
@@ -86,19 +88,6 @@ class WorkerSettings(BaseSettings):
         gt=1,
         validation_alias="STAFETT_RETRY_BACKOFF_MULTIPLIER",
     )
-
-    @model_validator(mode="after")
-    def _worker_has_a_signing_secret(self) -> Self:
-        if self.role is Role.worker:
-            self.worker_signing_secret()
-        return self
-
-    def worker_signing_secret(self) -> SecretStr:
-        if self.signing_secret is None:
-            raise ValueError(
-                "STAFETT_SIGNING_SECRET is required when STAFETT_ROLE=worker"
-            )
-        return self.signing_secret
 
     @model_validator(mode="after")
     def _retry_delays_are_ordered(self) -> Self:

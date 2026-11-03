@@ -2,30 +2,70 @@ from __future__ import annotations
 
 import pytest
 
-from stafett_worker.headers import forwardable, is_denied, is_reserved
+from stafett_worker.headers import (
+    forwardable,
+    is_framing,
+    is_valid_name,
+    is_valid_value,
+)
 
 
 @pytest.mark.parametrize(
-    "name", ["webhook-signature", "Webhook-Id", "stafett-anything", "X-Stafett-Hop"]
+    "name",
+    [
+        "Content-Length",
+        "transfer-encoding",
+        "Connection",
+        "keep-alive",
+        "proxy-connection",
+        "TE",
+        "upgrade",
+    ],
 )
-def test_reserved(name: str) -> None:
-    assert is_reserved(name)
+def test_framing(name: str) -> None:
+    assert is_framing(name)
 
 
 @pytest.mark.parametrize(
-    "name", ["X-Forwarded-For", "x-forwarded-host", "Forwarded", "host", "User-Agent"]
+    "name",
+    [
+        "authorization",
+        "user-agent",
+        "host",
+        "content-type",
+        "x-forwarded-for",
+        "webhook-signature",
+        "stafett-anything",
+    ],
 )
-def test_denied(name: str) -> None:
-    assert is_denied(name)
+def test_the_caller_owns_every_other_header(name: str) -> None:
+    assert is_valid_name(name)
+    assert not is_framing(name)
 
 
-@pytest.mark.parametrize("name", ["authorization", "x-source", "idempotency-key"])
-def test_ordinary_headers_pass(name: str) -> None:
-    assert not is_reserved(name)
-    assert not is_denied(name)
+@pytest.mark.parametrize("name", ["", "bad name", "x:y", "naïve", "x\r\ny"])
+def test_invalid_names(name: str) -> None:
+    assert not is_valid_name(name)
 
 
-def test_forwardable_drops_reserved_and_denied() -> None:
+@pytest.mark.parametrize("value", ["a\r\nx-injected: 1", "nul\x00", "café"])
+def test_invalid_values(value: str) -> None:
+    assert not is_valid_value(value)
+
+
+@pytest.mark.parametrize("value", ["", "Bearer t", "v1,abc= v1,def=", "a\tb"])
+def test_valid_values(value: str) -> None:
+    assert is_valid_value(value)
+
+
+def test_forwardable_lowercases_and_drops_what_http_cannot_carry() -> None:
     assert forwardable(
-        {"authorization": "a", "webhook-id": "forged", "x-forwarded-for": "1.2.3.4"}
-    ) == {"authorization": "a"}
+        {
+            "Authorization": "a",
+            "User-Agent": "mine",
+            "webhook-signature": "v1,own",
+            "Content-Length": "9",
+            "bad name": "x",
+            "x-note": "café",
+        }
+    ) == {"authorization": "a", "user-agent": "mine", "webhook-signature": "v1,own"}

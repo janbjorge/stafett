@@ -25,16 +25,23 @@ from stafett_worker.schema import require_setup, setup
 from stafett_worker.settings import Role, SetupSettings, WorkerSettings
 from stafett_worker.signing import StandardWebhooksSigner
 
+_log = logging.getLogger(__name__)
+
 # LISTEN wakes the worker for a new job within milliseconds. A job no NOTIFY
 # announces, such as a requeued replay, waits for this poll.
 DEQUEUE_TIMEOUT = timedelta(seconds=5)
 
 
 def build_deliverer(settings: WorkerSettings, client: httpx2.AsyncClient) -> Deliverer:
+    secret = settings.signing_secret
+    if secret is None:
+        _log.info("signing off: STAFETT_SIGNING_SECRET is not set")
     return Deliverer(
         client=client,
-        signer=StandardWebhooksSigner.from_secret(
-            settings.worker_signing_secret().get_secret_value()
+        signer=(
+            None
+            if secret is None
+            else StandardWebhooksSigner.from_secret(secret.get_secret_value())
         ),
         policy=RetryPolicy(
             max_attempts=settings.max_delivery_attempts,

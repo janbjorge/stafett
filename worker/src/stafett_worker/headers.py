@@ -1,56 +1,58 @@
-"""Which forward headers a caller may set, and which Stafett owns (ADR 0005).
+"""Which forward headers a caller may set (ADR 0005).
 
-The API and the delivery loop both read these rules, so they cannot drift:
+The caller owns its headers, the signing ones included. Only two kinds are
+refused, because HTTP itself cannot carry them:
 
-* **Reserved**: namespaces Stafett injects itself (Standard Webhooks signing,
-  ADR 0003). A caller that could set these would forge signatures.
-* **Denied**: headers that describe who originated a request. Stafett is a
-  store-and-forward queue, not a proxy, so no client address could honestly
-  ride in them, and a destination behind a trusted proxy would believe them.
+* **Framing**: hop-by-hop headers and ``content-length``. The HTTP client
+  frames each request from the body it sends, so a stored value would
+  contradict it.
+* **Malformed**: a name that is not an RFC 9110 token, or a value with
+  anything but visible ASCII, space, and tab. A CR or LF would split the
+  request.
+
+The API and the delivery loop both read these rules, so they cannot drift.
 """
 
 from __future__ import annotations
 
-RESERVED_HEADER_PREFIXES = ("stafett-", "x-stafett-", "webhook-")
+import re
 
-DENIED_HEADER_NAMES = frozenset(
+FRAMING_HEADER_NAMES = frozenset(
     {
-        "forwarded",
-        "x-real-ip",
-        "x-client-ip",
-        "x-originating-ip",
-        "x-cluster-client-ip",
-        "cf-connecting-ip",
-        "true-client-ip",
-        "fastly-client-ip",
-        # Overriding it would aim the destination's virtual-host routing and
-        # cache keys somewhere else.
-        "host",
-        # Stafett's own User-Agent has to win: it names the sender.
-        "user-agent",
+        "connection",
+        "content-length",
+        "keep-alive",
+        "proxy-connection",
+        "te",
+        "transfer-encoding",
+        "upgrade",
     }
 )
 
-DENIED_HEADER_PREFIXES = ("x-forwarded-",)
+_TOKEN = re.compile(r"[!#$%&'*+\-.^_`|~0-9A-Za-z]+")
+_VALUE = re.compile(r"[\t\x20-\x7e]*")
 
 
-def is_reserved(name: str) -> bool:
-    return name.lower().startswith(RESERVED_HEADER_PREFIXES)
+def is_framing(name: str) -> bool:
+    return name.lower() in FRAMING_HEADER_NAMES
 
 
-def is_denied(name: str) -> bool:
-    lowered = name.lower()
-    return lowered in DENIED_HEADER_NAMES or lowered.startswith(DENIED_HEADER_PREFIXES)
+def is_valid_name(name: str) -> bool:
+    return _TOKEN.fullmatch(name) is not None
+
+
+def is_valid_value(value: str) -> bool:
+    return _VALUE.fullmatch(value) is not None
 
 
 def forwardable(headers: dict[str, str]) -> dict[str, str]:
-    """Drop anything the API would have refused.
+    """The headers a delivery sends, names lower-cased.
 
-    The API rejects these at enqueue; a queue row can also come from
+    The API rejects the rest at enqueue; a queue row can also come from
     ``Queries.enqueue`` called directly, so delivery filters again.
     """
     return {
-        name: value
+        name.lower(): value
         for name, value in headers.items()
-        if not is_reserved(name) and not is_denied(name)
+        if is_valid_name(name) and not is_framing(name) and is_valid_value(value)
     }

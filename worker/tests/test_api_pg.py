@@ -74,6 +74,39 @@ async def test_accepted_means_one_committed_row(
     assert envelope["headers"] == {"x-shop": "eu"}
 
 
+async def test_the_caller_owns_its_headers(api: httpx2.AsyncClient, dsn: str) -> None:
+    headers = {
+        "User-Agent": "shop/2",
+        "webhook-signature": "v1,presigned",
+        "X-Forwarded-For": "10.1.2.3",
+        "stafett-note": "mine",
+    }
+    response = await api.post("/enqueue", json={"url": URL, "headers": headers})
+
+    assert response.status_code == 202
+    [row] = await committed_rows(dsn)
+    assert orjson.loads(row["payload"])["headers"] == headers
+
+
+async def test_a_raw_body_is_stored_verbatim_as_version_two(
+    api: httpx2.AsyncClient, dsn: str
+) -> None:
+    response = await api.post(
+        "/enqueue",
+        json={
+            "url": URL,
+            "body": "order=42&note=caf%C3%A9",
+            "headers": {"content-type": "application/x-www-form-urlencoded"},
+        },
+    )
+
+    assert response.status_code == 202
+    [row] = await committed_rows(dsn)
+    envelope = orjson.loads(row["payload"])
+    assert envelope["v"] == 2
+    assert envelope["body"] == "order=42&note=caf%C3%A9"
+
+
 async def test_a_failed_commit_answers_503_and_leaves_nothing(
     api: httpx2.AsyncClient, dsn: str
 ) -> None:
@@ -145,8 +178,20 @@ async def test_delay_sets_the_first_attempt(api: httpx2.AsyncClient, dsn: str) -
             {"url": URL, "headers": {"x-h": "v" * (MAX_HEADER_VALUE_LENGTH + 1)}},
             id="header-value",
         ),
-        pytest.param({"url": URL, "headers": {"webhook-id": "x"}}, id="reserved"),
-        pytest.param({"url": URL, "headers": {"X-Forwarded-For": "x"}}, id="denied"),
+        pytest.param({"url": URL, "headers": {"Content-Length": "1"}}, id="framing"),
+        pytest.param({"url": URL, "headers": {"bad name": "x"}}, id="header-name"),
+        pytest.param(
+            {"url": URL, "headers": {"x-h": "a\r\nx-injected: 1"}}, id="header-crlf"
+        ),
+        pytest.param({"url": URL, "headers": {"x-h": "café"}}, id="header-ascii"),
+        pytest.param(
+            {"url": URL, "headers": {"X-Shop": "eu", "x-shop": "us"}},
+            id="header-duplicate",
+        ),
+        pytest.param({"url": URL, "payload": {}, "body": "x"}, id="payload-and-body"),
+        pytest.param(
+            {"url": URL, "body": "a" * (MAX_PAYLOAD_BYTES + 1)}, id="body-size"
+        ),
         pytest.param(
             {"url": URL, "queue": {"dedupe_key": "k" * (MAX_DEDUPE_KEY_LENGTH + 1)}},
             id="dedupe-key",

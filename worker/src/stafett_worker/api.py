@@ -11,7 +11,7 @@ from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Annotated, cast
+from typing import Annotated, Self, cast
 
 import asyncpg
 import orjson
@@ -24,11 +24,12 @@ from pydantic import (
     JsonValue,
     UrlConstraints,
     field_validator,
+    model_validator,
 )
 
 from stafett_worker import __version__
 from stafett_worker.envelope import DeliveryEnvelope
-from stafett_worker.headers import RESERVED_HEADER_PREFIXES, is_denied, is_reserved
+from stafett_worker.headers import is_framing, is_valid_name, is_valid_value
 from stafett_worker.jobs import (
     DuplicateDedupeKeyError,
     JobId,
@@ -102,8 +103,16 @@ class EnqueueRequest(BaseModel):
     payload: JsonValue = Field(
         default=None, description="JSON delivered verbatim. Up to 1 MiB encoded."
     )
+    body: str | None = Field(
+        default=None,
+        description=(
+            "Text sent byte for byte (UTF-8) instead of `payload`. Up to 1 MiB. "
+            "Set `content-type` in `headers`."
+        ),
+    )
     headers: dict[str, str] = Field(
-        default_factory=dict, description="Headers to forward. Up to 50."
+        default_factory=dict,
+        description="Headers to send. Up to 50. The caller's win over defaults.",
     )
     queue: QueueOptions = Field(default_factory=QueueOptions)
 
@@ -116,27 +125,42 @@ class EnqueueRequest(BaseModel):
             )
         return value
 
+    @field_validator("body")
+    @classmethod
+    def _body_within_size(cls, value: str | None) -> str | None:
+        if value is not None and len(value.encode()) > MAX_PAYLOAD_BYTES:
+            raise ValueError(f"body exceeds {MAX_PAYLOAD_BYTES} bytes")
+        return value
+
     @field_validator("headers")
     @classmethod
     def _headers_within_limits(cls, value: dict[str, str]) -> dict[str, str]:
         if len(value) > MAX_HEADER_COUNT:
             raise ValueError(f"at most {MAX_HEADER_COUNT} headers are allowed")
+        if len({name.lower() for name in value}) != len(value):
+            raise ValueError("header names must be unique, ignoring case")
         for name, header_value in value.items():
-            # Both name rules run first: a header that will never be
-            # forwarded should fail for that reason, not for its length.
-            if is_reserved(name):
-                prefixes = ", ".join(f"{p}*" for p in RESERVED_HEADER_PREFIXES)
-                raise ValueError(f"header {name!r} uses a reserved prefix ({prefixes})")
-            if is_denied(name):
+            if not is_valid_name(name):
+                raise ValueError(f"header name {name!r} is not an HTTP token")
+            if is_framing(name):
                 raise ValueError(
-                    f"header {name!r} is not forwardable "
-                    "(client-IP or transport header)"
+                    f"header {name!r} frames the request; the HTTP client sets it"
                 )
-            if len(header_value.encode()) > MAX_HEADER_VALUE_LENGTH:
+            if not is_valid_value(header_value):
+                raise ValueError(
+                    f"header {name!r} may hold only visible ASCII, space, and tab"
+                )
+            if len(header_value) > MAX_HEADER_VALUE_LENGTH:
                 raise ValueError(
                     f"header {name!r} exceeds {MAX_HEADER_VALUE_LENGTH} bytes"
                 )
         return value
+
+    @model_validator(mode="after")
+    def _payload_or_body(self) -> Self:
+        if self.body is not None and "payload" in self.model_fields_set:
+            raise ValueError("send payload or body, not both")
+        return self
 
 
 class EnqueueResponse(BaseModel):
@@ -181,20 +205,21 @@ _NOT_FOUND = {"description": "No job with this id."}
         503: _UNAVAILABLE,
     },
 )
-async def enqueue(body: EnqueueRequest, store: StoreDependency) -> EnqueueResponse:
-    """Queue a signed POST of `payload` to `url`, with retries.
+async def enqueue(job: EnqueueRequest, store: StoreDependency) -> EnqueueResponse:
+    """Queue a POST of `payload` (or `body`) to `url`, with retries.
 
     The answer is sent only after the job is committed. Delivery is
-    at-least-once: receivers dedupe on the `webhook-id` header.
+    at-least-once. With signing on, receivers dedupe on the `webhook-id`
+    header; without it, on an id of the caller's own in `headers`.
     """
     envelope = DeliveryEnvelope.new(
-        url=str(body.url), payload=body.payload, headers=body.headers
+        url=str(job.url), payload=job.payload, body=job.body, headers=job.headers
     )
     try:
         job_id = await store.enqueue(
             envelope,
-            delay=timedelta(seconds=body.queue.delay_seconds),
-            dedupe_key=body.queue.dedupe_key,
+            delay=timedelta(seconds=job.queue.delay_seconds),
+            dedupe_key=job.queue.dedupe_key,
         )
     except DuplicateDedupeKeyError as exc:
         raise HTTPException(
