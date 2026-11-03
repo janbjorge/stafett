@@ -89,7 +89,7 @@ def _csrf_from(html: str) -> str:
 def test_landing_renders_without_a_session() -> None:
     response = _site().get("/")
     assert response.status_code == 200
-    assert "Run reliable HTTP delivery" in response.text
+    assert "Reliable webhooks, where your app already runs." in response.text
     assert '"url"' in response.text
     # at-least-once delivery has to be stated wherever we describe delivery
     assert "at-least-once" in response.text.lower()

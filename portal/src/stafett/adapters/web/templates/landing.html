@@ -6,27 +6,33 @@
 {% include "public_header.html" %}
 <div class="landing">
   <section class="landing-hero">
-    <div class="eyebrow">Self-hosted webhook delivery</div>
-    <h1>Run reliable HTTP delivery on the Postgres you already have.</h1>
+    <div class="eyebrow">Webhook delivery for Postgres apps</div>
+    <h1>Reliable webhooks, where your app already runs.</h1>
     <p>
-      Run Stafett beside your app. Enqueue a payload through its internal API;
-      it commits the job to your Postgres, then delivers a signed HTTP callback
-      with retries, exponential backoff, and a dead-letter queue.
+      Stafett is a self-hosted delivery worker for HTTP callbacks. Run it beside
+      your app: it saves each job in your Postgres, then delivers a signed
+      request with retries, exponential backoff, and a dead-letter queue.
     </p>
-    <div class="landing-points" aria-label="What Stafett needs">
-      <span>Your Postgres</span>
-      <span>One container image</span>
-      <span>No API key</span>
+    <div class="landing-points" aria-label="How Stafett works">
+      <span>Run beside your app</span>
+      <span>Keep jobs in Postgres</span>
+      <span>Deliver with confidence</span>
     </div>
-    <pre>curl -X POST http://localhost:8000/enqueue \
+    <div class="landing-example">
+      <div class="landing-example-head">
+        <span>First delivery</span>
+        <span>202 Accepted</span>
+      </div>
+      <pre>curl -X POST http://localhost:8000/enqueue \
   -H 'content-type: application/json' \
   -d '{"url":"http://receiver:9000/","payload":{"order":42}}'</pre>
+    </div>
     <div class="landing-actions">
       <a class="btn" href="/docs/getting-started">Run your first delivery</a>
       <a class="btn ghost" href="/docs/how-it-works">See how it works</a>
     </div>
     <p class="landing-note">
-      No account or API key is required. Delivery is
+      A <span class="mono">202</span> means the job committed. Delivery is
       <strong>at-least-once</strong>, so destinations deduplicate
       <span class="mono">webhook-id</span>.
     </p>
