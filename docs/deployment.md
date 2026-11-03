@@ -10,7 +10,8 @@ Compose.
   connection. No transaction pooler; see
   [Configuration](/docs/configuration).
 - A database role that can create schema `stafett`, or owns it.
-- A signing secret, shared with the receivers that verify deliveries.
+- Optionally, a signing secret, shared with the receivers that verify
+  deliveries. Without one, deliveries go out unsigned.
 - Outbound network access from the worker to your destinations.
 
 Stafett needs no inbound access from the internet and never calls
@@ -95,6 +96,7 @@ kubectl create namespace stafett
 kubectl -n stafett create secret generic stafett-worker \
   --from-literal=DATABASE_URL='postgresql://user:password@host:5432/db' \
   --from-literal=STAFETT_SIGNING_SECRET="whsec_$(openssl rand -base64 24)"
+# Leave out the STAFETT_SIGNING_SECRET line to deliver unsigned.
 
 helm install stafett-worker deploy/helm/stafett-worker -n stafett \
   --set secret.existingSecret=stafett-worker \
@@ -130,9 +132,9 @@ print(u.urlopen(request).read().decode())"
 | `image.tag` | chart `appVersion` (`edge`) | Image tag. |
 | `image.pullPolicy` | `IfNotPresent` | |
 | `imagePullSecrets` | `[]` | For a private registry. |
-| `secret.existingSecret` | `""` | Name of a Secret with keys `DATABASE_URL` and `STAFETT_SIGNING_SECRET`. Preferred. |
+| `secret.existingSecret` | `""` | Name of a Secret with key `DATABASE_URL`, and `STAFETT_SIGNING_SECRET` to sign. Preferred. |
 | `secret.databaseUrl` | `""` | Inline alternative. Ends up in the release, base64 only. |
-| `secret.signingSecret` | `""` | Inline alternative. Changing an inline secret rolls the pods. |
+| `secret.signingSecret` | `""` | Inline alternative. Empty: deliveries go out unsigned. Changing an inline secret rolls the pods. |
 | `api.replicas` | `1` | |
 | `api.env` | `{}` | Extra environment, `NAME: value`. |
 | `api.resources` | 50m CPU, 128Mi requested; 256Mi limit | |

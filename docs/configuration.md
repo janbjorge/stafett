@@ -10,13 +10,23 @@ rather than assuming a value took effect.
 |---|---|---|
 | `STAFETT_ROLE` | both | `api` or `worker`. No default: every install runs at least one deployment of each. |
 | `DATABASE_URL` | both, and `setup` | Postgres connection string, e.g. `postgresql://user:password@host:5432/db`. Must be a **direct** connection; see below. |
-| `STAFETT_SIGNING_SECRET` | `worker` | Standard Webhooks secret, `whsec_` plus base64. Receivers verify with the same value. The api never needs it. |
+
+## Signing
+
+| Variable | Roles | Meaning |
+|---|---|---|
+| `STAFETT_SIGNING_SECRET` | `worker` | Optional. Standard Webhooks secret, `whsec_` plus base64. Set, every attempt is signed and receivers verify with the same value. Unset, deliveries carry no signature headers. The api never needs it. |
 
 Generate a signing secret:
 
 ```bash
 echo "whsec_$(openssl rand -base64 24)"
 ```
+
+The worker logs `signing off` at startup when the secret is unset. Signing is
+per install: every delivery is signed, or none is. With it off you can send
+your own signature headers; see the
+[API reference](/docs/api-reference) for the timestamp caveat.
 
 ## Delivery
 

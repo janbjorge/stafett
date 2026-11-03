@@ -66,8 +66,11 @@ receiver-1  | verified 019a4b7c-6c4a-7b32-9f21-2c0a5e4d9b11: {'hello': 'world'}
 
 ## 4. Verify signatures in your own receiver
 
-Every delivery carries Standard Webhooks headers: `webhook-id`,
-`webhook-timestamp`, and `webhook-signature`. Verify them over the raw body
+The quickstart worker has a signing secret, so every delivery carries
+Standard Webhooks headers: `webhook-id`, `webhook-timestamp`, and
+`webhook-signature`. (Leave `STAFETT_SIGNING_SECRET` unset and the worker
+signs nothing; your `headers` then go out exactly as you sent them.) Verify
+them over the raw body
 with any [Standard Webhooks](https://www.standardwebhooks.com/) library,
 using the same secret the worker has in `STAFETT_SIGNING_SECRET`:
 

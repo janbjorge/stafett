@@ -31,7 +31,8 @@ same port.
 |---|---|---|
 | `url` | yes | `http` or `https`, at most 2,048 characters. |
 | `payload` | no | Any JSON value, at most 1 MiB when compactly encoded. Defaults to `null`. |
-| `headers` | no | Up to 50 headers to send with the delivery. Each value at most 4,096 bytes. Some names are refused; see below. |
+| `body` | no | Text sent byte for byte (UTF-8) instead of `payload`, at most 1 MiB. Send one or the other. Set its `content-type` in `headers`. |
+| `headers` | no | Up to 50 headers to send with the delivery. Each value at most 4,096 characters. See "Headers" below. |
 | `queue.delay_seconds` | no | Wait this long before the first attempt. Non-negative integer, default `0`. |
 | `queue.dedupe_key` | no | 1 to 256 characters. While a job with this key is queued or in flight, another enqueue with it answers `409`. |
 
@@ -56,7 +57,7 @@ Answers:
 connection drops during the commit itself, the job may have been committed.
 Retrying with a `dedupe_key` answers `409` if the first attempt landed and
 that job is still queued or in flight. If it was already delivered or dead,
-the retry is accepted as a new job, with a new `webhook-id`.
+the retry is accepted as a new job, with a new `webhook-id` when signing is on.
 
 **Enqueue is not part of your transaction.** If your service commits its own
 data and then crashes before calling `POST /enqueue`, the job is never
@@ -105,46 +106,69 @@ stopped, so a liveness probe restarts it.
 
 ## The delivery request
 
-The worker sends:
+The worker sends a `POST` to `url`. You decide the body and the headers;
+Stafett adds only what you left out, and signs the request if the worker has
+a signing secret.
+
+With signing on (`STAFETT_SIGNING_SECRET` set):
 
 ```http
 POST <url>
 content-type: application/json
 user-agent: Stafett/0.1.0 (+https://stafett.dev)
+<your headers>
 webhook-id: 019a4b7c-6c4a-7b32-9f21-2c0a5e4d9b11
 webhook-timestamp: 1793350800
 webhook-signature: v1,<base64 HMAC-SHA256>
-<your headers>
 
 {"order":42}
 ```
 
-- The body is the `payload`, compact-encoded JSON.
-- `webhook-id` is a UUID minted at enqueue. It is the same on every retry and
-  replay of the job, and unique across installs. Use it as your idempotency
-  key.
-- `webhook-timestamp` and `webhook-signature` follow
-  [Standard Webhooks](https://www.standardwebhooks.com/) and are new on each
-  attempt. Verify them over the raw body.
+With signing off, the same request without the three `webhook-*` lines.
+
+- **Body:** `payload` as compact JSON, or `body` exactly as you sent it.
+- **Defaults:** `content-type: application/json` for a `payload`, and
+  Stafett's `user-agent`. Each applies only when your `headers` do not set
+  that name. A `body` gets no `content-type` unless you set one.
+- **Signing** follows [Standard Webhooks](https://www.standardwebhooks.com/),
+  over the exact bytes sent:
+  - `webhook-id` is a UUID minted at enqueue. It is the same on every retry
+    and replay of the job, and unique across installs. Use it as your
+    idempotency key.
+  - `webhook-timestamp` and `webhook-signature` are new on each attempt, so a
+    retry or a replay never carries a stale signature.
+  - These three replace any of the same name in your `headers`. Other
+    `webhook-*` headers you set are sent as given.
 - Redirects are not followed.
 
-### Headers you can send
+### Headers
 
-Your `headers` are sent with lower-cased names. Stafett sets `content-type:
-application/json` itself and replaces any you send. These are refused at
-enqueue with `422`, and dropped at delivery if a job got around the api:
+Your `headers` are sent as given, with lower-cased names. That includes
+`authorization`, `user-agent`, `content-type`, `host`, `x-forwarded-*`, and,
+with signing off, your own `webhook-*` signature headers.
 
-- Names starting with `webhook-`, `stafett-`, or `x-stafett-`: Stafett sets
-  these itself.
-- `host` and `user-agent`.
-- Client-address headers: `forwarded`, `x-forwarded-*`, `x-real-ip`,
-  `x-client-ip`, `x-originating-ip`, `x-cluster-client-ip`,
-  `cf-connecting-ip`, `true-client-ip`, `fastly-client-ip`. Stafett is a queue,
-  not a proxy, so there is no client address to forward.
+Only what HTTP cannot carry is refused at enqueue with `422`, and dropped at
+delivery if a job got around the api:
 
-Destinations that need their own auth, such as a third-party API, get it
-through `headers`, e.g. `{"authorization": "Bearer …"}`. The header is stored
-with the job in your database until the job is delivered or removed.
+- framing headers, which the HTTP client sets from the body it sends:
+  `content-length`, `transfer-encoding`, `connection`, `keep-alive`,
+  `proxy-connection`, `te`, `upgrade`;
+- a name that is not a valid HTTP token;
+- a value with anything but visible ASCII, space, and tab (a line break
+  would split the request);
+- two names that differ only in case.
+
+Headers are stored with the job in your database until it is delivered or
+removed, so a token in `authorization` sits in the `stafett` schema
+meanwhile.
+
+**Signing it yourself.** With the worker's signing off, you can send your own
+signature headers. If your scheme includes a timestamp, remember a job can go
+out well after you signed it: a `delay_seconds`, a backlog, a database outage,
+retries, or a replay from the dead-letter queue. A receiver that rejects old
+timestamps (Standard Webhooks allows 5 minutes) answers `4xx`, and the job is
+dead. Static credentials, such as a bearer token or an API key, never
+expire this way.
 
 ### Retries
 
@@ -161,4 +185,4 @@ it.
 
 Delivery is at-least-once. A job whose attempt timed out after the
 destination processed it is sent again. Make receivers dedupe on
-`webhook-id`.
+`webhook-id`, or, with signing off, on an id you put in `headers`.

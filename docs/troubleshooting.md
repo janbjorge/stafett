@@ -54,12 +54,20 @@ List dead jobs with `pgq failed`, then read why one failed with the query in
   changes the bytes and breaks the signature.
 - Standard Webhooks libraries reject timestamps too far from their own clock
   (5 minutes in most). Check the clocks on both sides.
+- The Python `standardwebhooks` library's `verify()` also parses the body as
+  JSON, so it raises on a valid signature over a non-JSON `body`. For those,
+  compute the expected signature with `Webhook.sign()` and compare.
+- Signatures you set yourself, with the worker's signing off, are sent
+  unchanged on every attempt. If they include a timestamp, a late delivery
+  (a delay, a backlog, retries, a replay) can arrive outside the receiver's
+  window. Sign in the worker instead, or use a credential that does not
+  expire.
 
 ## The same job arrived twice
 
 Expected occasionally: delivery is at-least-once. A timeout, a worker that
 stopped mid-attempt, or a replay can each send a job again. Dedupe on
-`webhook-id`.
+`webhook-id`, or, with signing off, on an id you put in `headers`.
 
 ## Jobs stay `queued` and nothing is delivered
 

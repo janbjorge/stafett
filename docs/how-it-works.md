@@ -1,9 +1,11 @@
 # How Stafett works
 
 Stafett is an outbound webhook queue that runs inside your own
-infrastructure. Your services hand it a JSON payload and a destination URL.
-Stafett stores the job in your Postgres, then delivers it as a signed HTTP POST
-with retries, backoff, and a dead-letter queue.
+infrastructure. Your services hand it a payload, the headers to send, and a
+destination URL. Stafett stores the job in your Postgres, then delivers it as
+an HTTP POST with retries, backoff, and a dead-letter queue. It can sign each
+attempt with Standard Webhooks, or leave the request exactly as you built
+it.
 
 Nothing leaves your network except the deliveries themselves. Stafett never
 calls stafett.dev.
@@ -41,8 +43,8 @@ both point at the same Postgres database.
 - **api** serves `POST /enqueue`, `GET /jobs/{id}`, and `DELETE /jobs/{id}`.
   It answers `202` only after the job is committed. It never holds the
   signing secret.
-- **worker** picks jobs up from Postgres, signs them, POSTs them, and records
-  the result. It serves only `/healthz`.
+- **worker** picks jobs up from Postgres, POSTs them (signed, if it has a
+  signing secret), and records the result. It serves only `/healthz`.
 - **Postgres** is yours. Stafett keeps everything in one schema, `stafett`,
   using [pgqueuer](https://github.com/janbjorge/pgqueuer) as the queue
   engine. There is no other datastore, broker, or cache.
@@ -125,7 +127,8 @@ Delivery is **at-least-once**, and typically once. If an attempt times out or
 the connection drops after the request went out, Stafett cannot know whether
 the destination processed it, so it retries. Receivers must tolerate repeats:
 dedupe on the `webhook-id` header, which stays the same across every retry
-and replay of one job.
+and replay of one job. With signing off, Stafett adds no id, so put one of
+your own in the job's `headers`.
 
 Stafett does not guarantee ordering. Jobs run concurrently across replicas,
 and a retrying job falls behind newer ones.
@@ -146,7 +149,8 @@ own upgrade (`setup`):
 send `NOTIFY` on new jobs.
 
 The signing secret lives only in the worker's environment, never in the
-database. Someone who can read the database still cannot forge a delivery.
+database. Someone who can read the database still cannot forge a signed
+delivery. Headers you enqueue, tokens included, are stored with the job.
 
 Stafett's NOTIFY channel is `stafett_ch_pgqueuer`, so it does not collide
 with a pgqueuer you already run in the same database.

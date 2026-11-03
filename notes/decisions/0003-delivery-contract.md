@@ -44,18 +44,26 @@ secret moved.
    `connect error`, `unsafe url`, `unknown envelope version`. One function
    maps an outcome to its reason, and retry and DLQ both use it. Reasons
    never contain the URL, headers, or payload.
-6. **Every attempt is signed with Standard Webhooks.**
+6. **Signing is optional, and Standard Webhooks when on** (amended
+   2026-11-03).
+   - With `STAFETT_SIGNING_SECRET` set, every attempt is signed. Unset, no
+     attempt is, and the caller's headers go out as given: a caller may
+     sign requests itself, mistakes included (user, 2026-11-03). Signing is
+     per install, not per job.
    - Use the official `standardwebhooks` library. Never hand-roll HMAC.
-   - Encode the body with orjson in the HTTP adapter, sign those bytes, and
-     send them with `content=`, never `json=`. Never sign a different
-     serialization than the one sent.
-   - `webhook-id` is the engine `bigint` job id. It is stable across
-     retries and replays because requeue updates the row in place.
-   - `webhook-timestamp` is per attempt, in Unix seconds.
-   - Signing headers always override any `webhook-*` header in the envelope.
-   - `STAFETT_SIGNING_SECRET` (`whsec_…`) lives in the worker's
-     environment, held by the customer. It is never stored in the database,
-     so database read access cannot forge a delivery.
+   - Sign the exact bytes sent, with `content=`, never `json=`: the
+     orjson-encoded `payload`, or the raw `body` (envelope v2) as given.
+   - `webhook-id` is the envelope's `msg_id`, a UUIDv7 minted at enqueue. It
+     is stable across retries and replays and unique across installs.
+   - `webhook-timestamp` is per attempt, in Unix seconds. This is why the
+     worker signs rather than the caller: a signature made at enqueue can
+     expire before a delayed, retried, or replayed attempt goes out.
+   - With signing on, `webhook-id`, `webhook-timestamp`, and
+     `webhook-signature` replace any caller header of the same name. Other
+     `webhook-*` headers pass.
+   - The secret lives in the worker's environment, held by the customer,
+     never in the database, so database read access cannot forge a signed
+     delivery.
    - Golden vectors from the Standard Webhooks tests lock the wire format.
 7. **Replay resets the budget, never the history.** Replay is pgqueuer's
    own (`pgq requeue`, `pgq web`, `Queries.requeue_jobs`, ADR 0004): its
@@ -84,9 +92,9 @@ secret moved.
 
 - pgqueuer's dequeue, crash recovery, and retry machinery are reused rather
   than rebuilt.
-- Destinations must be idempotent. `webhook-id` is the key that makes
-  repeats harmless, and any Standard Webhooks library verifies the
-  signature.
+- Destinations must be idempotent. With signing on, `webhook-id` is the key
+  that makes repeats harmless, and any Standard Webhooks library verifies the
+  signature. With it off, the caller supplies its own id header.
 - Successful attempts carry no HTTP facts in the log: pgqueuer writes no
   reason on success. Add a `stafett.deliveries` table only if users ask for
   status codes or latency on success.
