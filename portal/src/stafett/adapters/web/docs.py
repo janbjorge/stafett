@@ -14,6 +14,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from stafett.adapters.web import charts
 from stafett.config import get_settings
 
 # portal/src/stafett/adapters/web/docs.py -> repository root. Correct when
@@ -101,5 +102,15 @@ def available() -> tuple[DocPage, ...]:
     return tuple(sorted(pages, key=rank))
 
 
+# A line in a page that the chart's values.yaml replaces, so the docs show
+# the values the published chart has, comments included.
+VALUES_MARKER = "<!-- values.yaml -->"
+
+
 def read(page: DocPage) -> str:
-    return page.path.read_text(encoding="utf-8")
+    source = page.path.read_text(encoding="utf-8")
+    if VALUES_MARKER not in source:
+        return source
+    values = charts.values_yaml()
+    block = f"```yaml\n{values}```" if values is not None else ""
+    return source.replace(VALUES_MARKER, block)

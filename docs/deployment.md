@@ -17,6 +17,35 @@ Compose.
 Stafett needs no inbound access from the internet and never calls
 stafett.dev.
 
+## Downloads
+
+| What | Where |
+|---|---|
+| Helm chart repository | `https://stafett.dev/charts`, chart `stafett-worker` |
+| Chart values, with comments | [values.yaml](/charts/values.yaml) |
+| Values schema | [values.schema.json](/charts/values.schema.json) |
+| Plain Kubernetes manifest | [install.yaml](/charts/install.yaml) |
+| Images | `stafett-enqueue`, `stafett-deliver`; not published yet, see below |
+
+Install with Helm:
+
+```bash
+helm repo add stafett https://stafett.dev/charts
+helm install stafett-worker stafett/stafett-worker -n stafett \
+  --set secret.existingSecret=stafett-worker
+```
+
+The full steps, the Secret included, are under "Install with Helm" below.
+
+Editors that read a `$schema` comment, such as VS Code with a YAML
+extension, check and complete your own values file against the schema:
+
+```yaml
+# yaml-language-server: $schema=https://stafett.dev/charts/values.schema.json
+enqueue:
+  replicas: 2
+```
+
 ## The images
 
 Stafett is two images, one per role, built from one Dockerfile. They share
@@ -102,6 +131,19 @@ helm repo add stafett https://stafett.dev/charts
 helm repo update
 ```
 
+To read the chart before you install it:
+
+```bash
+helm show readme stafett/stafett-worker     # what it installs, in short
+helm show values stafett/stafett-worker     # every value, with comments
+helm template stafett-worker stafett/stafett-worker \
+  --set secret.existingSecret=stafett-worker  # the exact objects it applies
+helm pull stafett/stafett-worker --untar    # the chart's files
+```
+
+A browser can read [values.yaml](/charts/values.yaml) and
+[values.schema.json](/charts/values.schema.json) too.
+
 Create the Secret yourself, so the database password and signing secret never
 appear in Helm values or release history:
 
@@ -140,35 +182,13 @@ print(u.urlopen(request).read().decode())"
 
 ### Values
 
-| Value | Default | Meaning |
-|---|---|---|
-| `image.repository` | `ghcr.io/janbjorge/stafett` | Prefix of both images: `<repository>-enqueue` and `<repository>-deliver`. Not published yet: set your own. |
-| `image.tag` | chart `appVersion` (`edge`) | Tag of both images. |
-| `image.pullPolicy` | `IfNotPresent` | |
-| `imagePullSecrets` | `[]` | For a private registry. |
-| `secret.existingSecret` | `""` | Name of a Secret with key `DATABASE_URL`, and `STAFETT_SIGNING_SECRET` to sign. Preferred. |
-| `secret.databaseUrl` | `""` | Inline alternative. Ends up in the release, base64 only. |
-| `secret.signingSecret` | `""` | Inline alternative. Empty: deliveries go out unsigned. Changing an inline secret rolls the pods. |
-| `enqueue.replicas` | `1` | |
-| `enqueue.env` | `{}` | Extra environment, `NAME: value`. |
-| `enqueue.resources` | 50m CPU, 128Mi requested; 256Mi limit | |
-| `enqueue.service.type` | `ClusterIP` | |
-| `enqueue.service.port` | `8000` | |
-| `deliver.replicas` | `1` | |
-| `deliver.env` | `{}` | Extra environment, e.g. `STAFETT_CONCURRENCY` or the retry settings. |
-| `deliver.resources` | 50m CPU, 128Mi requested; 256Mi limit | |
-| `deliver.terminationGracePeriodSeconds` | `60` | Keep it above `STAFETT_DELIVERY_TIMEOUT_SECONDS`. |
-| `setup.resources` | 50m CPU, 128Mi requested; 256Mi limit | The `setup` init container. Needed in namespaces with a ResourceQuota. |
-| `nodeSelector` | `{}` | Applies to both roles. |
-| `tolerations` | `[]` | Applies to both roles. |
+The chart's `values.yaml`, with its defaults and comments:
 
-Every setting from [Configuration](/docs/configuration) can go in
-`enqueue.env` or `deliver.env`, except `STAFETT_PORT`: the chart's probes
-expect port 8000.
+<!-- values.yaml -->
 
-A namespace with a ResourceQuota on CPU limits also needs
-`enqueue.resources.limits.cpu`, `deliver.resources.limits.cpu`, and
-`setup.resources.limits.cpu`. The chart sets no CPU limits by default.
+`values.schema.json` checks every value on install and upgrade. A misspelt
+key, such as `enqueue.replica`, fails with an error naming it before anything
+reaches the cluster.
 
 ### Upgrade
 
@@ -189,6 +209,8 @@ Old and new `deliver` pods can share the queue during the rollout.
 Chart 0.2.0 renamed the values `api` and `worker` to `enqueue` and `deliver`,
 and the Deployments and Service with them. From 0.1.x, move your overrides to
 the new keys and upgrade with `-f values.yaml` rather than reusing values.
+Reused 0.1.x values fail the schema check: `additional properties 'api' not
+allowed`.
 
 ### Scale
 
@@ -203,11 +225,12 @@ the new keys and upgrade with `-f values.yaml` rather than reusing values.
 
 ## Plain Kubernetes manifest
 
-`examples/kubernetes/stafett-worker.yaml` holds the same objects the chart
-renders by default, with no templating. Create the Secret as above, then:
+[install.yaml](/charts/install.yaml) holds the same objects the chart
+renders by default, with no templating and with comments. Edit its image
+lines to point at your registry, create the Secret as above, then:
 
 ```bash
-kubectl -n stafett apply -f examples/kubernetes/stafett-worker.yaml
+kubectl -n stafett apply -f install.yaml
 ```
 
 The file's header has the full steps.

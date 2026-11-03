@@ -20,6 +20,12 @@ stays the same across retries and replays, and is the idempotency key.
 - [Operations]({{ site_url('/docs/operations') }}): inspecting and replaying jobs with pgqueuer's `pgq`, housekeeping, secret rotation.
 - [Troubleshooting]({{ site_url('/docs/troubleshooting') }}): setup errors, dead-job reasons, signature failures.
 
+## Install
+
+- [Helm chart repository]({{ site_url('/charts/index.yaml') }}): `helm repo add stafett {{ site_url('/charts') }}`, then install chart `stafett/stafett-worker`.
+- [Chart values]({{ site_url('/charts/values.yaml') }}): every value with its comments; [values.schema.json]({{ site_url('/charts/values.schema.json') }}) validates them.
+- [install.yaml]({{ site_url('/charts/install.yaml') }}): the same objects as a plain Kubernetes manifest.
+
 ## API surface
 
 - `POST /enqueue`: the raw request body is the payload (UTF-8, at most 1 MiB), sent byte for byte with the request's `Content-Type`. Request headers carry the rest: `Stafett-Url` (`http` or `https`, required), optional `Stafett-Delay-Seconds`, `Stafett-Dedupe-Key`, and `Stafett-Header-<name>` for each header to send. Returns the integer job id and a status URL. `409` for a live dedupe key, `422` for a request that breaks a limit, `503` when the database is unavailable.

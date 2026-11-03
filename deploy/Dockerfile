@@ -34,10 +34,14 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 # The Helm chart repository the site serves at /charts (adapters/web/charts.py).
 # `helm repo index` without --url writes relative URLs, so no origin is baked in.
+# values.yaml, the schema, and the plain manifest sit next to the package, so a
+# browser can read them.
 FROM alpine/helm:4.3.1 AS charts
 COPY deploy/helm/stafett-worker /src/stafett-worker
+COPY examples/kubernetes/stafett-worker.yaml /charts/install.yaml
 RUN helm package /src/stafett-worker --destination /charts && \
-    helm repo index /charts
+    helm repo index /charts && \
+    cp /src/stafett-worker/values.yaml /src/stafett-worker/values.schema.json /charts/
 
 
 # PYTHONSAFEPATH keeps cwd off sys.path, so a writable working directory can

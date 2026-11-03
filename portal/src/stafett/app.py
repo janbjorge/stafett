@@ -14,7 +14,6 @@ from fastapi import FastAPI
 from pydantic import ValidationError
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.sessions import SessionMiddleware
-from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp
 
 from stafett import __version__
@@ -216,9 +215,9 @@ def create_site_app() -> FastAPI:
     site.mount("/static", ImmutableStaticFiles(directory=STATIC), name="static")
     charts_dir = charts.directory()
     if charts_dir is not None:
-        # Plain StaticFiles: index.yaml changes with every chart release, so it
-        # keeps the no-store default instead of the immutable asset cache.
-        site.mount("/charts", StaticFiles(directory=charts_dir), name="charts")
+        # Not ImmutableStaticFiles: index.yaml changes with every chart
+        # release, so it keeps the no-store default.
+        site.mount("/charts", charts.ChartFiles(directory=charts_dir), name="charts")
 
     site.add_middleware(GZipMiddleware)
     site.add_middleware(SecurityHeadersMiddleware)

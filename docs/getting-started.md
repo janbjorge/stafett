@@ -118,5 +118,7 @@ More in [Operations](/docs/operations).
 ## Next
 
 - [How it works](/docs/how-it-works): the architecture and a job's life.
-- [Deployment](/docs/deployment): Helm, Kubernetes, and Postgres requirements.
+- [Deployment](/docs/deployment): Postgres requirements, the Helm chart
+  (`helm repo add stafett https://stafett.dev/charts`), and a plain
+  [install.yaml](/charts/install.yaml).
 - [API reference](/docs/api-reference): every field, status, and header.

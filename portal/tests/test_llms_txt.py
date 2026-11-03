@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -22,6 +23,14 @@ API_ORIGIN = "https://api.stafett.test"
 @pytest.fixture
 def session_secret() -> str:
     return "session-test-secret-with-enough-entropy"
+
+
+@pytest.fixture(autouse=True)
+def _charts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # The image builds these (deploy/Dockerfile); llms.txt links to them.
+    for name in ("index.yaml", "values.yaml", "values.schema.json", "install.yaml"):
+        (tmp_path / name).write_text("")
+    monkeypatch.setenv("STAFETT_CHARTS_DIR", str(tmp_path))
 
 
 @pytest.fixture(autouse=True)
