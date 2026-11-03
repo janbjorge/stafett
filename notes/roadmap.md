@@ -18,6 +18,14 @@ section at the end of a working session; keep it short and factual.
 
 **Last updated:** 2026-11-03
 
+**Image per role (2026-11-03):** `STAFETT_ROLE` is gone. The roles are two
+images, `stafett-enqueue` and `stafett-deliver`: `deploy/Dockerfile` targets
+that share every layer and differ only in `CMD`. The role is the command
+(`enqueue`, `deliver`, or `setup`), and anything else exits with usage. Chart
+0.2.0 renames values `api`/`worker` to `enqueue`/`deliver`, and the
+Deployments and Service with them. Compose services are `enqueue` and
+`deliver`. ADR 0001 amended.
+
 **Raw-body enqueue (2026-11-03):** `POST /enqueue` takes the payload as its
 raw body (UTF-8, at most 1 MiB) and sends it byte for byte, with the request's
 `Content-Type`. Options moved to request headers: `Stafett-Url`,

@@ -21,9 +21,9 @@ GitHub Issues is the backlog; close one with `Closes #N` in its commit.
 ## Layout and commands
 
 - `worker/`: the self-hosted image, one flat package `stafett_worker`.
-  `STAFETT_ROLE=api` serves the HTTP API, `STAFETT_ROLE=worker` delivers,
-  `stafett-worker setup` installs the `stafett` schema with pgqueuer's own
-  upgrade (ADR 0004).
+  Two images, one per role (`deploy/Dockerfile` targets): `stafett-enqueue`
+  serves the HTTP API, `stafett-deliver` delivers. `<image> setup` installs
+  the `stafett` schema with pgqueuer's own upgrade (ADR 0004).
 - `portal/`: stafett.dev, package `stafett`. `domain/` is pure (enforced by
   `tests/test_architecture.py`); `adapters/` holds persistence, web (Jinja2 +
   htmx), email, and api; `app.py` is the composition root;
@@ -61,7 +61,8 @@ uv run ruff check . --fix && uv run ruff format . && uv run mypy .
 - **Never invent crypto.** Webhook signing is Standard Webhooks via the
   official library (ADR 0003).
 - **One direct `DATABASE_URL`.** Poolers break LISTEN and are out of scope;
-  never add a second DSN. **Two roles, no default:** never add an `all` mode.
+  never add a second DSN. **Two roles, two images:** the role is the image's
+  command, never an env var, and never an `all` mode.
 - **Never log** payloads, destination URLs, headers, signing secrets,
   or login links (ADR 0008).
 - **SQL** is triple-quoted everywhere; `TEXT`, single-column keys, named

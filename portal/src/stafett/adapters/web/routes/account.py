@@ -19,9 +19,11 @@ from stafett.adapters.web.routes._shared import (
 from stafett.adapters.web.session import is_staff, log_out, operator_name
 from stafett.config import get_settings
 
-# The image the quickstart runs. E6 publishes it; until then the commands
-# show the shape of an install rather than something that pulls today.
-WORKER_IMAGE = "ghcr.io/janbjorge/stafett:edge"
+# The images the quickstart runs, one per role. E6 publishes them; until
+# then the commands show the shape of an install rather than something that
+# pulls today.
+ENQUEUE_IMAGE = "ghcr.io/janbjorge/stafett-enqueue:edge"
+DELIVER_IMAGE = "ghcr.io/janbjorge/stafett-deliver:edge"
 
 
 # Login lands on "/" by default, so the profile answers there too while it is
@@ -82,6 +84,7 @@ async def _profile_view(
         page_title="Profile",
         is_staff=is_staff(request),
         delete_error=delete_error,
-        worker_image=WORKER_IMAGE,
+        enqueue_image=ENQUEUE_IMAGE,
+        deliver_image=DELIVER_IMAGE,
         dev_impersonate_enabled=get_settings().email_log_links,
     )

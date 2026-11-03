@@ -34,7 +34,7 @@ These come before any push. Both are the user's call.
 
 | Artifact | Location | Pulled with |
 |---|---|---|
-| Image | `ghcr.io/janbjorge/stafett` | `docker pull ghcr.io/janbjorge/stafett:0.1.0` |
+| Images | `ghcr.io/janbjorge/stafett-enqueue`, `ghcr.io/janbjorge/stafett-deliver` | `docker pull ghcr.io/janbjorge/stafett-enqueue:0.1.0` |
 | Chart | `oci://ghcr.io/janbjorge/charts/stafett-worker` | `helm install stafett-worker oci://ghcr.io/janbjorge/charts/stafett-worker --version 0.1.0` |
 | Docs | `docs/` in the repo; stafett.dev/docs once the site is deployed | browser |
 
@@ -117,8 +117,8 @@ Workflow permissions: `contents: write`, `packages: write`, `id-token: write`.
 
 - Image and chart coordinates replace "build it from the repository root" in
   `deployment.md` and the Helm install command.
-- The quickstart Compose file uses `image: ghcr.io/janbjorge/stafett:X.Y.Z`
-  instead of `build:`.
+- The quickstart Compose file uses `image: ghcr.io/janbjorge/stafett-enqueue:X.Y.Z`
+  and `stafett-deliver:X.Y.Z` instead of `build:`.
 - A short upgrade note per release in `CHANGELOG.md`.
 
 ## Order of work

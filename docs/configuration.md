@@ -4,18 +4,21 @@ Stafett reads its configuration from environment variables only. There is no
 config file. Unknown variables are ignored, so check a name against this page
 rather than assuming a value took effect.
 
+The role is not configuration: it is the image. `stafett-enqueue` serves the
+HTTP API and `stafett-deliver` sends the deliveries. Every install runs at
+least one of each. Either image runs `setup` when given it as its command.
+
 ## Required
 
 | Variable | Roles | Meaning |
 |---|---|---|
-| `STAFETT_ROLE` | both | `api` or `worker`. No default: every install runs at least one deployment of each. |
 | `DATABASE_URL` | both, and `setup` | Postgres connection string, e.g. `postgresql://user:password@host:5432/db`. Must be a **direct** connection; see below. |
 
 ## Signing
 
 | Variable | Roles | Meaning |
 |---|---|---|
-| `STAFETT_SIGNING_SECRET` | `worker` | Optional. Standard Webhooks secret, `whsec_` plus base64. Set, every attempt is signed and receivers verify with the same value. Unset, deliveries carry no signature headers. The api never needs it. |
+| `STAFETT_SIGNING_SECRET` | `deliver` | Optional. Standard Webhooks secret, `whsec_` plus base64. Set, every attempt is signed and receivers verify with the same value. Unset, deliveries carry no signature headers. `enqueue` never needs it. |
 
 Generate a signing secret:
 
@@ -23,14 +26,14 @@ Generate a signing secret:
 echo "whsec_$(openssl rand -base64 24)"
 ```
 
-The worker logs `signing off` at startup when the secret is unset. Signing is
+`deliver` logs `signing off` at startup when the secret is unset. Signing is
 per install: every delivery is signed, or none is. With it off you can send
 your own signature headers; see the
 [API reference](/docs/api-reference) for the timestamp caveat.
 
 ## Delivery
 
-All optional. They apply to the `worker` role.
+All optional. They apply to `deliver`.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -40,16 +43,16 @@ All optional. They apply to the `worker` role.
 | `STAFETT_RETRY_MAX_DELAY_SECONDS` | `300.0` | Ceiling for one wait. At least the initial delay. |
 | `STAFETT_DELIVERY_TIMEOUT_SECONDS` | `30.0` | Longest wait for each read or write during an attempt. A destination that keeps trickling data can hold an attempt longer. |
 | `STAFETT_DELIVERY_CONNECT_TIMEOUT_SECONDS` | `5.0` | Bound on connecting to the destination. |
-| `STAFETT_CONCURRENCY` | `10` | Deliveries in flight per worker process. At least 2. |
+| `STAFETT_CONCURRENCY` | `10` | Deliveries in flight per `deliver` process. At least 2. |
 | `STAFETT_BLOCK_PRIVATE_URLS` | `false` | Refuse destinations on private, loopback, link-local, and cloud metadata addresses. |
 
 The wait before attempt *n + 1* is
 `initial × multiplier^(n − 1)`, capped at the maximum. With the defaults that
 is 1 s, 2 s, 4 s, then 8 s. A retry never runs early. It usually runs on
-time, and occasionally up to 5 seconds late, when a worker misses its wake-up
+time, and occasionally up to 5 seconds late, when `deliver` misses its wake-up
 and finds it on the 5-second poll instead.
 
-`STAFETT_CONCURRENCY` is per process. Total concurrency is worker replicas ×
+`STAFETT_CONCURRENCY` is per process. Total concurrency is `deliver` replicas ×
 `STAFETT_CONCURRENCY`, and one destination can receive that many requests at
 once.
 
@@ -63,7 +66,7 @@ resolves, and a refused job is dead with reason `unsafe url`.
 | Variable | Default | Meaning |
 |---|---|---|
 | `STAFETT_HOST` | `0.0.0.0` | Address the HTTP server binds. |
-| `STAFETT_PORT` | `8000` | Port for the api, and for the worker's `/healthz`. |
+| `STAFETT_PORT` | `8000` | Port for `enqueue`'s API, and for `deliver`'s `/healthz`. |
 
 Outbound deliveries honour the standard `HTTPS_PROXY`, `HTTP_PROXY`,
 `ALL_PROXY`, and `NO_PROXY` variables. For destinations behind a private
@@ -77,7 +80,7 @@ payloads, destination URLs, headers, or the signing secret.
 
 ## The database connection
 
-`DATABASE_URL` is the only database setting. The worker uses Postgres
+`DATABASE_URL` is the only database setting. `deliver` uses Postgres
 `LISTEN` on it to hear about new jobs, and `LISTEN` only works on a session
 that stays yours. Transaction poolers (PgBouncer in transaction mode, Supabase's
 pooler on port 6543, and similar) hand the session to other clients and break

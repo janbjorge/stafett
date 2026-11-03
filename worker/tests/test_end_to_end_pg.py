@@ -27,7 +27,7 @@ from starlette.types import Receive, Scope, Send
 from stafett_worker.jobs import DELIVERY_ENTRYPOINT, engine_queries
 from stafett_worker.main import create_app
 from stafett_worker.schema import SetupRequiredError
-from stafett_worker.settings import WorkerSettings
+from stafett_worker.settings import Role, WorkerSettings
 
 SECRET = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"
 MAX_ATTEMPTS = 2
@@ -113,7 +113,6 @@ async def receiver() -> AsyncIterator[tuple[Receiver, str]]:
 
 
 def settings(
-    role: str,
     dsn: str,
     *,
     retry_delay: float = 0.1,
@@ -121,7 +120,6 @@ def settings(
     signed: bool = True,
 ) -> WorkerSettings:
     values: dict[str, object] = {
-        "STAFETT_ROLE": role,
         "DATABASE_URL": dsn,
         "STAFETT_MAX_DELIVERY_ATTEMPTS": MAX_ATTEMPTS,
         "STAFETT_RETRY_INITIAL_DELAY_SECONDS": retry_delay,
@@ -135,7 +133,7 @@ def settings(
 
 @pytest_asyncio.fixture
 async def api(dsn: str) -> AsyncIterator[httpx2.AsyncClient]:
-    app = create_app(settings("api", dsn))
+    app = create_app(Role.enqueue, settings(dsn))
     async with (
         app.router.lifespan_context(app),
         httpx2.AsyncClient(
@@ -150,13 +148,13 @@ async def running_worker(
     dsn: str, *, retry_delay: float = 0.1, concurrency: int = 10, signed: bool = True
 ) -> AsyncIterator[None]:
     app = create_app(
+        Role.deliver,
         settings(
-            "worker",
             dsn,
             retry_delay=retry_delay,
             concurrency=concurrency,
             signed=signed,
-        )
+        ),
     )
     async with app.router.lifespan_context(app):
         yield
@@ -334,10 +332,10 @@ async def test_concurrency_caps_each_worker_not_the_install(
         await until(lambda: len(hook.deliveries) == 6)
 
 
-@pytest.mark.parametrize("role", ["api", "worker"])
-async def test_no_role_starts_before_setup(postgres_container: str, role: str) -> None:
-    app = create_app(settings(role, postgres_container))
-    with pytest.raises(SetupRequiredError, match="stafett-worker setup"):
+@pytest.mark.parametrize("role", list(Role))
+async def test_no_role_starts_before_setup(postgres_container: str, role: Role) -> None:
+    app = create_app(role, settings(postgres_container))
+    with pytest.raises(SetupRequiredError, match="with `setup`"):
         async with app.router.lifespan_context(app):
             pass
 

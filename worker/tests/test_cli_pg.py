@@ -39,3 +39,12 @@ async def test_setup_installs_the_schema(empty_dsn: str) -> None:
         )
     finally:
         await connection.close()
+
+
+async def test_the_role_is_the_command_not_the_environment(empty_dsn: str) -> None:
+    # STAFETT_ROLE is gone (2026-11-03): an install that still sets it gets
+    # usage, not a process it did not ask for.
+    code, output = await run({"DATABASE_URL": empty_dsn, "STAFETT_ROLE": "enqueue"})
+
+    assert code != 0
+    assert "{enqueue,deliver,setup}" in output

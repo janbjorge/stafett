@@ -27,16 +27,16 @@
   </p>
   <pre id="quickstart">{% filter trim %}
 # 1. Install the schema, once and after each upgrade
-docker run --rm -e DATABASE_URL="$DATABASE_URL" {{ worker_image }} setup
+docker run --rm -e DATABASE_URL="$DATABASE_URL" {{ enqueue_image }} setup
 
 # 2. The API your apps call. Keep the port off the public internet.
-docker run -d --name stafett-api -e STAFETT_ROLE=api \
-  -e DATABASE_URL="$DATABASE_URL" -p 127.0.0.1:8000:8000 {{ worker_image }}
+docker run -d --name stafett-enqueue \
+  -e DATABASE_URL="$DATABASE_URL" -p 127.0.0.1:8000:8000 {{ enqueue_image }}
 
-# 3. The worker that signs and delivers. Keep the secret: receivers verify with it.
+# 3. Delivery, which signs and sends. Keep the secret: receivers verify with it.
 export STAFETT_SIGNING_SECRET="whsec_$(openssl rand -base64 24)"
-docker run -d --name stafett-worker -e STAFETT_ROLE=worker \
-  -e DATABASE_URL="$DATABASE_URL" -e STAFETT_SIGNING_SECRET {{ worker_image }}
+docker run -d --name stafett-deliver \
+  -e DATABASE_URL="$DATABASE_URL" -e STAFETT_SIGNING_SECRET {{ deliver_image }}
 
 # 4. Send a webhook
 curl -X POST localhost:8000/enqueue -H 'content-type: application/json' \

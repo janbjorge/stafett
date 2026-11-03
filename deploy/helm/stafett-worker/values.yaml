@@ -1,6 +1,7 @@
 image:
+  # One image per role: <repository>-enqueue and <repository>-deliver.
   repository: ghcr.io/janbjorge/stafett
-  # Defaults to the chart's appVersion.
+  # Both images share it. Defaults to the chart's appVersion.
   tag: ""
   pullPolicy: IfNotPresent
 
@@ -9,13 +10,13 @@ imagePullSecrets: []
 # DATABASE_URL, and STAFETT_SIGNING_SECRET to sign deliveries. Prefer an
 # existing Secret with those keys; inline values end up in the release,
 # base64 only. DATABASE_URL must be a direct connection, not a pooler.
-# Without a signing secret the worker sends no signature headers.
+# Without a signing secret, deliver sends no signature headers.
 secret:
   existingSecret: ""
   databaseUrl: ""
   signingSecret: ""
 
-api:
+enqueue:
   replicas: 1
   # Extra environment variables, name: value.
   env: {}
@@ -27,7 +28,7 @@ api:
     type: ClusterIP
     port: 8000
 
-worker:
+deliver:
   replicas: 1
   # Extra environment, e.g. STAFETT_CONCURRENCY or the retry settings.
   env: {}

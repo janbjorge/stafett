@@ -1,5 +1,6 @@
-# Build context is the repo root (see docker-compose.yml). Two images:
-# `--target worker` is the self-hosted worker, the default target is the portal.
+# Build context is the repo root (see docker-compose.yml). Three images:
+# `--target enqueue` and `--target deliver` are the self-hosted roles, the
+# default target is the portal.
 #
 # Keep the uv and python bases on the same Python and Debian release: the venv
 # built in one runs on the interpreter of the other.
@@ -55,13 +56,20 @@ RUN useradd --uid 10001 --user-group --no-create-home --shell /usr/sbin/nologin 
 EXPOSE 8000
 
 
+# One image per role, differing only in CMD, so they share every layer and
+# one tag. No console script since the project is not installed.
+# `docker run <image> setup` installs the schema in either (ADR 0004).
 FROM base AS worker
 COPY --from=worker-build /app/.venv /app/.venv
 COPY worker/src /app/src
 USER app
-# No console script since the project is not installed. `docker run <image>
-# setup` installs the schema (ADR 0004); no argument serves STAFETT_ROLE.
 ENTRYPOINT ["python", "-m", "stafett_worker.main"]
+
+FROM worker AS enqueue
+CMD ["enqueue"]
+
+FROM worker AS deliver
+CMD ["deliver"]
 
 
 FROM base AS portal

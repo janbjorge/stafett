@@ -10,11 +10,12 @@
 {{- .Values.secret.existingSecret | default (include "stafett-worker.fullname" .) -}}
 {{- end -}}
 
+{{/* The role's image; call with (dict "root" $ "role" "enqueue"). */}}
 {{- define "stafett-worker.image" -}}
-{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}
+{{ .root.Values.image.repository }}-{{ .role }}:{{ .root.Values.image.tag | default .root.Chart.AppVersion }}
 {{- end -}}
 
-{{/* Selector labels; call with (dict "root" $ "component" "api"). */}}
+{{/* Selector labels; call with (dict "root" $ "component" "enqueue"). */}}
 {{- define "stafett-worker.selectorLabels" -}}
 app.kubernetes.io/name: {{ .root.Chart.Name }}
 app.kubernetes.io/instance: {{ .root.Release.Name }}
@@ -45,7 +46,7 @@ capabilities:
 
 {{/*
 The pod spec both roles share, up to the role's own container. Call with
-(dict "root" $). Every pod runs pgqueuer's upgrade into
+(dict "root" $ "role" "enqueue"). Every pod runs pgqueuer's upgrade into
 schema "stafett" (ADR 0004) as an init container, so no pod starts on a schema
 older than its image. It is idempotent, and pgqueuer's schema lock serialises
 concurrent runs. Not a pre-install hook: hooks run before the chart's own
@@ -76,7 +77,7 @@ tolerations:
 {{- end }}
 initContainers:
   - name: setup
-    image: {{ include "stafett-worker.image" $root }}
+    image: {{ include "stafett-worker.image" . }}
     imagePullPolicy: {{ $root.Values.image.pullPolicy }}
     args: ["setup"]
     env:

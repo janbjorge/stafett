@@ -6,10 +6,10 @@ commits the job to your database, then delivers a signed HTTP callback with
 retries, backoff, and a dead-letter queue. Delivery is at-least-once.
 
 ```text
-  your services ──POST /enqueue──► stafett api ──► your Postgres (schema stafett)
-                ◄──── 202 ───────                          │ LISTEN
-                                                           ▼
-  destination ◄──── signed POST, retries ──────── stafett worker
+  your services ──POST /enqueue──► stafett-enqueue ──► your Postgres (schema stafett)
+                ◄──── 202 ───────                              │ LISTEN
+                                                               ▼
+  destination ◄──── signed POST, retries ──────────── stafett-deliver
 ```
 
 > Status: pre-alpha.
@@ -40,7 +40,7 @@ curl -X POST localhost:8000/enqueue -H 'content-type: application/json' \
 
 ## Repo layout
 
-- `worker/`: the self-hosted image: HTTP API and delivery (Python, pgqueuer)
+- `worker/`: the self-hosted images, `stafett-enqueue` and `stafett-deliver` (Python, pgqueuer)
 - `deploy/`: the Dockerfile and the Helm chart
 - `examples/`: the quickstart Compose stack and a plain Kubernetes manifest
 - `portal/`: stafett.dev: site, docs, registration

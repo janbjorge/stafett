@@ -1,8 +1,9 @@
 # API reference
 
-The api role serves this HTTP API on port 8000. In Kubernetes the base URL is
-the Service, e.g. `http://stafett-worker-api.stafett:8000`. In the quickstart
-it is `http://localhost:8000`.
+The `stafett-enqueue` image serves this HTTP API on port 8000. In Kubernetes
+the base URL is the Service, e.g.
+`http://stafett-worker-enqueue.stafett:8000`. In the quickstart it is
+`http://localhost:8000`.
 
 There is no authentication. Anyone who can reach the port can enqueue a POST
 to any URL, so keep it off the public internet and limit who can reach it
@@ -78,7 +79,7 @@ queued. Call enqueue after your commit and retry it until you get `202` or
 | Status | Meaning |
 |---|---|
 | `queued` | Waiting for its first attempt. |
-| `delivering` | A worker is running an attempt now. |
+| `delivering` | A `deliver` pod is running an attempt now. |
 | `retrying` | At least one attempt failed; waiting for the next. |
 | `delivered` | The destination answered `2xx`. |
 | `dead` | Not retryable, or out of attempts. Kept for replay. |
@@ -104,14 +105,14 @@ finished, is left alone: check `GET /jobs/{id}` for what happened. Unknown id:
 {"status": "ok", "version": "0.1.0"}
 ```
 
-Served by both roles. On a worker it answers `503` once the delivery loop has
+Served by both images. On `deliver` it answers `503` once the delivery loop has
 stopped, so a liveness probe restarts it.
 
 ## The delivery request
 
-The worker sends a `POST` to `Stafett-Url`. You decide the body and the
-headers; Stafett adds only what you left out, and signs the request if the
-worker has a signing secret.
+`deliver` sends a `POST` to `Stafett-Url`. You decide the body and the
+headers; Stafett adds only what you left out, and signs the request if
+`deliver` has a signing secret.
 
 With signing on (`STAFETT_SIGNING_SECRET` set):
 
@@ -151,7 +152,7 @@ value as given. That includes
 with signing off, your own `webhook-*` signature headers.
 
 Only what HTTP cannot carry is refused at enqueue with `422`, and dropped at
-delivery if a job got around the api:
+delivery if a job got around `enqueue`:
 
 - framing headers, which the HTTP client sets from the body it sends:
   `content-length`, `transfer-encoding`, `connection`, `keep-alive`,
@@ -165,10 +166,10 @@ Headers are stored with the job in your database until it is delivered or
 removed, so a token in `authorization` sits in the `stafett` schema
 meanwhile.
 
-**Signing it yourself.** With the worker's signing off, you can send your own
+**Signing it yourself.** With `deliver`'s signing off, you can send your own
 signature headers. If your scheme includes a timestamp, remember a job can go
-out well after you signed it: a `Stafett-Delay-Seconds`, a backlog, a database outage,
-retries, or a replay from the dead-letter queue. A receiver that rejects old
+out well after you signed it: a `Stafett-Delay-Seconds`, a backlog, a
+database outage, retries, or a replay from the dead-letter queue. A receiver that rejects old
 timestamps (Standard Webhooks allows 5 minutes) answers `4xx`, and the job is
 dead. Static credentials, such as a bearer token or an API key, never
 expire this way.

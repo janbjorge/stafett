@@ -12,30 +12,40 @@ Compose.
 - A database role that can create schema `stafett`, or owns it.
 - Optionally, a signing secret, shared with the receivers that verify
   deliveries. Without one, deliveries go out unsigned.
-- Outbound network access from the worker to your destinations.
+- Outbound network access from `deliver` to your destinations.
 
 Stafett needs no inbound access from the internet and never calls
 stafett.dev.
 
-## The image
+## The images
 
-The image is not published to a registry yet. Build it from the repository
-root and push it to a registry your cluster can pull from:
+Stafett is two images, one per role, built from one Dockerfile. They share
+every layer and one tag:
+
+| Image | Runs |
+|---|---|
+| `stafett-enqueue` | The HTTP API: `POST /enqueue` and the job routes. |
+| `stafett-deliver` | The delivery loop: signs and sends each job, with retries. |
+
+They are not published to a registry yet. Build them from the repository
+root and push them to a registry your cluster can pull from:
 
 ```bash
-docker build -f deploy/Dockerfile --target worker -t <registry>/stafett:edge .
-docker push <registry>/stafett:edge
+for role in enqueue deliver; do
+  docker build -f deploy/Dockerfile --target $role -t <registry>/stafett-$role:edge .
+  docker push <registry>/stafett-$role:edge
+done
 ```
 
-For a local kind cluster, load it instead: `kind load docker-image <image>`.
+For a local kind cluster, load them instead: `kind load docker-image <image>`.
 
-The image runs as a non-root user (uid 10001) and writes nothing to disk, so
-it works with a read-only root filesystem; the chart and the plain manifest
-set one. Its entrypoint takes one optional argument:
+Both run as a non-root user (uid 10001) and write nothing to disk, so they
+work with a read-only root filesystem; the chart and the plain manifest set
+one. Each takes one optional command:
 
 | Command | Does |
 |---|---|
-| `<image>` | Serves `STAFETT_ROLE`: the api or the worker. |
+| `<image>` | Runs the image's role. |
 | `<image> setup` | Installs or upgrades schema `stafett`, then exits. Safe to run again and from several pods at once. |
 
 ## Kubernetes topology
@@ -44,15 +54,15 @@ set one. Its entrypoint takes one optional argument:
  namespace: stafett
  ┌────────────────────────────────────────────────────────────────┐
  │  your services                                                 │
- │      │ http://stafett-worker-api:8000/enqueue                  │
+ │      │ http://stafett-worker-enqueue:8000/enqueue              │
  │      ▼                                                         │
- │  Service stafett-worker-api (ClusterIP)                        │
+ │  Service stafett-worker-enqueue (ClusterIP)                    │
  │      │                                                         │
  │      ▼                                                         │
- │  Deployment ...-api (N)           Deployment ...-worker (M)    │
+ │  Deployment ...-enqueue (N)       Deployment ...-deliver (M)   │
  │  ┌────────────────────────┐       ┌─────────────────────────┐  │
  │  │ init: setup            │       │ init: setup             │  │
- │  │ api :8000              │       │ worker :8000 /healthz   │  │
+ │  │ enqueue :8000          │       │ deliver :8000 /healthz  │  │
  │  │ ready + live: /healthz │       │ live: /healthz          │  │
  │  │ env: DATABASE_URL      │       │ grace period: 60 s      │  │
  │  │                        │       │ env: DATABASE_URL,      │  │
@@ -66,21 +76,21 @@ set one. Its entrypoint takes one optional argument:
                                your Postgres (direct)
 ```
 
-- No Ingress. The api has no authentication, so it must stay inside the
+- No Ingress. `enqueue` has no authentication, so it must stay inside the
   cluster. Your services call
   `http://<service>.<namespace>:8000/enqueue`.
 - Every pod runs `setup` as an init container, so no pod starts against an
   older schema than its image expects. pgqueuer's schema lock serialises
   concurrent runs.
-- The worker's 60-second termination grace period gives deliveries in flight
+- `deliver`'s 60-second termination grace period gives deliveries in flight
   time to finish on a rollout. An attempt still running when it ends is cut
   off and retried, so the destination may see it twice.
-- A worker whose delivery loop stopped answers `503` on `/healthz`, and the
-  kubelet restarts it. The loop stops when the worker loses its database
+- A `deliver` pod whose delivery loop stopped answers `503` on `/healthz`, and
+  the kubelet restarts it. The loop stops when the pod loses its database
   connection, for example on a Postgres restart or failover; delivery resumes
   after the restart, about 30 seconds later.
-- The api's `/healthz` does not check the database. During a database outage
-  the api stays Ready and answers `POST /enqueue` with `503`.
+- `enqueue`'s `/healthz` does not check the database. During a database
+  outage `enqueue` stays Ready and answers `POST /enqueue` with `503`.
 - Both pods meet the `restricted` Pod Security Standard.
 
 ## Install with Helm
@@ -110,17 +120,17 @@ helm install stafett-worker stafett/stafett-worker -n stafett \
 ```
 
 Release name `stafett-worker` gives the same object names as the plain
-manifest: Service `stafett-worker-api`, Deployments `stafett-worker-api` and
-`stafett-worker-worker`. `--wait` fails the install if `setup` fails, for
-example on a missing privilege. The notes printed after install show the
-in-cluster enqueue URL.
+manifest: Service `stafett-worker-enqueue`, Deployments
+`stafett-worker-enqueue` and `stafett-worker-deliver`. `--wait` fails the
+install if `setup` fails, for example on a missing privilege. The notes
+printed after install show the in-cluster enqueue URL.
 
 Check it from inside the cluster. A namespace that enforces the `restricted`
 Pod Security Standard refuses an ad-hoc `kubectl run curl` pod, so this runs
-in the api container, which has Python:
+in the enqueue container, which has Python:
 
 ```bash
-kubectl -n stafett exec deploy/stafett-worker-api -c api -- python -c "
+kubectl -n stafett exec deploy/stafett-worker-enqueue -c enqueue -- python -c "
 import urllib.request as u
 request = u.Request('http://localhost:8000/enqueue', data=b'{\"hello\": \"world\"}',
                     headers={'content-type': 'application/json',
@@ -132,32 +142,32 @@ print(u.urlopen(request).read().decode())"
 
 | Value | Default | Meaning |
 |---|---|---|
-| `image.repository` | `ghcr.io/janbjorge/stafett` | Image to run. Not published yet: set your own. |
-| `image.tag` | chart `appVersion` (`edge`) | Image tag. |
+| `image.repository` | `ghcr.io/janbjorge/stafett` | Prefix of both images: `<repository>-enqueue` and `<repository>-deliver`. Not published yet: set your own. |
+| `image.tag` | chart `appVersion` (`edge`) | Tag of both images. |
 | `image.pullPolicy` | `IfNotPresent` | |
 | `imagePullSecrets` | `[]` | For a private registry. |
 | `secret.existingSecret` | `""` | Name of a Secret with key `DATABASE_URL`, and `STAFETT_SIGNING_SECRET` to sign. Preferred. |
 | `secret.databaseUrl` | `""` | Inline alternative. Ends up in the release, base64 only. |
 | `secret.signingSecret` | `""` | Inline alternative. Empty: deliveries go out unsigned. Changing an inline secret rolls the pods. |
-| `api.replicas` | `1` | |
-| `api.env` | `{}` | Extra environment, `NAME: value`. |
-| `api.resources` | 50m CPU, 128Mi requested; 256Mi limit | |
-| `api.service.type` | `ClusterIP` | |
-| `api.service.port` | `8000` | |
-| `worker.replicas` | `1` | |
-| `worker.env` | `{}` | Extra environment, e.g. `STAFETT_CONCURRENCY` or the retry settings. |
-| `worker.resources` | 50m CPU, 128Mi requested; 256Mi limit | |
-| `worker.terminationGracePeriodSeconds` | `60` | Keep it above `STAFETT_DELIVERY_TIMEOUT_SECONDS`. |
+| `enqueue.replicas` | `1` | |
+| `enqueue.env` | `{}` | Extra environment, `NAME: value`. |
+| `enqueue.resources` | 50m CPU, 128Mi requested; 256Mi limit | |
+| `enqueue.service.type` | `ClusterIP` | |
+| `enqueue.service.port` | `8000` | |
+| `deliver.replicas` | `1` | |
+| `deliver.env` | `{}` | Extra environment, e.g. `STAFETT_CONCURRENCY` or the retry settings. |
+| `deliver.resources` | 50m CPU, 128Mi requested; 256Mi limit | |
+| `deliver.terminationGracePeriodSeconds` | `60` | Keep it above `STAFETT_DELIVERY_TIMEOUT_SECONDS`. |
 | `setup.resources` | 50m CPU, 128Mi requested; 256Mi limit | The `setup` init container. Needed in namespaces with a ResourceQuota. |
 | `nodeSelector` | `{}` | Applies to both roles. |
 | `tolerations` | `[]` | Applies to both roles. |
 
-Every setting from [Configuration](/docs/configuration) can go in `api.env` or
-`worker.env`, except `STAFETT_ROLE` and `STAFETT_PORT`: the chart sets the
-role, and its probes expect port 8000.
+Every setting from [Configuration](/docs/configuration) can go in
+`enqueue.env` or `deliver.env`, except `STAFETT_PORT`: the chart's probes
+expect port 8000.
 
 A namespace with a ResourceQuota on CPU limits also needs
-`api.resources.limits.cpu`, `worker.resources.limits.cpu`, and
+`enqueue.resources.limits.cpu`, `deliver.resources.limits.cpu`, and
 `setup.resources.limits.cpu`. The chart sets no CPU limits by default.
 
 ### Upgrade
@@ -174,16 +184,21 @@ defaults. Keeping your values in a file and passing `-f values.yaml` works
 too.
 
 New pods run `setup` before they start, which upgrades the schema in place.
-Old and new workers can share the queue during the rollout.
+Old and new `deliver` pods can share the queue during the rollout.
+
+Chart 0.2.0 renamed the values `api` and `worker` to `enqueue` and `deliver`,
+and the Deployments and Service with them. From 0.1.x, move your overrides to
+the new keys and upgrade with `-f values.yaml` rather than reusing values.
 
 ### Scale
 
-- More enqueue throughput: raise `api.replicas`.
-- More delivery throughput: raise `worker.replicas` or `STAFETT_CONCURRENCY`.
-  Each worker pod holds one database connection; each api pod holds a pool of
-  up to 10. Budget Postgres `max_connections` for
-  `worker.replicas + 10 × api.replicas`, plus one per pod while `setup` runs.
-- Watch the destination: it can receive `worker.replicas ×
+- More enqueue throughput: raise `enqueue.replicas`.
+- More delivery throughput: raise `deliver.replicas` or `STAFETT_CONCURRENCY`.
+  Each `deliver` pod holds one database connection; each `enqueue` pod holds a
+  pool of up to 10. Budget Postgres `max_connections` for
+  `deliver.replicas + 10 × enqueue.replicas`, plus one per pod while `setup`
+  runs.
+- Watch the destination: it can receive `deliver.replicas ×
   STAFETT_CONCURRENCY` requests at once.
 
 ## Plain Kubernetes manifest
@@ -199,14 +214,14 @@ The file's header has the full steps.
 
 ## Docker Compose
 
-`examples/quickstart/docker-compose.yml` runs Postgres, `setup`, the api, the
-worker, and a signature-verifying receiver. It is the
+`examples/quickstart/docker-compose.yml` runs Postgres, `setup`, `enqueue`,
+`deliver`, and a signature-verifying receiver. It is the
 [Getting started](/docs/getting-started) stack. For a single host against
-your own Postgres, keep its `setup`, `api`, and `worker` services, point
+your own Postgres, keep its `setup`, `enqueue`, and `deliver` services, point
 `DATABASE_URL` at your database, and generate your own signing secret.
-Publish the api port on loopback or a private interface only.
+Publish the `enqueue` port on loopback or a private interface only.
 
-The example stack has no healthchecks or restart policies. A worker that lost
+The example stack has no healthchecks or restart policies. A `deliver` that lost
 its database connection stays down until restarted; see
 [Troubleshooting](/docs/troubleshooting).
 

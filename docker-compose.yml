@@ -1,19 +1,19 @@
-# Local development stack: the stafett.dev portal and the self-hosted worker,
+# Local development stack: the stafett.dev portal and self-hosted Stafett,
 # on one Postgres. From the repository root:
 #
 #   docker compose up --build
 #
 #   http://localhost:8000  portal: public site and prose docs
 #   http://localhost:8001  portal: control plane
-#   http://localhost:8002  worker: the enqueue API
+#   http://localhost:8002  enqueue: the HTTP API
 #
 # Enqueue a delivery to the receiver, then watch it arrive verified:
 #
 #   curl -X POST localhost:8002/enqueue -H 'content-type: application/json' \
-#     -d '{"url": "http://receiver:9000/", "payload": {"hello": "world"}}'
+#     -H 'stafett-url: http://receiver:9000/' --data-binary '{"hello": "world"}'
 #   docker compose logs receiver
 #
-# Every port binds to loopback only. For the worker on its own, see
+# Every port binds to loopback only. For Stafett on its own, see
 # examples/quickstart.
 
 x-portal: &portal
@@ -25,18 +25,27 @@ x-portal: &portal
   read_only: true
   tmpfs: /tmp
 
-x-worker: &worker
+# One image per role (deploy/Dockerfile); setup runs in either.
+x-enqueue: &enqueue
   build:
     context: .
     dockerfile: deploy/Dockerfile
-    target: worker
-  image: stafett-worker:local
+    target: enqueue
+  image: stafett-enqueue:local
+  read_only: true
+
+x-deliver: &deliver
+  build:
+    context: .
+    dockerfile: deploy/Dockerfile
+    target: deliver
+  image: stafett-deliver:local
   read_only: true
 
 x-worker-database: &worker-database
   DATABASE_URL: postgresql://stafett:stafett@db:5432/stafett
 
-# Development only, shared by the worker that signs and the receiver that
+# Development only, shared by deliver, which signs, and the receiver that
 # verifies.
 x-signing-secret: &signing-secret
   STAFETT_SIGNING_SECRET: whsec_OO6aSWatGs7mb7l44Rz8J/bT69fc7qGc
@@ -132,18 +141,16 @@ services:
   # pgqueuer's upgrade into schema "stafett" (ADR 0004), beside the portal's
   # tables in the same database.
   setup:
-    <<: *worker
+    <<: *enqueue
     command: ["setup"]
     environment: *worker-database
     depends_on:
       db:
         condition: service_healthy
 
-  api:
-    <<: *worker
-    environment:
-      <<: *worker-database
-      STAFETT_ROLE: api
+  enqueue:
+    <<: *enqueue
+    environment: *worker-database
     # Loopback only: the API has no auth (ADR 0004).
     ports:
       - "127.0.0.1:8002:8000"
@@ -151,19 +158,18 @@ services:
       setup:
         condition: service_completed_successfully
 
-  worker:
-    <<: *worker
+  deliver:
+    <<: *deliver
     environment:
       <<: [*worker-database, *signing-secret]
-      STAFETT_ROLE: worker
     depends_on:
       setup:
         condition: service_completed_successfully
 
   # The quickstart's receiver: verifies each signature, answers 401 to a bad
-  # one. Reuses the worker image for Python and standardwebhooks.
+  # one. Reuses the deliver image for Python and standardwebhooks.
   receiver:
-    <<: *worker
+    <<: *deliver
     entrypoint: ["python", "/receiver/receiver.py"]
     environment: *signing-secret
     volumes:

@@ -1,4 +1,4 @@
-# Stafett on your laptop: Postgres, the API, the worker, and a receiver that
+# Stafett on your laptop: Postgres, enqueue, deliver, and a receiver that
 # verifies signatures. From the repository root:
 #
 #   docker compose -f examples/quickstart/docker-compose.yml up --build
@@ -8,18 +8,26 @@
 # The receiver logs each verified delivery:
 #   docker compose -f examples/quickstart/docker-compose.yml logs receiver
 
-x-image: &image
-  # Built from this repository: the image is not published yet.
+# One image per role, built from this repository: they are not published
+# yet. setup runs in either.
+x-enqueue: &enqueue
   build:
     context: ../..
     dockerfile: deploy/Dockerfile
-    target: worker
-  image: stafett-worker:quickstart
+    target: enqueue
+  image: stafett-enqueue:quickstart
+
+x-deliver: &deliver
+  build:
+    context: ../..
+    dockerfile: deploy/Dockerfile
+    target: deliver
+  image: stafett-deliver:quickstart
 
 x-database: &database
   DATABASE_URL: postgresql://stafett:stafett@db:5432/stafett
 
-# Demo only, shared by the worker that signs and the receiver that verifies.
+# Demo only, shared by deliver, which signs, and the receiver that verifies.
 # Generate your own: echo "whsec_$(openssl rand -base64 24)"
 x-secret: &secret
   STAFETT_SIGNING_SECRET: whsec_OO6aSWatGs7mb7l44Rz8J/bT69fc7qGc
@@ -39,18 +47,16 @@ services:
 
   # Installs the schema once, and again after each upgrade (ADR 0004).
   setup:
-    <<: *image
+    <<: *enqueue
     command: ["setup"]
     environment: *database
     depends_on:
       db:
         condition: service_healthy
 
-  api:
-    <<: *image
-    environment:
-      <<: *database
-      STAFETT_ROLE: api
+  enqueue:
+    <<: *enqueue
+    environment: *database
     # Loopback only: the API has no auth (ADR 0004).
     ports:
       - "127.0.0.1:8000:8000"
@@ -58,18 +64,17 @@ services:
       setup:
         condition: service_completed_successfully
 
-  worker:
-    <<: *image
+  deliver:
+    <<: *deliver
     environment:
       <<: [*database, *secret]
-      STAFETT_ROLE: worker
     depends_on:
       setup:
         condition: service_completed_successfully
 
-  # Reuses the worker image for its Python and the standardwebhooks library.
+  # Reuses the deliver image for its Python and the standardwebhooks library.
   receiver:
-    <<: *image
+    <<: *deliver
     entrypoint: ["python", "/receiver/receiver.py"]
     environment: *secret
     volumes:

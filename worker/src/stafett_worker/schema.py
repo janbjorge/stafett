@@ -1,8 +1,8 @@
 """``stafett-worker setup``: pgqueuer's upgrade into schema ``stafett``.
 
 The chart's and the manifest's init containers and the compose one-shot run
-it before the api or worker starts, with the same ``DATABASE_URL``, so that
-role needs the DDL rights. pgqueuer's own upgrade owns every object
+it before ``enqueue`` or ``deliver`` starts, with the same ``DATABASE_URL``,
+so that role needs the DDL rights. pgqueuer's own upgrade owns every object
 (ADR 0004); the schema and channel are set in code, never from the
 environment, so a customer's own ``PGQUEUER_*`` settings cannot redirect it.
 """
@@ -17,7 +17,7 @@ REQUIRED_TABLES = [
     "stafett.pgqueuer",
     "stafett.pgqueuer_log",
 ]
-SETUP_HINT = "run `stafett-worker setup` against this database first"
+SETUP_HINT = "run either image with `setup` against this database first"
 
 
 class SetupRequiredError(Exception):

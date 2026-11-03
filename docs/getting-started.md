@@ -20,13 +20,13 @@ This starts five containers:
 ```text
   db        Postgres 17
   setup     installs schema "stafett", then exits
-  api       STAFETT_ROLE=api, on 127.0.0.1:8000
-  worker    STAFETT_ROLE=worker
+  enqueue   the stafett-enqueue image: the HTTP API, on 127.0.0.1:8000
+  deliver   the stafett-deliver image: signs and sends each job
   receiver  a tiny webhook endpoint that verifies signatures
 ```
 
-`api` and `worker` wait for `setup` to finish. The api listens on loopback
-only, because it has no authentication.
+`enqueue` and `deliver` wait for `setup` to finish. `enqueue` listens on
+loopback only, because it has no authentication.
 
 ## 2. Enqueue a job
 
@@ -67,13 +67,13 @@ receiver-1  | verified 019a4b7c-6c4a-7b32-9f21-2c0a5e4d9b11: {'hello': 'world'}
 
 ## 4. Verify signatures in your own receiver
 
-The quickstart worker has a signing secret, so every delivery carries
+The quickstart's `deliver` has a signing secret, so every delivery carries
 Standard Webhooks headers: `webhook-id`, `webhook-timestamp`, and
-`webhook-signature`. (Leave `STAFETT_SIGNING_SECRET` unset and the worker
+`webhook-signature`. (Leave `STAFETT_SIGNING_SECRET` unset and `deliver`
 signs nothing; your `headers` then go out exactly as you sent them.) Verify
 them over the raw body
 with any [Standard Webhooks](https://www.standardwebhooks.com/) library,
-using the same secret the worker has in `STAFETT_SIGNING_SECRET`:
+using the same secret `deliver` has in `STAFETT_SIGNING_SECRET`:
 
 ```python
 from standardwebhooks import Webhook
@@ -102,14 +102,14 @@ curl -X POST localhost:8000/enqueue \
 ```
 
 After five attempts (about 20 seconds) `GET /jobs/{id}` shows `dead`. List
-dead jobs and replay one with pgqueuer's `pgq` tool, which ships in the
-image:
+dead jobs and replay one with pgqueuer's `pgq` tool, which ships in both
+images:
 
 ```bash
-docker compose -f examples/quickstart/docker-compose.yml exec worker sh -c \
+docker compose -f examples/quickstart/docker-compose.yml exec deliver sh -c \
   'PGDSN=$DATABASE_URL PGQUEUER_SCHEMA=stafett PGQUEUER_CHANNEL=stafett_ch_pgqueuer pgq failed'
 
-docker compose -f examples/quickstart/docker-compose.yml exec worker sh -c \
+docker compose -f examples/quickstart/docker-compose.yml exec deliver sh -c \
   'PGDSN=$DATABASE_URL PGQUEUER_SCHEMA=stafett PGQUEUER_CHANNEL=stafett_ch_pgqueuer pgq requeue <id>'
 ```
 

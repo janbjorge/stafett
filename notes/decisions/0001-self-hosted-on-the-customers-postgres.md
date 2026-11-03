@@ -37,9 +37,11 @@ state lives in `notes/roadmap.md`.
    schema `stafett` there. Their apps enqueue over HTTP
    (`POST /enqueue`, ADR 0004). The container commits the job before it
    answers, so a `202` means the job is durable and an error means nothing
-   was queued. The same image delivers. Each deployment picks a role,
-   `STAFETT_ROLE=api` or `worker`, with no default, so enqueue and
-   delivery scale apart (decided 2026-10-24).
+   was queued. Enqueue and delivery are separate deployments, so they
+   scale apart (decided 2026-10-24). Each role is its own image,
+   `stafett-enqueue` and `stafett-deliver`, built from one Dockerfile and
+   sharing every layer; the role is the image's command, not an
+   environment variable (decided 2026-11-03, replacing `STAFETT_ROLE`).
 2. **The worker has no required connection to stafett.dev.** Delivery and
    enqueue run entirely on customer infrastructure.
 3. **Future license or billing state never blocks enqueue or delivery.**

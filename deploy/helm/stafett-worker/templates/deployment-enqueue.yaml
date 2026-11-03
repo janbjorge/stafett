@@ -1,34 +1,32 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "stafett-worker.fullname" . }}-api
+  name: {{ include "stafett-worker.fullname" . }}-enqueue
   labels:
-    {{- include "stafett-worker.labels" (dict "root" $ "component" "api") | nindent 4 }}
+    {{- include "stafett-worker.labels" (dict "root" $ "component" "enqueue") | nindent 4 }}
 spec:
-  replicas: {{ .Values.api.replicas }}
+  replicas: {{ .Values.enqueue.replicas }}
   selector:
     matchLabels:
-      {{- include "stafett-worker.selectorLabels" (dict "root" $ "component" "api") | nindent 6 }}
+      {{- include "stafett-worker.selectorLabels" (dict "root" $ "component" "enqueue") | nindent 6 }}
   template:
     metadata:
       labels:
-        {{- include "stafett-worker.labels" (dict "root" $ "component" "api") | nindent 8 }}
+        {{- include "stafett-worker.labels" (dict "root" $ "component" "enqueue") | nindent 8 }}
       {{- if not .Values.secret.existingSecret }}
       annotations:
         checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
       {{- end }}
     spec:
-      {{- include "stafett-worker.podSpec" (dict "root" $) | nindent 6 }}
+      {{- include "stafett-worker.podSpec" (dict "root" $ "role" "enqueue") | nindent 6 }}
       containers:
-        - name: api
-          image: {{ include "stafett-worker.image" . }}
+        - name: enqueue
+          image: {{ include "stafett-worker.image" (dict "root" $ "role" "enqueue") }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          # No signing secret: only the worker signs.
+          # No signing secret: only deliver signs.
           env:
-            - name: STAFETT_ROLE
-              value: api
             {{- include "stafett-worker.databaseUrl" . | nindent 12 }}
-            {{- include "stafett-worker.extraEnv" .Values.api.env | nindent 12 }}
+            {{- include "stafett-worker.extraEnv" .Values.enqueue.env | nindent 12 }}
           ports:
             - name: http
               containerPort: 8000
@@ -39,4 +37,4 @@ spec:
           securityContext:
             {{- include "stafett-worker.containerSecurityContext" . | nindent 12 }}
           resources:
-            {{- toYaml .Values.api.resources | nindent 12 }}
+            {{- toYaml .Values.enqueue.resources | nindent 12 }}

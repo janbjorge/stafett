@@ -10,8 +10,14 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Role(StrEnum):
-    api = "api"
-    worker = "worker"
+    """The process an image runs, given as its command (decided 2026-11-03).
+
+    No default: enqueue and delivery scale on different signals, so every
+    install runs one image per role.
+    """
+
+    enqueue = "enqueue"
+    deliver = "deliver"
 
 
 class SetupSettings(BaseSettings):
@@ -25,17 +31,13 @@ class SetupSettings(BaseSettings):
 class WorkerSettings(BaseSettings):
     model_config = SettingsConfigDict(extra="ignore")
 
-    # No default: enqueue and delivery scale on different signals, so every
-    # install picks one per deployment (decided 2026-10-24).
-    role: Role = Field(validation_alias="STAFETT_ROLE")
-
     # The only database setting, and a direct connection: the worker LISTENs
     # on it, which transaction poolers break. Poolers are out of scope.
     database_url: PostgresDsn = Field(validation_alias="DATABASE_URL")
 
     # Optional: unset, deliveries carry no signature and the caller's headers
-    # go out as given (ADR 0003). Only the worker signs, so API pods never
-    # hold the secret.
+    # go out as given (ADR 0003). Only stafett-deliver signs, so enqueue
+    # pods never hold the secret.
     signing_secret: SecretStr | None = Field(
         default=None, validation_alias="STAFETT_SIGNING_SECRET"
     )

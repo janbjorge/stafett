@@ -1,8 +1,8 @@
 Enqueue from inside the cluster:
 
-  curl -X POST http://{{ include "stafett-worker.fullname" . }}-api.{{ .Release.Namespace }}:{{ .Values.api.service.port }}/enqueue \
+  curl -X POST http://{{ include "stafett-worker.fullname" . }}-enqueue.{{ .Release.Namespace }}:{{ .Values.enqueue.service.port }}/enqueue \
     -H 'content-type: application/json' \
     -H 'stafett-url: https://example.com/hook' \
     --data-binary '{"hello": "world"}'
 
-The API has no auth: keep it off the public internet.
+The enqueue API has no auth: keep it off the public internet.

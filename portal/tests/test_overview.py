@@ -13,7 +13,7 @@ from collections.abc import Iterator
 import pytest
 
 from stafett.adapters.email.local import MemoryEmailSender
-from stafett.adapters.web.routes.account import WORKER_IMAGE
+from stafett.adapters.web.routes.account import DELIVER_IMAGE, ENQUEUE_IMAGE
 from stafett.adapters.web.routes.overview import _cell
 from stafett.app import Services, build_services
 from tests.control import (
@@ -49,8 +49,9 @@ def test_a_new_account_lands_on_the_quickstart_and_shows_up_for_staff(
 
     home = customer.get("/").text
     assert "Quickstart" in home
-    assert f"{WORKER_IMAGE} setup" in home
-    assert "STAFETT_ROLE=api" in home and "STAFETT_ROLE=worker" in home
+    assert f"{ENQUEUE_IMAGE} setup" in home
+    assert ENQUEUE_IMAGE in home and DELIVER_IMAGE in home
+    assert "STAFETT_ROLE" not in home
     assert "/enqueue" in home
 
     staff = log_in_with_password(control_client(services))

@@ -1,4 +1,4 @@
-"""Composition root: a process is either the API or the delivery worker."""
+"""Composition root: a process runs ``enqueue``, ``deliver``, or ``setup``."""
 
 from __future__ import annotations
 
@@ -53,7 +53,7 @@ def build_deliverer(settings: WorkerSettings, client: httpx2.AsyncClient) -> Del
     )
 
 
-def create_api_app(settings: WorkerSettings) -> FastAPI:
+def create_enqueue_app(settings: WorkerSettings) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         async with asyncpg.create_pool(str(settings.database_url), min_size=1) as pool:
@@ -64,7 +64,7 @@ def create_api_app(settings: WorkerSettings) -> FastAPI:
     return create_api(lifespan)
 
 
-def create_worker_app(settings: WorkerSettings) -> FastAPI:
+def create_deliver_app(settings: WorkerSettings) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         async with AsyncExitStack() as stack:
@@ -106,26 +106,34 @@ def create_worker_app(settings: WorkerSettings) -> FastAPI:
                 pgqueuer.shutdown.set()
                 await consumer
 
-    # The worker serves only /healthz, for its liveness probe.
+    # Delivery serves only /healthz, for its liveness probe.
     return create_api(lifespan, serve_jobs=False)
 
 
-def create_app(settings: WorkerSettings) -> FastAPI:
-    match settings.role:
-        case Role.api:
-            return create_api_app(settings)
-        case Role.worker:
-            return create_worker_app(settings)
+def create_app(role: Role, settings: WorkerSettings) -> FastAPI:
+    match role:
+        case Role.enqueue:
+            return create_enqueue_app(settings)
+        case Role.deliver:
+            return create_deliver_app(settings)
+
+
+USAGE = "usage: python -m stafett_worker.main {enqueue,deliver,setup}"
 
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO)
-    if sys.argv[1:] == ["setup"]:
-        asyncio.run(setup(str(SetupSettings().database_url)))  # type: ignore[call-arg]
-        return
+    match sys.argv[1:]:
+        case ["setup"]:
+            asyncio.run(setup(str(SetupSettings().database_url)))  # type: ignore[call-arg]
+            return
+        case [role] if role in Role:
+            pass
+        case _:
+            sys.exit(USAGE)
     settings = WorkerSettings()  # type: ignore[call-arg]
     uvicorn.run(
-        create_app(settings),
+        create_app(Role(role), settings),
         host=settings.host,
         port=settings.port,
         # Scale with replicas, not uvicorn workers: one consumer per process.

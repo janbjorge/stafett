@@ -2,8 +2,8 @@
 
 > Self-hosted webhook delivery on your own Postgres. Your services call POST /enqueue on a container you run; Stafett commits the job to your database, then delivers it as a signed HTTP POST with retries, backoff, and a dead-letter queue.
 
-Stafett is pre-alpha. It is one container image in two roles: `STAFETT_ROLE=api`
-serves the HTTP API, `STAFETT_ROLE=worker` delivers. Both use one direct
+Stafett is pre-alpha. It is two container images, one per role:
+`stafett-enqueue` serves the HTTP API, `stafett-deliver` delivers. Both use one direct
 Postgres connection (`DATABASE_URL`); transaction poolers are not supported.
 The API has no authentication, so it stays inside the customer's network.
 Enqueue returns `202 Accepted` only after the job is committed. Delivery is

@@ -14,7 +14,7 @@ Stafett is a webhook queue on your own Postgres. It is the wrong tool when:
   broker such as SQS, Pub/Sub, RabbitMQ, or Kafka.
 - **The work is compute, not an HTTP call.** Stafett delivers requests; it
   does not run your code.
-- **The api must be reachable from untrusted networks.** It has no
+- **The enqueue API must be reachable from untrusted networks.** It has no
   authentication yet.
 - **You already run Kafka or Temporal as the backbone.** Keep the queue
   where the rest of the system is.

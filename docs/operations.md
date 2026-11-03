@@ -2,7 +2,7 @@
 
 Stafett keeps no state of its own beyond pgqueuer's tables in schema
 `stafett`. Inspecting, replaying, and cleaning up jobs uses pgqueuer's `pgq`
-command, which ships in the Stafett image.
+command, which ships in both Stafett images.
 
 ## Running `pgq`
 
@@ -10,12 +10,12 @@ command, which ships in the Stafett image.
 container:
 
 ```bash
-kubectl -n stafett exec deploy/stafett-worker-worker -- sh -c \
+kubectl -n stafett exec deploy/stafett-worker-deliver -- sh -c \
   'PGDSN=$DATABASE_URL PGQUEUER_SCHEMA=stafett PGQUEUER_CHANNEL=stafett_ch_pgqueuer pgq <command>'
 ```
 
 With Docker Compose, swap the first line for
-`docker compose exec worker sh -c`. The examples below show only
+`docker compose exec deliver sh -c`. The examples below show only
 `pgq <command>`.
 
 Always set `PGQUEUER_SCHEMA=stafett`. Without it `pgq` looks at schema
@@ -33,8 +33,8 @@ Always set `PGQUEUER_SCHEMA=stafett`. Without it `pgq` looks at schema
 | Jobs stuck in `delivering` | `pgq stale` |
 | Worker processes holding jobs | `pgq workers` |
 | Live terminal dashboard | `pgq dashboard` |
-| Status of one job | `GET /jobs/{id}` on the api |
-| Cancel one job | `DELETE /jobs/{id}` on the api |
+| Status of one job | `GET /jobs/{id}` on `enqueue` |
+| Cancel one job | `DELETE /jobs/{id}` on `enqueue` |
 
 Run `pgq <command> --help` for the options.
 
@@ -56,7 +56,7 @@ URL, headers, and payload, and keep it internal.
 ## Replay
 
 ```text
-  [ dead ] ── pgq requeue <id> ──► [ retrying ] ──► a worker picks it up
+  [ dead ] ── pgq requeue <id> ──► [ retrying ] ──► deliver picks it up
                                                       within 5 seconds
 ```
 
@@ -65,8 +65,9 @@ A replay gives the job a fresh retry budget. Until its next attempt,
 The receiver sees the same `webhook-id` as before, and the attempt count
 keeps climbing across replays.
 
-A replay can fail with a unique-key error if the job had a `Stafett-Dedupe-Key` and a
-newer job with the same key is queued or in flight.
+A replay can fail with a unique-key error if the job had a
+`Stafett-Dedupe-Key` and a newer job with the same key is queued or in
+flight.
 
 Fix the cause first: replaying into a destination that still answers `404`
 kills the job again on its first attempt.
@@ -77,13 +78,13 @@ kills the job again on its first attempt.
 |---|---|---|
 | Backlog size and age | `pgq backlog` | It grows for longer than your destinations' slowest normal period. |
 | Dead jobs | `pgq failed` | Any new ones: each is a delivery that did not happen. |
-| Stale jobs | `pgq stale` | Any. A live worker re-picks a job 30 s after its worker stopped sending heartbeats, and the destination may see a repeat. Jobs stale for 5 minutes (the default threshold) mean no worker is picking them up. |
-| Worker liveness | `/healthz` on the worker, pod restarts | Restarts repeat: check the worker log and the database connection. |
+| Stale jobs | `pgq stale` | Any. A live `deliver` pod re-picks a job 30 s after its pod stopped sending heartbeats, and the destination may see a repeat. Jobs stale for 5 minutes (the default threshold) mean no `deliver` pod is picking them up. |
+| Delivery liveness | `/healthz` on `deliver`, pod restarts | Restarts repeat: check the `deliver` log and the database connection. |
 | Table health | `pg_stat_user_tables` for `stafett.pgqueuer` | `n_dead_tup` stays high: autovacuum is not keeping up. |
 
 Stafett logs to stderr. It never logs payloads, destination URLs, headers, or
-the signing secret. A worker whose delivery loop stopped logs the error only
-when the process exits.
+the signing secret. A `deliver` pod whose delivery loop stopped logs the
+error only when the process exits.
 
 ## Postgres housekeeping
 
@@ -120,7 +121,7 @@ There is one signing secret per install, and no overlap window yet. Rotating
 it means:
 
 1. Update `STAFETT_SIGNING_SECRET` in the Secret.
-2. Restart the worker (`kubectl rollout restart deploy/stafett-worker-worker`).
+2. Restart `deliver` (`kubectl rollout restart deploy/stafett-worker-deliver`).
 3. Update every receiver.
 
 Deliveries between steps 2 and 3 fail verification at the receiver. If the
@@ -130,6 +131,6 @@ have the new secret.
 ## Upgrades
 
 New pods run `setup` before they start, which upgrades the schema in place.
-Jobs written by a newer version that an older worker does not understand are
-dead with reason `unknown envelope version`; replay them once every worker is
-upgraded.
+Jobs written by a newer version that an older `deliver` does not understand
+are dead with reason `unknown envelope version`; replay them once every
+`deliver` pod is upgraded.
