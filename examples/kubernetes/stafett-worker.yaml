@@ -1,26 +1,21 @@
-# Stafett on Kubernetes: enqueue and deliver, two Deployments of one image
-# per role, against a Postgres you already run. For real installs, use the
-# chart in deploy/helm/stafett-worker; CI checks its defaults render these
-# same objects, so change both together.
+# Stafett on Kubernetes: enqueue and deliver, one Deployment and one image
+# per role, against a Postgres you already run. Served as
+# https://stafett.dev/charts/install.yaml. These are the objects the Helm
+# chart renders with its defaults and release name stafett-worker; CI checks
+# they match, so change both together.
 #
-# The images are not published yet. Build them from the repository root and
-# load them into your cluster (kind shown):
+# The images are not published yet. Edit the four image: lines to point at a
+# registry your cluster can pull from.
 #
-#   for role in enqueue deliver; do
-#     docker build -f deploy/Dockerfile --target $role -t ghcr.io/janbjorge/stafett-$role:edge .
-#     kind load docker-image ghcr.io/janbjorge/stafett-$role:edge
-#   done
-#
-# Then create the Secret by hand (a committed Secret manifest is the secret in
-# plain text) and apply. DATABASE_URL must be a direct connection, not a pooler.
+# Create the Secret by hand (a committed Secret manifest is the secret in
+# plain text), then apply. DATABASE_URL must be a direct connection, not a
+# pooler. Leave out STAFETT_SIGNING_SECRET to deliver unsigned.
 #
 #   kubectl create namespace stafett
 #   kubectl -n stafett create secret generic stafett-worker \
 #     --from-literal=DATABASE_URL='postgresql://user:password@host:5432/db' \
 #     --from-literal=STAFETT_SIGNING_SECRET="whsec_$(openssl rand -base64 24)"
-#
-# Leave out STAFETT_SIGNING_SECRET to deliver unsigned.
-#   kubectl -n stafett apply -f examples/kubernetes/stafett-worker.yaml
+#   kubectl -n stafett apply -f https://stafett.dev/charts/install.yaml
 #
 # Apps in the cluster enqueue at http://stafett-worker-enqueue.stafett:8000/enqueue.
 # No Ingress: the API has no auth (ADR 0004), so keep it in-cluster.
