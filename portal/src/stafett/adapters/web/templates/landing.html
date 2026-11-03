@@ -1,58 +1,61 @@
 {% extends "base.html" %}
 
-{% block title %}Stafett: hosted HTTP delivery with retries{% endblock %}
+{% block title %}Stafett: self-hosted HTTP delivery on Postgres{% endblock %}
 
 {% block body %}
 {% include "public_header.html" %}
 <div class="landing">
-  <h1>Give us a job. We push it to the endpoint you want.</h1>
-  <p>
-    Stafett hosts the queue and delivery machinery for you. Enqueue a payload
-    and any HTTPS destination (your app, or someone else's API) and we handle
-    retries, exponential backoff, Standard Webhooks signing, delivery history,
-    and the dead-letter queue.
-  </p>
-  <pre>curl -X POST https://api.stafett.dev/enqueue \
-  -H 'Authorization: Bearer stf_…' \
-  -H 'Content-Type: application/json' \
-  -d '{"url":"https://api.example.com/hooks/ship","payload":{"order":42}}'</pre>
-  <p>
-    Deliveries typically arrive <strong>exactly once</strong>. When an attempt
-    fails in a way we cannot verify (a timeout, or a dropped connection after
-    the request went out), Stafett retries rather than risk losing the job, so
-    the same job can occasionally arrive more than once (at-least-once).
-    Idempotent handlers, or an idempotency key the remote API accepts, make
-    repeats harmless.
-  </p>
-  <div class="landing-actions">
-    <a class="btn" href="{{ app_url() }}">Control plane</a>
-    <a class="btn ghost" href="/docs">Documentation</a>
-  </div>
+  <section class="landing-hero">
+    <div class="eyebrow">Self-hosted webhook delivery</div>
+    <h1>Run reliable HTTP delivery on the Postgres you already have.</h1>
+    <p>
+      Run Stafett beside your app. Enqueue a payload through its internal API;
+      it commits the job to your Postgres, then delivers a signed HTTP callback
+      with retries, exponential backoff, and a dead-letter queue.
+    </p>
+    <div class="landing-points" aria-label="What Stafett needs">
+      <span>Your Postgres</span>
+      <span>One container image</span>
+      <span>No API key</span>
+    </div>
+    <pre>curl -X POST http://localhost:8000/enqueue \
+  -H 'content-type: application/json' \
+  -d '{"url":"http://receiver:9000/","payload":{"order":42}}'</pre>
+    <div class="landing-actions">
+      <a class="btn" href="/docs/getting-started">Run your first delivery</a>
+      <a class="btn ghost" href="/docs/how-it-works">See how it works</a>
+    </div>
+    <p class="landing-note">
+      No account or API key is required. Delivery is
+      <strong>at-least-once</strong>, so destinations deduplicate
+      <span class="mono">webhook-id</span>.
+    </p>
+  </section>
 
   <section class="landing-section">
-    <div class="eyebrow">How it works</div>
+    <div class="eyebrow">From request to delivery</div>
     <ol class="steps">
       <li>
         <span class="step-n">01</span>
         <div>
-          <strong>You enqueue with us.</strong>
-          <span class="mono">POST https://api.stafett.dev/enqueue</span> returns
-          <span class="mono">202</span> with a job id and a status URL. Set
+          <strong>Your service enqueues locally.</strong>
+          <span class="mono">POST /enqueue</span> returns
+          <span class="mono">202</span> only after the job commits. Set
           <span class="mono">queue.delay_seconds</span> to schedule it for later.
         </div>
       </li>
       <li>
         <span class="step-n">02</span>
         <div>
-          <strong>We deliver.</strong> Stafett POSTs your payload to the HTTPS
-          <span class="mono">url</span> you named (with any headers you supply)
-          and signs the request. A <span class="mono">2xx</span> means delivered.
+          <strong>Your worker delivers.</strong> Stafett POSTs your payload to
+          the <span class="mono">url</span> you named, signs the request, and
+          treats a <span class="mono">2xx</span> as delivered.
         </div>
       </li>
       <li>
         <span class="step-n">03</span>
         <div>
-          <strong>We retry what deserves it.</strong> Connection failures,
+          <strong>Retries are built in.</strong> Connection failures,
           timeouts, <span class="mono">429</span> and <span class="mono">5xx</span>
           back off exponentially: one second, doubling, capped at five minutes.
           Any other response is a rejection and goes straight to the
@@ -62,9 +65,9 @@
       <li>
         <span class="step-n">04</span>
         <div>
-          <strong>Nothing disappears.</strong> A job that runs out of attempts
-          lands in the dead-letter queue with every attempt logged. Fix the
-          endpoint, replay, and it gets a fresh set of retries.
+          <strong>Dead jobs stay available.</strong> A job that runs out of
+          attempts lands in the dead-letter queue. Fix the endpoint, then
+          inspect and replay it with <span class="mono">pgq</span>.
         </div>
       </li>
     </ol>
@@ -76,47 +79,44 @@
       <div class="card">
         <div class="eyebrow eyebrow-dense">Retries and backoff</div>
         <p>
-          Five attempts, exponential backoff, applied only to
-          failures worth repeating. Every attempt records its status code,
-          latency, and response.
+          Five attempts and exponential backoff, applied only to failures worth
+          repeating. The queue and its history live in your Postgres.
         </p>
       </div>
       <div class="card">
         <div class="eyebrow eyebrow-dense">Signed deliveries</div>
         <p>
-          Standard Webhooks HMAC over the exact bytes we send. Verify when the
-          destination is yours; third-party APIs ignore the headers and use the
-          auth you pass in <span class="mono">headers</span>.
+          Standard Webhooks signing over the exact bytes Stafett sends. Verify
+          it when the destination is yours.
         </p>
       </div>
       <div class="card">
         <div class="eyebrow eyebrow-dense">Dead-letter queue</div>
         <p>
-          Exhausted jobs are held, not dropped. Replay one or a whole selection
-          once the endpoint is healthy again.
+          Exhausted jobs are held, not dropped. Replay after the endpoint is
+          healthy again.
         </p>
       </div>
       <div class="card">
-        <div class="eyebrow eyebrow-dense">Status you can poll</div>
+        <div class="eyebrow eyebrow-dense">Queue control you own</div>
         <p>
-          <span class="mono">GET /jobs/{id}</span> reports
-          <span class="mono">queued</span>, <span class="mono">delivering</span>,
-          <span class="mono">delivered</span>, <span class="mono">retrying</span>,
-          or <span class="mono">dead</span>. Call now, fetch later.
+          Use <span class="mono">GET /jobs/{id}</span> for one job and
+          <span class="mono">pgq</span> to inspect, replay, and maintain the
+          queue in your database.
         </p>
       </div>
       <div class="card">
-        <div class="eyebrow eyebrow-dense">A control plane</div>
+        <div class="eyebrow eyebrow-dense">Two roles, one image</div>
         <p>
-          Inspect the queue we run for you: live throughput and failure metrics,
-          a searchable job ledger, delivery logs, and dead-letter replay.
+          Scale the API and worker independently. API pods do not hold the
+          signing secret; worker pods do not serve enqueue traffic.
         </p>
       </div>
       <div class="card">
         <div class="eyebrow eyebrow-dense">Boring limits, stated</div>
         <p>
-          HTTPS-only destinations. Payloads up to 1 MiB of JSON. Up to 50
-          forwarded headers. API tokens are shown once and revocable.
+          Keep the unauthenticated API inside your network. Payloads are up to
+          1 MiB of JSON, with up to 50 forwarded headers.
         </p>
       </div>
     </div>
@@ -126,8 +126,9 @@
     <div class="eyebrow">Verifying a delivery</div>
     <p>
       Every delivery carries the three Standard Webhooks headers. The
-      <span class="mono">webhook-id</span> is the job id and stays the same
-      across retries: use it as your idempotency key when you own the endpoint.
+      <span class="mono">webhook-id</span> is a delivery identifier and stays
+      the same across retries: use it as your idempotency key when you own the
+      endpoint.
     </p>
     <pre>POST /hooks/ship HTTP/1.1
 webhook-id: 018f3b7c-6c4a-7b32-9f21-2c0a5e4d9b11
@@ -142,7 +143,8 @@ content-type: application/json
     <div class="eyebrow">When not to use Stafett</div>
     <p>
       Stafett is a delivery queue, not a compute platform or a workflow
-      engine. We store the job and POST to the HTTPS URL you named; the
+      engine. It stores the job in your Postgres and POSTs to the URL you named;
+      the
       destination does the work. Reach for something else when you need:
     </p>
     <ul class="landing-list">
@@ -157,7 +159,7 @@ content-type: application/json
   </section>
 
   <div class="landing-foot">
-    <span>Pre-alpha. Typically delivered once; retried when in doubt, so destinations must tolerate repeats.</span>
+    <span>Pre-alpha. At-least-once delivery; destinations must tolerate repeats.</span>
     <a href="/docs">Get started &rarr;</a>
   </div>
 </div>

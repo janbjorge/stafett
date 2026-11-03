@@ -88,7 +88,7 @@ def _csrf_from(html: str) -> str:
 def test_landing_renders_without_a_session() -> None:
     response = _site().get("/")
     assert response.status_code == 200
-    assert "Give us a job" in response.text
+    assert "Run reliable HTTP delivery" in response.text
     assert '"url"' in response.text
     # at-least-once delivery has to be stated wherever we describe delivery
     assert "at-least-once" in response.text.lower()
@@ -163,17 +163,16 @@ def test_landing_explains_the_delivery_contract() -> None:
         assert topic in body, f"landing page no longer covers {topic}"
 
 
-def test_landing_points_customers_at_the_hosted_relay() -> None:
+def test_landing_points_customers_at_their_self_hosted_worker() -> None:
     body = _site().get("/").text.lower()
-    assert "https://api.stafett.dev/enqueue" in body
-    assert "you enqueue with us" in body
-    assert "https://your-stafett" not in body
-    assert "self-host" not in body
+    assert "http://localhost:8000/enqueue" in body
+    assert "your service enqueues locally" in body
+    assert "https://api.stafett.dev/enqueue" not in body
+    assert "self-host" in body
 
 
-def test_landing_does_not_lead_with_the_storage_engine() -> None:
-    """Which database backs the queue is our problem, not the reader's."""
-    assert "postgres" not in _site().get("/").text.lower()
+def test_landing_states_that_the_customer_owns_the_postgres_queue() -> None:
+    assert "your postgres" in _site().get("/").text.lower()
 
 
 def test_public_pages_share_the_compact_docs_header() -> None:
