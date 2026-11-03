@@ -83,6 +83,12 @@ initContainers:
       {{- include "stafett-worker.databaseUrl" $root | nindent 6 }}
     securityContext:
       {{- include "stafett-worker.containerSecurityContext" $root | nindent 6 }}
+    {{- /* `helm upgrade --reuse-values` from a release older than this value
+    carries no "setup" key, so the lookup must tolerate it. */}}
+    {{- with ($root.Values.setup | default dict).resources }}
+    resources:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
 {{- end -}}
 
 {{- define "stafett-worker.extraEnv" -}}

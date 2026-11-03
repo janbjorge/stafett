@@ -1,7 +1,8 @@
 """``stafett-worker setup``: pgqueuer's upgrade into schema ``stafett``.
 
-The Helm hook Job and the compose one-shot run it before any pod starts, so
-runtime pods need no DDL rights. pgqueuer's own upgrade owns every object
+The chart's and the manifest's init containers and the compose one-shot run
+it before the api or worker starts, with the same ``DATABASE_URL``, so that
+role needs the DDL rights. pgqueuer's own upgrade owns every object
 (ADR 0004); the schema and channel are set in code, never from the
 environment, so a customer's own ``PGQUEUER_*`` settings cannot redirect it.
 """

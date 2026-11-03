@@ -16,6 +16,8 @@
 #   kubectl -n stafett create secret generic stafett-worker \
 #     --from-literal=DATABASE_URL='postgresql://user:password@host:5432/db' \
 #     --from-literal=STAFETT_SIGNING_SECRET="whsec_$(openssl rand -base64 24)"
+#
+# Leave out STAFETT_SIGNING_SECRET to deliver unsigned.
 #   kubectl -n stafett apply -f examples/kubernetes/stafett-worker.yaml
 #
 # Apps in the cluster enqueue at http://stafett-worker-api.stafett:8000/enqueue.
@@ -73,6 +75,9 @@ spec:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 256Mi}
       containers:
         - name: api
           image: ghcr.io/janbjorge/stafett:edge
@@ -136,6 +141,9 @@ spec:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 256Mi}
       containers:
         - name: worker
           image: ghcr.io/janbjorge/stafett:edge
@@ -147,7 +155,8 @@ spec:
                 secretKeyRef: {name: stafett-worker, key: DATABASE_URL}
             - name: STAFETT_SIGNING_SECRET
               valueFrom:
-                secretKeyRef: {name: stafett-worker, key: STAFETT_SIGNING_SECRET}
+                # Without the key, the worker delivers unsigned (ADR 0003).
+                secretKeyRef: {name: stafett-worker, key: STAFETT_SIGNING_SECRET, optional: true}
           # /healthz fails once the delivery loop stops, so the kubelet
           # restarts a worker that answers HTTP but no longer delivers.
           ports:

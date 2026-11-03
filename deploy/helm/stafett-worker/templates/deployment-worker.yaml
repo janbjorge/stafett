@@ -33,6 +33,8 @@ spec:
                 secretKeyRef:
                   name: {{ include "stafett-worker.secretName" . }}
                   key: STAFETT_SIGNING_SECRET
+                  # Without the key, the worker delivers unsigned (ADR 0003).
+                  optional: true
             {{- include "stafett-worker.extraEnv" .Values.worker.env | nindent 12 }}
           # /healthz fails once the delivery loop stops, so the kubelet
           # restarts a worker that answers HTTP but no longer delivers.

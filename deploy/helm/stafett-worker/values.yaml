@@ -6,9 +6,10 @@ image:
 
 imagePullSecrets: []
 
-# DATABASE_URL and STAFETT_SIGNING_SECRET. Prefer an existing Secret with
-# those two keys; inline values end up in the release, base64 only.
-# DATABASE_URL must be a direct connection, not a pooler.
+# DATABASE_URL, and STAFETT_SIGNING_SECRET to sign deliveries. Prefer an
+# existing Secret with those keys; inline values end up in the release,
+# base64 only. DATABASE_URL must be a direct connection, not a pooler.
+# Without a signing secret the worker sends no signature headers.
 secret:
   existingSecret: ""
   databaseUrl: ""
@@ -36,6 +37,14 @@ worker:
   # Keep it above STAFETT_DELIVERY_TIMEOUT_SECONDS (30s default), so
   # deliveries in flight finish on SIGTERM instead of being sent twice.
   terminationGracePeriodSeconds: 60
+
+# The init container that installs or upgrades schema "stafett" before each
+# pod starts. Namespaces with a ResourceQuota refuse pods whose containers,
+# init containers included, set no requests and limits.
+setup:
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 256Mi}
 
 nodeSelector: {}
 tolerations: []
