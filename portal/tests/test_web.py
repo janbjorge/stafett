@@ -182,22 +182,16 @@ def test_public_pages_share_the_compact_docs_header() -> None:
         body = client.get(path).text
         assert '<header class="site-header">' in body
         assert '<a class="brand" href="/">STAFETT</a>' in body
-        assert 'href="/docs/getting-started">Quickstart</a>' in body
-        assert 'href="/docs/api-reference">API reference</a>' in body
+        assert 'href="/docs">Docs</a>' in body
 
 
-def test_public_header_leads_with_the_docs() -> None:
-    """Docs are the only navigation destinations on the read-only site."""
+def test_public_header_has_one_docs_entry_point() -> None:
+    """The docs sidebar owns individual document links."""
     body = _site().get("/").text
     nav = body.split('<nav class="site-nav"', 1)[1].split("</nav>", 1)[0]
-    positions = [
-        nav.index(f'href="{href}"')
-        for href in (
-            "/docs/getting-started",
-            "/docs/api-reference",
-        )
-    ]
-    assert positions == sorted(positions), nav
+    assert 'href="/docs"' in nav
+    assert "/docs/getting-started" not in nav
+    assert "/docs/api-reference" not in nav
 
 
 def test_docs_index_is_stafett_documentation_not_swagger() -> None:
@@ -259,6 +253,7 @@ def test_every_published_doc_renders_and_is_in_the_docs_nav() -> None:
         response = client.get(f"/docs/{slug}")
         assert response.status_code == 200, slug
         nav = response.text.split('<nav class="docs-nav"', 1)[1].split("</nav>", 1)[0]
+        assert "Documentation" in nav
         assert all(f'href="/docs/{other}"' in nav for other in PUBLIC_SLUGS)
         assert f'href="/docs/{slug}" aria-current="page"' in nav
 

@@ -25,6 +25,10 @@ section at the end of a working session; keep it short and factual.
   lacked the `slot` column and failed the Postgres tests.
 - ADR reset: old ADRs 0001-0049 deleted, replaced by a fresh 0001-0009, which carry
   only the rules that survive the pivot. `decisions/README.md` maps old
+**Docs navigation (2026-11-03):** the public header now has one Docs entry
+point. Individual documentation links live in a desktop sidebar that collapses
+to a compact mobile navigation row.
+
   numbers to new ones. Hosted-era notes deleted, including the data
   model, GDPR, legal drafts, product brief, and pricing model (recoverable
   at `a576927`). E1 and E7 write fresh ones where needed.

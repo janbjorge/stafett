@@ -6,6 +6,7 @@
 {% include "public_header.html" %}
 <main class="docs-page">
   <nav class="docs-nav" aria-label="Documentation">
+    <p class="docs-nav-title">Documentation</p>
     {% for item in pages %}
     <a href="/docs/{{ item.slug }}"{% if item.slug == current %} aria-current="page"{% endif %}>{{ item.nav_label }}</a>
     {% endfor %}
