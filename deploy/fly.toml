@@ -4,7 +4,7 @@ kill_signal = "SIGTERM"
 kill_timeout = "30s"
 
 [build]
-  dockerfile = "deploy/Dockerfile"
+  dockerfile = "Dockerfile"
 
 [processes]
 web = "gunicorn stafett.app:site_app -k uvicorn.workers.UvicornWorker -b 0.0.0.0:8000 --graceful-timeout 25 --no-control-socket"
