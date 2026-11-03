@@ -5,16 +5,15 @@ Postgres. Apps call `POST /enqueue` on a container the customer runs; it
 commits the job before answering `202`. A second deployment of the same
 image delivers a signed HTTPS POST with retries, backoff, and a dead-letter
 queue. stafett.dev is the portal: the site, docs, and registration.
-**Status:** pre-alpha (ADR 0001). The site copy and `docs/` still describe
-the old hosted product until E7.
+**Status:** pre-alpha. `docs/` and the landing page describe the self-hosted
+worker.
 
 ## Start here
 
 1. `notes/roadmap.md`, **Session handoff**: state, blockers, next action.
    Update it before you finish.
-2. `notes/self-host-epics.md`: the epic you are working on.
-3. `notes/self-host-model.md`: HTTP API, envelope, roles. License keys and
-   usage reporting are deferred (ADR 0002).
+2. `notes/product-direction.md`: product goal, boundary, and validation gate.
+3. `notes/release-plan.md`: publishing decisions and release work.
 4. `notes/decisions/README.md`: the ADR index.
 
 GitHub Issues is the backlog; close one with `Closes #N` in its commit.
@@ -57,8 +56,8 @@ uv run ruff check . --fix && uv run ruff format . && uv run mypy .
 - **The HTTP API is the contract (ADR 0004).** `202` only after the commit.
   No auth in the MVP; keep the port off the public internet.
 - **The customer's infrastructure is theirs (ADR 0001).** The worker never
-  calls stafett.dev. License keys and usage reporting are deferred (ADR
-  0002); when they return, they never block enqueue or delivery.
+ calls stafett.dev. License keys and usage reporting are deferred; if they
+ return, they never block enqueue or delivery.
 - **Never invent crypto.** Webhook signing is Standard Webhooks via the
   official library (ADR 0003).
 - **One direct `DATABASE_URL`.** Poolers break LISTEN and are out of scope;
