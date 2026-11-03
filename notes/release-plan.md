@@ -46,6 +46,13 @@ Add one only if a customer's tooling cannot use OCI.
 
 Artifact Hub can list an OCI chart; register it once the chart is public.
 
+Until then, the site serves a classic chart repository at
+`https://stafett.dev/charts`. The portal image packages
+`deploy/helm/stafett-worker` at build time (the `charts` stage in
+`deploy/Dockerfile`), so each portal deploy republishes the chart. Bump the
+chart `version` on every chart change: Helm caches by version, and a changed
+chart under an old version reaches nobody who already pulled it.
+
 ## Versions and tags
 
 - One version for both artifacts while they move together: tag `vX.Y.Z`

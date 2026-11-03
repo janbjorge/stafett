@@ -14,6 +14,7 @@ from fastapi import FastAPI
 from pydantic import ValidationError
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.middleware.sessions import SessionMiddleware
+from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp
 
 from stafett import __version__
@@ -41,6 +42,7 @@ from stafett.adapters.persistence.auth_attempts import (
     MemoryAuthAttempts,
     PgAuthAttempts,
 )
+from stafett.adapters.web import charts
 from stafett.adapters.web import routes as web_routes
 from stafett.adapters.web.deps import ControlPlane, LoginServices
 from stafett.adapters.web.hosts import HostRouter
@@ -212,6 +214,11 @@ def create_site_app() -> FastAPI:
     site.include_router(health.router)
     site.include_router(web_routes.public_router)
     site.mount("/static", ImmutableStaticFiles(directory=STATIC), name="static")
+    charts_dir = charts.directory()
+    if charts_dir is not None:
+        # Plain StaticFiles: index.yaml changes with every chart release, so it
+        # keeps the no-store default instead of the immutable asset cache.
+        site.mount("/charts", StaticFiles(directory=charts_dir), name="charts")
 
     site.add_middleware(GZipMiddleware)
     site.add_middleware(SecurityHeadersMiddleware)

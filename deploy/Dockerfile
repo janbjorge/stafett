@@ -31,6 +31,14 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     find .venv -name '*.so' -exec strip --strip-unneeded {} +
 
 
+# The Helm chart repository the site serves at /charts (adapters/web/charts.py).
+# `helm repo index` without --url writes relative URLs, so no origin is baked in.
+FROM alpine/helm:4.3.1 AS charts
+COPY deploy/helm/stafett-worker /src/stafett-worker
+RUN helm package /src/stafett-worker --destination /charts && \
+    helm repo index /charts
+
+
 # PYTHONSAFEPATH keeps cwd off sys.path, so a writable working directory can
 # never shadow an import. /app stays root-owned: the app user reads its code,
 # never rewrites it. Pair with a read-only root filesystem.
@@ -65,6 +73,8 @@ COPY portal/pyproject.toml /app/pyproject.toml
 # The in-app /docs shell renders the repo-root Markdown docs.
 COPY docs/ /app/docs/
 ENV STAFETT_DOCS_DIR=/app/docs
+COPY --from=charts /charts /app/charts
+ENV STAFETT_CHARTS_DIR=/app/charts
 USER app
 # web_app opens Postgres at startup, so it needs STAFETT_DATABASE_URL.
 # --no-control-socket: gunicorn 25.1+ opens a control socket that can shut down

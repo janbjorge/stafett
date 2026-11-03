@@ -85,8 +85,12 @@ set one. Its entrypoint takes one optional argument:
 
 ## Install with Helm
 
-The chart is in `deploy/helm/stafett-worker`. It is not published to a chart
-repository yet; install it from the checkout.
+stafett.dev serves the chart as a Helm repository:
+
+```bash
+helm repo add stafett https://stafett.dev/charts
+helm repo update
+```
 
 Create the Secret yourself, so the database password and signing secret never
 appear in Helm values or release history:
@@ -98,7 +102,7 @@ kubectl -n stafett create secret generic stafett-worker \
   --from-literal=STAFETT_SIGNING_SECRET="whsec_$(openssl rand -base64 24)"
 # Leave out the STAFETT_SIGNING_SECRET line to deliver unsigned.
 
-helm install stafett-worker deploy/helm/stafett-worker -n stafett \
+helm install stafett-worker stafett/stafett-worker -n stafett \
   --set secret.existingSecret=stafett-worker \
   --set image.repository=<registry>/stafett \
   --set image.tag=edge \
@@ -159,7 +163,8 @@ A namespace with a ResourceQuota on CPU limits also needs
 ### Upgrade
 
 ```bash
-helm upgrade stafett-worker deploy/helm/stafett-worker -n stafett \
+helm repo update
+helm upgrade stafett-worker stafett/stafett-worker -n stafett \
   --reset-then-reuse-values --set image.tag=<new tag> --wait
 ```
 
