@@ -67,4 +67,6 @@ async def _docs_page(request: Request, slug: str) -> Response:
         with_csrf=False,
         page_title=page.title,
         content=content,
+        pages=pages,
+        current=page.slug,
     )

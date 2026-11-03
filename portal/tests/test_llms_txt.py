@@ -71,7 +71,8 @@ def test_llms_txt_carries_the_conventional_structure(body: str) -> None:
 def test_llms_txt_states_the_delivery_contract_agents_get_wrong(body: str) -> None:
     assert "at-least-once" in body
     assert "webhook-id" in body
-    assert API_ORIGIN in body
+    # Self-hosted: there is no Stafett API origin to name (ADR 0001).
+    assert API_ORIGIN not in body
 
 
 def test_llms_txt_publishes_when_not_to_use_stafett(body: str) -> None:

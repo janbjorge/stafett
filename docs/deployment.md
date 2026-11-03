@@ -1,326 +1,221 @@
-# Fly.io deployment
+# Deployment
 
-This is the operator runbook for Stafett's Fly deployment. It is not linked
-from the public docs.
+Stafett runs next to your services, against a Postgres you already operate.
+This page covers Kubernetes with Helm, plain Kubernetes manifests, and Docker
+Compose.
 
-Do not expose the service publicly until URL egress blocks private and
-unsafe destinations and API rate limits are in place.
+## What you need
 
-## Origins and services
+- **Postgres 17** (the version Stafett is tested on), reachable over a direct
+  connection. No transaction pooler; see
+  [Configuration](/docs/configuration).
+- A database role that can create schema `stafett`, or owns it.
+- A signing secret, shared with the receivers that verify deliveries.
+- Outbound network access from the worker to your destinations.
 
-Stafett answers on three hostnames (ADR 0008):
+Stafett needs no inbound access from the internet and never calls
+stafett.dev.
 
-| Host | Serves |
-| --- | --- |
-| `stafett.dev` | landing, `/docs`, `llms.txt` |
-| `app.stafett.dev` | control plane at the root: `/`, `/jobs`, `/dlq`, `/tokens`, `/profile`, `/login` |
-| `api.stafett.dev` | `/enqueue`, `/jobs/{id}`, `/health`, `/openapi.json`, `/api-docs` |
+## The image
 
-They are two deployables. The **web** service (`deploy/fly.toml`, Fly app
-`stafett`) serves the site and the control plane from one process, choosing
-between them on the `Host` header. The **api** service (`deploy/fly.api.toml`,
-Fly app `stafett-api`) serves the job API and runs the delivery worker.
-
-`www.stafett.dev` holds a certificate but has no entry of its own, so it reaches
-the public site by falling through — the same path as `*.fly.dev`, a raw Machine
-address, and Fly's health probe.
-
-Each origin serves its own `/robots.txt`. The site allows crawling; the control
-plane and the API refuse it. A robots file governs only the host that served it,
-so all three are needed.
-
-The session cookie is `__Host-` prefixed, so it carries no `Domain` and cannot
-cross between these origins. That is the point: `stafett.dev` issues no cookie
-at all, and only `app.stafett.dev` can read or write a session.
-
-## Current in-memory preview deployment
-
-The current Fly app runs `stafett.app:memory_web_app`, and **all three hostnames
-point at it**. Two Machines cannot share in-process state — a token minted in
-the dashboard has to be the same object the API authenticates against — so the
-API stays in this process until Postgres exists. `deploy/fly.api.toml` ships
-ready but undeployed.
-
-There is no Postgres and no delivery worker.
-
-Consequences of that shape:
-
-- A deploy, restart, or idle period wipes jobs and API tokens. `fly.toml` asks
-  for `suspend`, which would preserve memory across idle, but Fly has been
-  falling back to a full stop — don't count on state surviving a quiet period.
-- Enqueued jobs are visible in the dashboard but are not delivered.
-- `/enqueue` requires a bearer token created in the control plane.
-
-It runs one `shared-cpu-1x` Machine with 256 MB RAM and 256 MB swap. Fly Proxy
-stops the Machine when idle and starts it on the next request; expect a cold
-start after idle periods.
+The image is not published to a registry yet. Build it from the repository
+root and push it to a registry your cluster can pull from:
 
 ```bash
-fly apps create stafett --org personal
-fly secrets set --app stafett \
-  STAFETT_SIGNING_SECRET='whsec_…' \
-  STAFETT_OPERATOR_PASSWORD='…' \
-  STAFETT_SESSION_SECRET='…'
-fly config validate --config deploy/fly.toml
-fly deploy --config deploy/fly.toml --ha=false
-curl https://stafett.dev/health
-curl https://app.stafett.dev/health
+docker build -f deploy/Dockerfile --target worker -t <registry>/stafett:edge .
+docker push <registry>/stafett:edge
 ```
 
-The three origins are set in `[env]` in `deploy/fly.toml`, not as secrets: they
-are public hostnames, and the host router needs them to route at all.
+For a local kind cluster, load it instead: `kind load docker-image <image>`.
 
-`--ha=false` prevents Fly's first deploy from creating a second Machine.
-`STAFETT_DATABASE_URL` is set in `fly.toml` to a dummy value the in-memory apps
-never open.
+The image runs as a non-root user (uid 10001) and writes nothing to disk, so
+it works with a read-only root filesystem; the chart and the plain manifest
+set one. Its entrypoint takes one optional argument:
 
-## Future relay deployment
+| Command | Does |
+|---|---|
+| `<image>` | Serves `STAFETT_ROLE`: the api or the worker. |
+| `<image> setup` | Installs or upgrades schema `stafett`, then exits. Safe to run again and from several pods at once. |
 
-Two Fly apps, one image.
+## Kubernetes topology
 
-`stafett` (web), one process group:
+```text
+ namespace: stafett
+ ┌────────────────────────────────────────────────────────────────┐
+ │  your services                                                 │
+ │      │ http://stafett-worker-api:8000/enqueue                  │
+ │      ▼                                                         │
+ │  Service stafett-worker-api (ClusterIP)                        │
+ │      │                                                         │
+ │      ▼                                                         │
+ │  Deployment ...-api (N)           Deployment ...-worker (M)    │
+ │  ┌────────────────────────┐       ┌─────────────────────────┐  │
+ │  │ init: setup            │       │ init: setup             │  │
+ │  │ api :8000              │       │ worker :8000 /healthz   │  │
+ │  │ ready + live: /healthz │       │ live: /healthz          │  │
+ │  │ env: DATABASE_URL      │       │ grace period: 60 s      │  │
+ │  │                        │       │ env: DATABASE_URL,      │  │
+ │  │                        │       │   STAFETT_SIGNING_SECRET│  │
+ │  └────────────┬───────────┘       └───────┬──────────┬──────┘  │
+ │               │                           │          │         │
+ └───────────────┼───────────────────────────┼──────────┼─────────┘
+                 │                           │          │
+                 └───────────────────────────┤          ▼
+                                             ▼    destinations
+                               your Postgres (direct)
+```
 
-- `web`: Gunicorn/FastAPI serving `stafett.dev` and `app.stafett.dev`, including
-  the dashboard SSE listener
+- No Ingress. The api has no authentication, so it must stay inside the
+  cluster. Your services call
+  `http://<service>.<namespace>:8000/enqueue`.
+- Every pod runs `setup` as an init container, so no pod starts against an
+  older schema than its image expects. pgqueuer's schema lock serialises
+  concurrent runs.
+- The worker's 60-second termination grace period gives deliveries in flight
+  time to finish on a rollout. An attempt still running when it ends is cut
+  off and retried, so the destination may see it twice.
+- A worker whose delivery loop stopped answers `503` on `/healthz`, and the
+  kubelet restarts it. The loop stops when the worker loses its database
+  connection, for example on a Postgres restart or failover; delivery resumes
+  after the restart, about 30 seconds later.
+- The api's `/healthz` does not check the database. During a database outage
+  the api stays Ready and answers `POST /enqueue` with `503`.
+- Both pods meet the `restricted` Pod Security Standard.
 
-`stafett-api`, two process groups (`deploy/fly.api.toml`):
+## Install with Helm
 
-- `api`: Gunicorn/FastAPI on port 8000 serving `api.stafett.dev`
-- `worker`: pgqueuer delivery worker
+The chart is in `deploy/helm/stafett-worker`. It is not published to a chart
+repository yet; install it from the checkout.
 
-A release command on the api app applies `portal/migrations/` before either of
-its process groups rolls out (`python -m stafett.adapters.persistence.schema`).
-That covers pgqueuer's schema too — it is vendored into the migration — so there
-is no separate `pgq install` step, and re-running it is a no-op once recorded.
-
-Both HTTP process groups scale to zero when idle (`min_machines_running = 0`)
-with `auto_stop_machines = "suspend"`, which asks for a memory snapshot so a
-resume skips booting the interpreter. Fly falls back to a full stop when it
-cannot snapshot, and on the preview app it consistently does, so budget for a
-full cold start of roughly five to seven seconds after a quiet period.
-
-While the machine is waking, Fly Proxy holds the request rather than failing it,
-and logs `waiting for machine to be reachable on 0.0.0.0:8000`. The health
-checker is less patient and logs one failed check per wake before the app binds.
-Both lines are normal for a scale-to-zero app. The dashboard reads them as
-`Proxy is having trouble reaching app` and Fly Doctor blames the application
-port — check `Listening at: http://0.0.0.0:8000` in the same log before
-believing it.
-
-The **worker** is the exception, and deliberately so: it has no `http_service`,
-so nothing auto-stops it and nothing would auto-start it either. It owns the
-delivery loop and its own `LISTEN` connection, and it has to keep running even
-when no HTTP traffic reaches either app — a suspended worker delivers nothing.
-Keep its machine count at 1.
-
-The web and api services each own a Postgres `LISTEN` connection as well,
-because both stream job changes and a listener cannot be shared across
-processes.
-
-At the cutover, drop `STAFETT_API_BASE_URL` from `deploy/fly.toml`'s `[env]` so
-the web service stops answering for that host, move the `api.stafett.dev`
-certificate to `stafett-api`, and add a second `flyctl deploy` step to
-`.github/workflows/ci.yml`.
-
-## 1. Choose the app name
-
-`deploy/fly.toml` currently uses `stafett`. Fly app names are globally unique.
-If that name is not available to the intended organization, change the `app`
-field before continuing.
-
-Create the app without deploying:
+Create the Secret yourself, so the database password and signing secret never
+appear in Helm values or release history:
 
 ```bash
-fly apps create stafett --org YOUR_ORG
+kubectl create namespace stafett
+kubectl -n stafett create secret generic stafett-worker \
+  --from-literal=DATABASE_URL='postgresql://user:password@host:5432/db' \
+  --from-literal=STAFETT_SIGNING_SECRET="whsec_$(openssl rand -base64 24)"
+
+helm install stafett-worker deploy/helm/stafett-worker -n stafett \
+  --set secret.existingSecret=stafett-worker \
+  --set image.repository=<registry>/stafett \
+  --set image.tag=edge \
+  --wait
 ```
 
-Run commands from the repository root. Commands that read the app
-configuration use `--config deploy/fly.toml`; account-level commands target the
-app explicitly with `--app stafett`.
+Release name `stafett-worker` gives the same object names as the plain
+manifest: Service `stafett-worker-api`, Deployments `stafett-worker-api` and
+`stafett-worker-worker`. `--wait` fails the install if `setup` fails, for
+example on a missing privilege. The notes printed after install show the
+in-cluster enqueue URL.
 
-## 2. Create and attach Managed Postgres
-
-Create a Managed Postgres cluster in `ams` (Amsterdam; cheapest EU Machine
-region alongside Stockholm), either in the Fly dashboard or with:
+Check it from inside the cluster. A namespace that enforces the `restricted`
+Pod Security Standard refuses an ad-hoc `kubectl run curl` pod, so this runs
+in the api container, which has Python:
 
 ```bash
-fly mpg create
+kubectl -n stafett exec deploy/stafett-worker-api -c api -- python -c "
+import urllib.request as u
+body = b'{\"url\": \"https://example.com/\", \"payload\": {\"hello\": \"world\"}}'
+request = u.Request('http://localhost:8000/enqueue', data=body,
+                    headers={'content-type': 'application/json'})
+print(u.urlopen(request).read().decode())"
 ```
 
-Attach its pooled URL as the primary application DSN:
+### Values
+
+| Value | Default | Meaning |
+|---|---|---|
+| `image.repository` | `ghcr.io/janbjorge/stafett` | Image to run. Not published yet: set your own. |
+| `image.tag` | chart `appVersion` (`edge`) | Image tag. |
+| `image.pullPolicy` | `IfNotPresent` | |
+| `imagePullSecrets` | `[]` | For a private registry. |
+| `secret.existingSecret` | `""` | Name of a Secret with keys `DATABASE_URL` and `STAFETT_SIGNING_SECRET`. Preferred. |
+| `secret.databaseUrl` | `""` | Inline alternative. Ends up in the release, base64 only. |
+| `secret.signingSecret` | `""` | Inline alternative. Changing an inline secret rolls the pods. |
+| `api.replicas` | `1` | |
+| `api.env` | `{}` | Extra environment, `NAME: value`. |
+| `api.resources` | 50m CPU, 128Mi requested; 256Mi limit | |
+| `api.service.type` | `ClusterIP` | |
+| `api.service.port` | `8000` | |
+| `worker.replicas` | `1` | |
+| `worker.env` | `{}` | Extra environment, e.g. `STAFETT_CONCURRENCY` or the retry settings. |
+| `worker.resources` | 50m CPU, 128Mi requested; 256Mi limit | |
+| `worker.terminationGracePeriodSeconds` | `60` | Keep it above `STAFETT_DELIVERY_TIMEOUT_SECONDS`. |
+| `setup.resources` | 50m CPU, 128Mi requested; 256Mi limit | The `setup` init container. Needed in namespaces with a ResourceQuota. |
+| `nodeSelector` | `{}` | Applies to both roles. |
+| `tolerations` | `[]` | Applies to both roles. |
+
+Every setting from [Configuration](/docs/configuration) can go in `api.env` or
+`worker.env`, except `STAFETT_ROLE` and `STAFETT_PORT`: the chart sets the
+role, and its probes expect port 8000.
+
+A namespace with a ResourceQuota on CPU limits also needs
+`api.resources.limits.cpu`, `worker.resources.limits.cpu`, and
+`setup.resources.limits.cpu`. The chart sets no CPU limits by default.
+
+### Upgrade
 
 ```bash
-fly mpg attach YOUR_CLUSTER_ID \
-  --app stafett \
-  --variable-name STAFETT_DATABASE_URL
+helm upgrade stafett-worker deploy/helm/stafett-worker -n stafett \
+  --reset-then-reuse-values --set image.tag=<new tag> --wait
 ```
 
-Managed Postgres exposes two URLs:
+`--reset-then-reuse-values` (Helm 3.14 or later) keeps your overrides and
+picks up defaults the new chart adds. Plain `--reuse-values` skips those new
+defaults. Keeping your values in a file and passing `-f values.yaml` works
+too.
 
-- pooled: `...@pgbouncer.CLUSTER.flympg.net/...`
-- direct: `...@direct.CLUSTER.flympg.net/...`
+New pods run `setup` before they start, which upgrades the schema in place.
+Old and new workers can share the queue during the rollout.
 
-Set the direct URL separately:
+### Scale
+
+- More enqueue throughput: raise `api.replicas`.
+- More delivery throughput: raise `worker.replicas` or `STAFETT_CONCURRENCY`.
+  Each worker pod holds one database connection; each api pod holds a pool of
+  up to 10. Budget Postgres `max_connections` for
+  `worker.replicas + 10 × api.replicas`, plus one per pod while `setup` runs.
+- Watch the destination: it can receive `worker.replicas ×
+  STAFETT_CONCURRENCY` requests at once.
+
+## Plain Kubernetes manifest
+
+`examples/kubernetes/stafett-worker.yaml` holds the same objects the chart
+renders by default, with no templating. Create the Secret as above, then:
 
 ```bash
-fly secrets set --stage --app stafett \
-  STAFETT_LISTENER_DATABASE_URL='postgresql://...@direct.CLUSTER.flympg.net/fly-db'
+kubectl -n stafett apply -f examples/kubernetes/stafett-worker.yaml
 ```
 
-This split is mandatory. PgBouncer transaction pooling does not support
-`LISTEN/NOTIFY`; the worker and dashboard listener use
-`STAFETT_LISTENER_DATABASE_URL`. The release migration also uses the direct URL.
+The file's header has the full steps.
 
-## 3. Set application secrets
+## Docker Compose
 
-Generate independent values. Do not commit them or reuse the development
-values from `docker-compose.yml`.
+`examples/quickstart/docker-compose.yml` runs Postgres, `setup`, the api, the
+worker, and a signature-verifying receiver. It is the
+[Getting started](/docs/getting-started) stack. For a single host against
+your own Postgres, keep its `setup`, `api`, and `worker` services, point
+`DATABASE_URL` at your database, and generate your own signing secret.
+Publish the api port on loopback or a private interface only.
+
+The example stack has no healthchecks or restart policies. A worker that lost
+its database connection stays down until restarted; see
+[Troubleshooting](/docs/troubleshooting).
+
+## Uninstall
 
 ```bash
-fly secrets set --stage --app stafett \
-  STAFETT_SIGNING_SECRET='whsec_BASE64_SECRET' \
-  STAFETT_OPERATOR_PASSWORD='LONG_RANDOM_PASSWORD' \
-  STAFETT_SESSION_SECRET='LONG_RANDOM_SESSION_SECRET' \
-  STAFETT_RESEND_API_KEY='re_…' \
-  STAFETT_EMAIL_FROM='Stafett <login@stafett.dev>'
+helm uninstall stafett-worker -n stafett
 ```
 
-- `STAFETT_SIGNING_SECRET` signs outbound callbacks.
-- `STAFETT_OPERATOR_PASSWORD` protects the control plane for staff. Customers do
-  not use it; they sign in with an emailed link (ADR 0008).
-- `STAFETT_SESSION_SECRET` signs dashboard sessions and must be identical on
-  every app Machine.
-- `STAFETT_RESEND_API_KEY` and `STAFETT_EMAIL_FROM` enable customer login. The
-  `From` domain must be verified in the Resend account first, or every send
-  fails with a 403 and the login page reports that it could not send.
-- `STAFETT_APP_BASE_URL` is the origin login links point at. It is read from
-  configuration rather than the request, so a spoofed `Host` header cannot
-  redirect a credential-bearing link elsewhere. Without it, email login stays
-  off even with a working API key. It lives in `[env]` alongside
-  `STAFETT_SITE_BASE_URL` and `STAFETT_API_BASE_URL`; see
-  [configuration.md](configuration.md).
+This removes the Deployments, the Service, and a Secret the chart created
+from inline values. It leaves a Secret you created yourself, and schema
+`stafett` with every job in it. To remove the schema as well:
 
-Sign-up is open by default: any address that redeems a link gets an account and
-a freshly minted tenant. Set `STAFETT_SIGNUP_ENABLED=false` to keep login
-working for existing accounts only.
-
-### Session and rate-limit settings (ADR 0008)
-
-- Every configured origin must be `https://` outside loopback. Config refuses a
-  plaintext one: the login link it builds is a credential.
-- The session cookie is `Secure` and named `__Host-stafett_session` whenever
-  `STAFETT_APP_BASE_URL` is https. Override with `STAFETT_SESSION_COOKIE_SECURE` only for a
-  proxy that terminates TLS somewhere this process cannot observe.
-- `STAFETT_CLIENT_IP_HEADER` names the header carrying the real client address,
-  used for login rate limits. Set it to `Fly-Client-IP` on Fly. Leave it unset
-  anywhere the app is reachable directly — a header any client can send would
-  let an attacker reset their own counter.
-- Sessions expire after 30 minutes idle and 12 hours absolute, and logging out
-  invalidates every session that account has open. Both are enforced
-  server-side, so they hold across Machines.
-- Login rate limits live in Postgres and **fail closed**: while the database is
-  unreachable, nobody can log in, including staff. That is deliberate.
-
-Confirm all required names exist without printing their values:
-
-```bash
-fly secrets list --app stafett
+```sql
+DROP SCHEMA stafett CASCADE;
 ```
 
-## 4. Validate and deploy
-
-```bash
-fly config validate --config deploy/fly.toml
-fly deploy --config deploy/fly.toml
-fly scale count 1 --app stafett --process-group web
-
-fly apps create stafett-api --org YOUR_ORG
-fly config validate --config deploy/fly.api.toml
-fly deploy --config deploy/fly.api.toml
-fly scale count 1 --app stafett-api --process-group api
-fly scale count 1 --app stafett-api --process-group worker
-```
-
-Both builds run from the repository root with `deploy/Dockerfile`. A failed
-release command stops the api deployment before the api or worker is updated.
-
-`stafett-api` needs its own copy of the database URLs and
-`STAFETT_SIGNING_SECRET`. It does **not** need `STAFETT_OPERATOR_PASSWORD` or
-`STAFETT_SESSION_SECRET`: it issues no session.
-
-Check every process group:
-
-```bash
-fly status --app stafett && fly status --app stafett-api
-fly logs --app stafett
-curl https://stafett.fly.dev/health
-curl https://stafett-api.fly.dev/health
-```
-
-`/enqueue` must reject requests without a bearer token on this Postgres-backed
-deployment.
-
-## 5. Add the remaining hostnames
-
-`stafett.dev` is already attached. Add the other two to the same app while the
-preview serves all three:
-
-```bash
-for host in app.stafett.dev api.stafett.dev; do
-  fly certs add "$host" --app stafett
-  fly certs setup "$host" --app stafett
-done
-```
-
-Add exactly the DNS records Fly reports, then verify:
-
-```bash
-fly certs check app.stafett.dev --app stafett
-curl -sI https://app.stafett.dev/ | head -1   # 303 to /login
-curl https://api.stafett.dev/health
-```
-
-`api.stafett.dev` moves to the `stafett-api` app at the Postgres cutover;
-`fly certs add api.stafett.dev --app stafett-api` and remove it from `stafett`
-in the same window.
-
-Fly Proxy terminates TLS and `force_https` redirects plaintext HTTP.
-
-## Operations
-
-Deploy:
-
-```bash
-fly deploy --config deploy/fly.toml --ha=false
-fly deploy --config deploy/fly.api.toml --ha=false
-```
-
-Restart or inspect one process group:
-
-```bash
-fly machine list --app stafett
-fly logs --app stafett
-```
-
-Never replace `STAFETT_LISTENER_DATABASE_URL` with the pooled URL. If live
-dashboard updates stop or queued jobs no longer wake promptly, verify that its
-hostname still begins with `direct.` before investigating application code.
-
-## Image and Machine notes
-
-The image is a multi-stage uv build: deps layer-cached, runtime copies only the
-venv, package source, migrations, and `docs/`. `.dockerignore` keeps tests,
-notes, examples, and local caches out of the build context.
-
-The public-site Machine gets 256 MB RAM plus 256 MB swap as a spike cushion.
-If swap is used steadily, scale memory instead. Gunicorn's
-`--graceful-timeout 25` sits under Fly's 30 s `kill_timeout`.
-
-When the relay is enabled, keep a single gunicorn worker initially. Extra
-workers multiply LISTEN connections and must share one
-`STAFETT_SESSION_SECRET`; raise workers only after measuring need. The delivery
-worker process group has no HTTP port, so it cannot use a Fly HTTP health check.
-
-The web service's health check is unauthenticated `/health`, which every app
-serves, and it arrives on a host the router does not recognise. That is why the
-router falls through to the public site rather than 404ing an unknown host.
+That deletes every queued and dead job, their history, and pgqueuer's
+statistics. It cannot be undone.

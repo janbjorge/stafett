@@ -1,15 +1,15 @@
 # API reference
 
-Base URL: `https://api.stafett.dev`
+The api role serves this HTTP API on port 8000. In Kubernetes the base URL is
+the Service, e.g. `http://stafett-worker-api.stafett:8000`. In the quickstart
+it is `http://localhost:8000`.
 
-All job endpoints require:
+There is no authentication. Anyone who can reach the port can enqueue a POST
+to any URL, so keep it off the public internet and limit who can reach it
+inside your network.
 
-```http
-Authorization: Bearer stf_…
-```
-
-The [OpenAPI explorer](/api-docs) has the full schema and a built-in Authorize
-button. Raw spec: [`/openapi.json`](/openapi.json).
+FastAPI serves the schema at `/openapi.json` and an explorer at `/docs` on the
+same port.
 
 ## Enqueue
 
@@ -17,209 +17,148 @@ button. Raw spec: [`/openapi.json`](/openapi.json).
 
 ```json
 {
-  "url": "https://api.example.com/hooks/ship",
+  "url": "https://hooks.example.com/orders",
   "payload": {"order": 42},
-  "headers": {"x-source": "checkout"},
+  "headers": {"authorization": "Bearer …"},
   "queue": {
     "delay_seconds": 0,
-    "dedupe_key": null
+    "dedupe_key": "order-42"
   }
 }
 ```
 
 | Field | Required | Contract |
-|---|---:|---|
-| `url` | yes | HTTPS URL, at most 2,048 characters. No userinfo. Localhost, metadata, and private/link-local destinations are rejected (`422` at enqueue; a DNS rebind between accept and deliver marks the job `dead` without retry) |
-| `payload` | no | Any JSON value, at most 1 MiB when compactly encoded; defaults to `null` |
-| `headers` | no | Up to 50 string headers; each value at most 4,096 characters. Names must not start with `stafett-` or `webhook-` (reserved), and origin-describing names are refused: `x-forwarded-*`, `forwarded`, `x-real-ip`, `x-client-ip`, `x-originating-ip`, `x-cluster-client-ip`, `cf-connecting-ip`, `true-client-ip`, `fastly-client-ip`, `host`, `user-agent` |
-| `queue` | no | Queue policy object; omit or pass `{}` for defaults |
-| `queue.delay_seconds` | no | Non-negative integer; defaults to `0` |
-| `queue.dedupe_key` | no | 1–256 character uniqueness key; while a job with this key is queued or in flight, a second enqueue returns `409` |
+|---|---|---|
+| `url` | yes | `http` or `https`, at most 2,048 characters. |
+| `payload` | no | Any JSON value, at most 1 MiB when compactly encoded. Defaults to `null`. |
+| `headers` | no | Up to 50 headers to send with the delivery. Each value at most 4,096 bytes. Some names are refused; see below. |
+| `queue.delay_seconds` | no | Wait this long before the first attempt. Non-negative integer, default `0`. |
+| `queue.dedupe_key` | no | 1 to 256 characters. While a job with this key is queued or in flight, another enqueue with it answers `409`. |
 
-Returns `202 Accepted`:
+Unknown fields are refused with `422`.
+
+Answers:
+
+| Status | Meaning |
+|---|---|
+| `202` | Committed. The job is in Postgres and will be delivered. |
+| `409` | A job with this `dedupe_key` is queued or in flight. Nothing was written. |
+| `422` | The body is invalid. Nothing was written. |
+| `503` | The database is unavailable. See below. |
 
 ```json
-{
-  "id": "018f3b7c-6c4a-7b32-9f21-2c0a5e4d9b11",
-  "status": "queued",
-  "status_url": "/jobs/018f3b7c-6c4a-7b32-9f21-2c0a5e4d9b11"
-}
+{"id": 1234, "status": "queued", "status_url": "/jobs/1234"}
 ```
+
+`id` is an integer, unique within one database.
+
+**A `503` is almost always "nothing written".** The exception: if the
+connection drops during the commit itself, the job may have been committed.
+Retrying with a `dedupe_key` answers `409` if the first attempt landed and
+that job is still queued or in flight. If it was already delivered or dead,
+the retry is accepted as a new job, with a new `webhook-id`.
+
+**Enqueue is not part of your transaction.** If your service commits its own
+data and then crashes before calling `POST /enqueue`, the job is never
+queued. Call enqueue after your commit and retry it until you get `202` or
+`409`.
 
 ## Job status
 
 `GET /jobs/{id}`
 
-Returns:
-
 ```json
-{
-  "id": "018f3b7c-6c4a-7b32-9f21-2c0a5e4d9b11",
-  "status": "delivered",
-  "attempts": 1,
-  "created_at": "2026-08-03T16:00:00Z"
-}
+{"id": 1234, "status": "retrying", "attempts": 2, "created_at": "2026-11-03T09:00:00Z"}
 ```
 
-Possible statuses:
+| Status | Meaning |
+|---|---|
+| `queued` | Waiting for its first attempt. |
+| `delivering` | A worker is running an attempt now. |
+| `retrying` | At least one attempt failed; waiting for the next. |
+| `delivered` | The destination answered `2xx`. |
+| `dead` | Not retryable, or out of attempts. Kept for replay. |
+| `canceled` | Canceled before it was delivered. |
 
-- `queued`: waiting for delivery
-- `delivering`: an attempt is in progress
-- `retrying`: a retryable attempt failed and is backing off
-- `delivered`: the destination returned a `2xx` response
-- `dead`: the failure is terminal or the retry budget is exhausted
-- `canceled`: cancelled before the first delivery attempt
+`attempts` counts every attempt over the job's life, replays included, so it
+only ever goes up. Unknown id: `404`. Database unavailable: `503`.
 
-An unknown job ID returns `404`.
-
-## Following a job live (SSE)
-
-Same URL, same auth. Add `Accept: text/event-stream` and the response is a
-Server-Sent Events stream instead of a single JSON body:
-
-```bash
-curl -N https://api.stafett.dev/jobs/018f3b7c-6c4a-7b32-9f21-2c0a5e4d9b11 \
-  -H "Authorization: Bearer stf_…" \
-  -H "Accept: text/event-stream"
-```
-
-```
-event: status
-data: {"id":"018f3b7c-…","status":"queued","attempts":0,"created_at":"2026-08-03T16:00:00Z"}
-
-event: status
-data: {"id":"018f3b7c-…","status":"retrying","attempts":1,"created_at":"2026-08-03T16:00:00Z"}
-
-event: status
-data: {"id":"018f3b7c-…","status":"delivered","attempts":2,"created_at":"2026-08-03T16:00:00Z"}
-
-event: end
-data: delivered
-```
-
-- The first `status` event carries the same body a plain request returns, so one
-  request answers both "what is it now" and "tell me when it changes" — no
-  separate poll first.
-- A `status` event follows every change. Nothing is sent while the job sits
-  still.
-- `end` arrives once the job is `delivered`, `dead`, or `canceled`, and the
-  server closes the stream. A job that is already finished when you connect gets
-  one `status` and one `end`.
-- Requests without that `Accept` header are unaffected: `*/*` still returns JSON.
-- An unknown job ID is still a plain `404`, not a stream.
-- Browser `EventSource` cannot send `Authorization`; use a stream client that
-  can, and close on `end`.
-
-One connection follows one job. To track many at once, poll `GET /jobs/{id}`.
-
-## Cancel a job
+## Cancel
 
 `DELETE /jobs/{id}`
 
-Best-effort cancel. Returns `204` when the job exists for the authenticated
-tenant:
+Answers `204` for any job that exists. A job that is `queued` or `retrying`
+becomes `canceled` and is never sent. A job that is `delivering`, or already
+finished, is left alone: check `GET /jobs/{id}` for what happened. Unknown id:
+`404`.
 
-- If the job is still `queued`, it becomes `canceled` and is removed from the
-  delivery queue — no delivery will be sent.
-- If delivery has already started (`delivering` / `retrying`) or the job is
-  finished, the request succeeds without stopping in-flight work. Poll
-  `GET /jobs/{id}` for the real outcome.
+## Health
 
-An unknown job ID returns `404`.
+`GET /healthz`
 
-## Delivery and retries
-
-Stafett POSTs the exact JSON payload bytes to `url`.
-
-Five attempts per cycle; backoff starts at one second, doubles each
-retry, capped at five minutes; connect timeout five seconds; overall request
-timeout thirty seconds.
-
-- `2xx` marks the job delivered.
-- Connection failures, timeouts, `429`, and `5xx` responses retry with
-  exponential backoff while attempts remain.
-- Other non-`2xx` responses move the job directly to `dead`.
-- A retryable failure on the final attempt also moves to `dead`.
-
-Delivery is typically exactly once. An attempt that cannot be verified (a
-timeout, or a dropped connection after the request went out) is retried
-rather than dropped, so the contract is formally at-least-once and
-destinations must tolerate repeats. Dedupe on `webhook-id` when repeats
-matter.
-
-## Dead-letter and replay
-
-Exhausted or non-retryable jobs become `dead` and stay in the dead-letter queue
-with every attempt logged. Replay is control-plane only ([`app.stafett.dev/dlq`](https://app.stafett.dev/dlq)):
-it starts a new cycle with a fresh retry budget. Attempt numbers stay absolute;
-history is never rewritten.
-
-## Delivery signatures
-
-Every attempt follows the Standard Webhooks signing contract:
-
-```http
-webhook-id: 018f3b7c-6c4a-7b32-9f21-2c0a5e4d9b11
-webhook-timestamp: 1785772800
-webhook-signature: v1,...
-stafett-hops: 0
-stafett-tenant: 9f24a0e7c31b5d08
-user-agent: Stafett/0.1.0 (+https://stafett.dev)
-content-type: application/json
+```json
+{"status": "ok", "version": "0.1.0"}
 ```
 
-`webhook-id` is the Stafett job ID and stays stable across retries. Use it as
-the idempotency key when you own the endpoint. `webhook-timestamp` and
-`webhook-signature` are generated for each attempt. Stafett's signing headers
-override any conflicting values in the enqueue request.
+Served by both roles. On a worker it answers `503` once the delivery loop has
+stopped, so a liveness probe restarts it.
 
-Verify over the raw request body with a Standard Webhooks-compatible library.
-Do not parse and re-encode the JSON before verification. Third-party APIs ignore
-these headers; pass their auth in `headers` instead.
+## The delivery request
 
-## Loop protection
+The worker sends:
 
-`stafett-hops` is the job's chain depth: 0 for a job enqueued from outside
-Stafett, one more for each enqueue made from inside a delivery handler. If
-your handler enqueues follow-up work, forward the header on that enqueue.
-Chains keep working; an enqueue more than 3 hops from its origin returns
-`422 "delivery chain too deep"`, which is what an accidental enqueue loop
-looks like. A fresh enqueue without the header always starts at 0, so the
-guard only catches handlers that forward it; do not enqueue what you received
-verbatim.
+```http
+POST <url>
+content-type: application/json
+user-agent: Stafett/0.1.0 (+https://stafett.dev)
+webhook-id: 019a4b7c-6c4a-7b32-9f21-2c0a5e4d9b11
+webhook-timestamp: 1793350800
+webhook-signature: v1,<base64 HMAC-SHA256>
+<your headers>
 
-The `stafett-*` and `webhook-*` prefixes are reserved: enqueue `headers`
-using them are rejected with `422`.
+{"order":42}
+```
 
-## Attribution
+- The body is the `payload`, compact-encoded JSON.
+- `webhook-id` is a UUID minted at enqueue. It is the same on every retry and
+  replay of the job, and unique across installs. Use it as your idempotency
+  key.
+- `webhook-timestamp` and `webhook-signature` follow
+  [Standard Webhooks](https://www.standardwebhooks.com/) and are new on each
+  attempt. Verify them over the raw body.
+- Redirects are not followed.
 
-Every delivery carries `user-agent: Stafett/<version> (+https://stafett.dev)`
-and `stafett-tenant`, an opaque 16-character token that is stable for one
-account across jobs and retries. Together they let the receiving side identify
-the traffic, block a single account rather than all of Stafett, and quote
-something we can trace when reporting abuse — pair `stafett-tenant` with the
-`webhook-id` of a specific delivery.
+### Headers you can send
 
-The token is a keyed digest, not the account ID, so it discloses nothing about
-the sender. Stafett sets both headers itself; they cannot be supplied or
-overridden at enqueue.
+Your `headers` are sent with lower-cased names. Stafett sets `content-type:
+application/json` itself and replaces any you send. These are refused at
+enqueue with `422`, and dropped at delivery if a job got around the api:
 
-Because Stafett is a queue rather than a proxy, it never forwards client-IP
-headers: there is no live client behind a delivery, and a destination that
-trusts `x-forwarded-for` from a proxy would otherwise be reading a value the
-enqueuing account chose. Those names are rejected at enqueue and stripped
-before delivery.
+- Names starting with `webhook-`, `stafett-`, or `x-stafett-`: Stafett sets
+  these itself.
+- `host` and `user-agent`.
+- Client-address headers: `forwarded`, `x-forwarded-*`, `x-real-ip`,
+  `x-client-ip`, `x-originating-ip`, `x-cluster-client-ip`,
+  `cf-connecting-ip`, `true-client-ip`, `fastly-client-ip`. Stafett is a queue,
+  not a proxy, so there is no client address to forward.
 
-## Common errors
+Destinations that need their own auth, such as a third-party API, get it
+through `headers`, e.g. `{"authorization": "Bearer …"}`. The header is stored
+with the job in your database until the job is delivered or removed.
 
-- `401`: bearer token missing, invalid, or revoked
-- `404`: job not found for the authenticated account
-- `409`: a job with this `queue.dedupe_key` is already queued or in flight
-- `413`: the whole request body is over 2 MiB. The `payload` field itself is
-  capped at 1 MiB (`422`); this coarser limit covers everything else in the
-  request
-- `422`: request validation failed (including an unsafe or non-HTTPS `url`)
-- `429`: enqueue admission control. Either the per-minute rate limit was
-  exceeded — the response carries a `Retry-After` header in seconds — or the
-  account is at its cap of undelivered jobs, which clears as jobs deliver,
-  die, or are canceled.
+### Retries
+
+| Destination answer | Result |
+|---|---|
+| `2xx` | `delivered` |
+| `429`, `5xx`, timeout, connection error | Retry after backoff, while attempts remain; otherwise `dead`. |
+| Any other status, including `3xx` and `4xx` | `dead` at once. |
+
+Each failed attempt records a reason in Postgres:
+`HTTP <code>`, `timeout`, `connect error`, `unsafe url`, or
+`unknown envelope version`. [Operations](/docs/operations) shows how to read
+it.
+
+Delivery is at-least-once. A job whose attempt timed out after the
+destination processed it is sent again. Make receivers dedupe on
+`webhook-id`.

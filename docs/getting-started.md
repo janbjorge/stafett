@@ -1,98 +1,117 @@
 # Getting started
 
-Give Stafett a job and an HTTPS destination. Stafett stores the job, POSTs the
-payload to that URL, and handles retries and dead-lettering. The destination can
-be your own endpoint or a third-party API.
+Run Stafett on your laptop with Docker Compose, send one job, and watch a
+receiver verify its signature. It takes about five minutes. For a cluster,
+continue with [Deployment](/docs/deployment) afterwards.
 
-Mint an API token in the [control plane](https://app.stafett.dev/tokens). The secret is shown once;
-use it as a bearer token (`stf_…`) on every request below.
+You need Docker with Compose and a checkout of the Stafett repository. The
+image is not published yet, so Compose builds it from the checkout.
 
-## Enqueue a job
+## 1. Start the stack
+
+From the repository root:
 
 ```bash
-curl -X POST https://api.stafett.dev/enqueue \
-  -H 'Authorization: Bearer stf_…' \
-  -H 'Content-Type: application/json' \
-  -d '{
-    "url": "https://api.example.com/hooks/ship",
-    "payload": {"order": 42}
-  }'
+docker compose -f examples/quickstart/docker-compose.yml up --build
 ```
 
-Stafett returns `202 Accepted` immediately:
+This starts five containers:
+
+```text
+  db        Postgres 17
+  setup     installs schema "stafett", then exits
+  api       STAFETT_ROLE=api, on 127.0.0.1:8000
+  worker    STAFETT_ROLE=worker
+  receiver  a tiny webhook endpoint that verifies signatures
+```
+
+`api` and `worker` wait for `setup` to finish. The api listens on loopback
+only, because it has no authentication.
+
+## 2. Enqueue a job
+
+```bash
+curl -X POST localhost:8000/enqueue \
+  -H 'content-type: application/json' \
+  -d '{"url": "http://receiver:9000/", "payload": {"hello": "world"}}'
+```
+
+Stafett answers `202 Accepted` once the job is committed to Postgres:
 
 ```json
-{
-  "id": "018f3b7c-6c4a-7b32-9f21-2c0a5e4d9b11",
-  "status": "queued",
-  "status_url": "/jobs/018f3b7c-6c4a-7b32-9f21-2c0a5e4d9b11"
-}
+{"id": 1, "status": "queued", "status_url": "/jobs/1"}
 ```
 
-The request schedules delivery; it does not wait for the destination to finish.
+`202` means the job is stored, not that it was delivered.
 
-## Check the result
-
-Poll the returned status URL with the same bearer token:
+## 3. Check the result
 
 ```bash
-curl https://api.stafett.dev/jobs/018f3b7c-6c4a-7b32-9f21-2c0a5e4d9b11 \
-  -H 'Authorization: Bearer stf_…'
+curl localhost:8000/jobs/1
 ```
 
-The status moves through `queued`, `delivering`, `retrying`, `delivered`,
-`dead`, or `canceled`.
+```json
+{"id": 1, "status": "delivered", "attempts": 1, "created_at": "2026-11-03T09:00:00Z"}
+```
 
-Tip: follow one job live instead of polling. Same URL, add
-`Accept: text/event-stream` and use curl's `-N` so output is not buffered:
+The receiver logs each delivery it verified:
 
 ```bash
-curl -N https://api.stafett.dev/jobs/018f3b7c-6c4a-7b32-9f21-2c0a5e4d9b11 \
-  -H 'Authorization: Bearer stf_…' \
-  -H 'Accept: text/event-stream'
+docker compose -f examples/quickstart/docker-compose.yml logs receiver
 ```
 
-You get a `status` event immediately, another on each change, then `end` when
-the job is finished and the connection closes. Details in the
-[API reference](/docs/api-reference#following-a-job-live-sse).
+```text
+receiver-1  | verified 019a4b7c-6c4a-7b32-9f21-2c0a5e4d9b11: {'hello': 'world'}
+```
 
-## Receive the delivery
+## 4. Verify signatures in your own receiver
 
-Stafett POSTs the JSON payload to the `url` you supplied. Every delivery
-includes the Standard Webhooks `webhook-id`, `webhook-timestamp`, and
-`webhook-signature` headers.
-
-When you own the endpoint, verify the signature over the raw request body with
-a [Standard Webhooks](https://www.standardwebhooks.com/)-compatible library
-before processing. Do not parse and re-encode the JSON first. The stable
-`webhook-id` is the Stafett job ID — use it as your idempotency key.
+Every delivery carries Standard Webhooks headers: `webhook-id`,
+`webhook-timestamp`, and `webhook-signature`. Verify them over the raw body
+with any [Standard Webhooks](https://www.standardwebhooks.com/) library,
+using the same secret the worker has in `STAFETT_SIGNING_SECRET`:
 
 ```python
-from standardwebhooks.webhooks import Webhook
+from standardwebhooks import Webhook
 
-wh = Webhook("whsec_…")  # signing secret for your Stafett account
-payload = wh.verify(request.body, dict(request.headers))
+webhook = Webhook("whsec_…")
+payload = webhook.verify(raw_body, headers)  # raises if the signature is bad
 ```
 
-When the destination is a third-party API, pass its auth in `headers`. Remote
-APIs ignore Stafett's signing headers:
+Verify the bytes you received. Parsing the JSON and re-encoding it first
+breaks the signature. The quickstart's receiver is
+`examples/quickstart/receiver.py`.
+
+Delivery is at-least-once: a job can occasionally arrive more than once, for
+example after a timeout. Dedupe on `webhook-id`; it is the same for every
+retry of one job.
+
+## 5. See a failure and a replay
+
+Send a job to a destination that does not answer:
 
 ```bash
-curl -X POST https://api.stafett.dev/enqueue \
-  -H 'Authorization: Bearer stf_…' \
-  -H 'Content-Type: application/json' \
-  -d '{
-    "url": "https://api.resend.com/emails",
-    "headers": {"Authorization": "Bearer re_…"},
-    "payload": {"from": "hi@example.com", "to": ["you@example.com"], "subject": "Shipped"}
-  }'
+curl -X POST localhost:8000/enqueue \
+  -H 'content-type: application/json' \
+  -d '{"url": "http://nothing-here:9000/", "payload": {}}'
 ```
 
-Deliveries typically arrive exactly once. When an attempt fails in a way
-Stafett cannot verify (a timeout, or a dropped connection after the request
-went out), we retry rather than risk losing the job, so the same job can
-occasionally arrive more than once (at-least-once). Make the destination
-tolerate repeats; the `webhook-id` header is a stable idempotency key.
+After five attempts (about 20 seconds) `GET /jobs/{id}` shows `dead`. List
+dead jobs and replay one with pgqueuer's `pgq` tool, which ships in the
+image:
 
-See the [API reference](/docs/api-reference) for fields, limits, retries,
-and cancel, or try the [OpenAPI explorer](/api-docs).
+```bash
+docker compose -f examples/quickstart/docker-compose.yml exec worker sh -c \
+  'PGDSN=$DATABASE_URL PGQUEUER_SCHEMA=stafett PGQUEUER_CHANNEL=stafett_ch_pgqueuer pgq failed'
+
+docker compose -f examples/quickstart/docker-compose.yml exec worker sh -c \
+  'PGDSN=$DATABASE_URL PGQUEUER_SCHEMA=stafett PGQUEUER_CHANNEL=stafett_ch_pgqueuer pgq requeue <id>'
+```
+
+More in [Operations](/docs/operations).
+
+## Next
+
+- [How it works](/docs/how-it-works): the architecture and a job's life.
+- [Deployment](/docs/deployment): Helm, Kubernetes, and Postgres requirements.
+- [API reference](/docs/api-reference): every field, status, and header.

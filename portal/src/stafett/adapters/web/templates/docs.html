@@ -5,6 +5,11 @@
 {% block body %}
 {% include "public_header.html" %}
 <main class="docs-page">
+  <nav class="docs-nav" aria-label="Documentation">
+    {% for item in pages %}
+    <a href="/docs/{{ item.slug }}"{% if item.slug == current %} aria-current="page"{% endif %}>{{ item.nav_label }}</a>
+    {% endfor %}
+  </nav>
   {#
     `content` is trusted because markdown-it is configured with html=False:
     any raw HTML in the source document is escaped during rendering, so the

@@ -1,9 +1,8 @@
 """Serve the public Markdown docs through the app shell.
 
-Only the small, usable hosted-service guide is public for now. Draft deployment,
-troubleshooting, and tutorial files remain in the repository without appearing
-in navigation or resolving through this route. The directory is optional: an
-image that does not bundle ``docs/`` simply has no documentation routes.
+The self-hosted worker's docs. A file in ``docs/`` is public only once it is
+listed in ``PUBLIC_SLUGS``. The directory is optional: an image that does not
+bundle ``docs/`` simply has no documentation routes.
 """
 
 from __future__ import annotations
@@ -26,14 +25,22 @@ REPO_DOCS = Path(__file__).parents[5] / "docs"
 # deliberately added here.
 PUBLIC_SLUGS = (
     "getting-started",
+    "how-it-works",
+    "deployment",
+    "configuration",
     "api-reference",
+    "operations",
+    "troubleshooting",
+    "when-not-to-use",
 )
 
 # The dashboard sidebar uses the product's wording, which is not always the
 # document's own H1. Anything unlisted falls back to the H1 or the filename.
 NAV_LABELS = {
     "getting-started": "Quickstart",
+    "how-it-works": "How it works",
     "api-reference": "API reference",
+    "when-not-to-use": "When not to use",
 }
 
 

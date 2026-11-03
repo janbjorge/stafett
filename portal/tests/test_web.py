@@ -9,6 +9,7 @@ from collections.abc import Iterator
 import pytest
 from fastapi.testclient import TestClient
 
+from stafett.adapters.web.docs import PUBLIC_SLUGS
 from stafett.adapters.web.routes import static
 from stafett.adapters.web.templating import STATIC
 from stafett.app import (
@@ -122,6 +123,7 @@ def test_public_site_exposes_only_marketing_docs_and_health() -> None:
     # portal that Fly does not serve.
     docs = client.get("/docs").text
     header = docs.split('<header class="site-header">', 1)[1].split("</header>", 1)[0]
+    assert f'href="{APP_ORIGIN}/"' not in header
     assert 'href="/app"' not in header
     assert 'href="/api-docs"' not in header
 
@@ -233,35 +235,36 @@ def test_docs_use_the_public_header_not_the_dashboard_shell() -> None:
     assert 'class="docs-page"' in docs
     assert 'class="sidebar"' not in docs
     assert ">Profile<" not in docs
-    assert "api.stafett.dev" in docs
 
 
 def test_docs_page_renders_markdown_as_html() -> None:
     response = _site().get("/docs/api-reference")
     assert response.status_code == 200
     assert "<h1" in response.text
-    assert "api.stafett.dev" in response.text
+    assert "POST /enqueue" in response.text
 
 
-def test_quickstart_is_real_hosted_service_documentation() -> None:
+def test_quickstart_documents_the_self_hosted_worker() -> None:
     response = _site().get("/docs/getting-started")
     assert response.status_code == 200
-    assert "https://api.stafett.dev/enqueue" in response.text
+    assert "localhost:8000/enqueue" in response.text
+    assert "api.stafett.dev" not in response.text
     assert "at-least-once" in response.text
     assert "has not been written yet" not in response.text
 
 
-@pytest.mark.parametrize(
-    "slug",
-    [
-        "configuration",
-        "deployment",
-        "troubleshooting",
-        "when-not-to-use",
-        "nope",
-    ],
-)
-def test_unpublished_or_unknown_doc_slug_is_404(slug: str) -> None:
+def test_every_published_doc_renders_and_is_in_the_docs_nav() -> None:
+    client = _site()
+    for slug in PUBLIC_SLUGS:
+        response = client.get(f"/docs/{slug}")
+        assert response.status_code == 200, slug
+        nav = response.text.split('<nav class="docs-nav"', 1)[1].split("</nav>", 1)[0]
+        assert all(f'href="/docs/{other}"' in nav for other in PUBLIC_SLUGS)
+        assert f'href="/docs/{slug}" aria-current="page"' in nav
+
+
+@pytest.mark.parametrize("slug", ["nope", "README"])
+def test_unknown_doc_slug_is_404(slug: str) -> None:
     assert _site().get(f"/docs/{slug}").status_code == 404
 
 

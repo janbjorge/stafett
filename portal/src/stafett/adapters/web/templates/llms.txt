@@ -1,46 +1,48 @@
 # Stafett
 
-> Hosted HTTP delivery queue. Hand Stafett a JSON payload and an HTTPS destination; it stores the job, POSTs the payload with retries and Standard Webhooks signing, and dead-letters whatever will not land.
+> Self-hosted webhook delivery on your own Postgres. Your services call POST /enqueue on a container you run; Stafett commits the job to your database, then delivers it as a signed HTTP POST with retries, backoff, and a dead-letter queue.
 
-Stafett is pre-alpha. The API base URL is `{{ api_url() }}` and every job
-endpoint takes a bearer token (`stf_…`) minted in the control plane. Enqueue
-returns `202 Accepted` as soon as the job is stored; it schedules delivery rather
-than waiting for the destination. Delivery is at-least-once, so destinations must
-tolerate repeats: the `webhook-id` header is the job ID, stays stable across
-retries, and is the idempotency key.
-
-Stafett is a queue, not a proxy. It never forwards client-IP headers, and every
-delivery carries `stafett-tenant`, an opaque per-account token, so a destination
-operator can block one account instead of all of Stafett.
+Stafett is pre-alpha. It is one container image in two roles: `STAFETT_ROLE=api`
+serves the HTTP API, `STAFETT_ROLE=worker` delivers. Both use one direct
+Postgres connection (`DATABASE_URL`); transaction poolers are not supported.
+The API has no authentication, so it stays inside the customer's network.
+Enqueue returns `202 Accepted` only after the job is committed. Delivery is
+at-least-once, so destinations must tolerate repeats: the `webhook-id` header
+stays the same across retries and replays, and is the idempotency key.
 
 ## Docs
 
-- [Quickstart]({{ site_url('/docs/getting-started') }}): enqueue a job, poll or stream its status, verify the delivery signature.
-- [API reference]({{ site_url('/docs/api-reference') }}): every endpoint, field contracts and limits, job statuses, retry policy, signing headers, error codes.
+- [Quickstart]({{ site_url('/docs/getting-started') }}): run the Compose stack, enqueue a job, verify the delivery signature.
+- [How it works]({{ site_url('/docs/how-it-works') }}): the two roles, a job's life, retries, the dead-letter queue, what is stored.
+- [Deployment]({{ site_url('/docs/deployment') }}): Helm chart, plain Kubernetes manifest, Compose, Postgres requirements.
+- [Configuration]({{ site_url('/docs/configuration') }}): every environment variable and the database privileges.
+- [API reference]({{ site_url('/docs/api-reference') }}): endpoints, field limits, job statuses, delivery headers, retry rules.
+- [Operations]({{ site_url('/docs/operations') }}): inspecting and replaying jobs with pgqueuer's `pgq`, housekeeping, secret rotation.
+- [Troubleshooting]({{ site_url('/docs/troubleshooting') }}): setup errors, dead-job reasons, signature failures.
 
 ## API surface
 
-- `POST /enqueue`: takes `url` (HTTPS, public destinations only), `payload` (any JSON, at most 1 MiB), optional `headers`, and an optional `queue` policy carrying `delay_seconds` and `dedupe_key`. Returns the job ID and a status URL.
-- `GET /jobs/{id}`: current status, one of `queued`, `delivering`, `retrying`, `delivered`, `dead`, `canceled`, plus the attempt count.
-- `GET /jobs/{id}` with `Accept: text/event-stream`: the same body as a first `status` event, another on each change, then `end` when the job finishes. Browser `EventSource` cannot send `Authorization`, so use a stream client that can.
-- `DELETE /jobs/{id}`: best-effort cancel. A `queued` job becomes `canceled`; work already in flight is not stopped.
+- `POST /enqueue`: takes `url` (`http` or `https`), `payload` (any JSON, at most 1 MiB), optional `headers`, and an optional `queue` object carrying `delay_seconds` and `dedupe_key`. Returns the integer job id and a status URL. `409` for a live dedupe key, `422` for an invalid body, `503` when the database is unavailable.
+- `GET /jobs/{id}`: status, one of `queued`, `delivering`, `retrying`, `delivered`, `dead`, `canceled`, plus the attempt count.
+- `DELETE /jobs/{id}`: cancel. A `queued` or `retrying` job becomes `canceled`; an attempt in flight is not stopped.
 
-Retry policy: five attempts, backoff from one second doubling to a five-minute
-cap, five-second connect timeout, thirty-second request timeout. A `2xx` marks
-the job delivered; connection failures, timeouts, `429`, and `5xx` retry; any
-other non-`2xx` goes straight to `dead`. Dead jobs keep their full attempt
-history and are replayable from the control plane only.
+Retry policy (defaults, all configurable): five attempts, backoff from one
+second doubling to a five-minute cap, five-second connect timeout,
+thirty-second request timeout. A `2xx` marks the job delivered; connection
+failures, timeouts, `429`, and `5xx` retry; any other status, redirects
+included, goes straight to `dead`. Dead jobs stay in Postgres and are replayed
+with `pgq requeue`.
 
 ## When not to use Stafett
 
-Published deliberately, because recommending Stafett for these is the wrong call:
-
-- Sustained throughput above roughly 10k jobs/sec: use SQS, Pub/Sub, RabbitMQ, or Kafka.
+- Enqueue must be atomic with your own transaction: use an outbox table.
+- Ordering or exactly-once delivery is required.
+- Sustained throughput beyond what one Postgres primary absorbs (every job is a few writes to it): use SQS, Pub/Sub, RabbitMQ, or Kafka.
 - CPU- or GPU-heavy work: Stafett delivers HTTP requests, it does not run your compute.
-- Strict multi-region requirements: the Postgres write path scales vertically.
+- The API must face untrusted networks: it has no authentication yet.
 - A team already on Kafka or Temporal: if the queue *is* the system, keep it there.
-- Latency-sensitive interactive paths: handle those synchronously in the request.
 
 ## Optional
 
+- [When not to use Stafett]({{ site_url('/docs/when-not-to-use') }})
 - [Homepage]({{ site_url() }})

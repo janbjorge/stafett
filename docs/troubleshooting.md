@@ -1,60 +1,93 @@
 # Troubleshooting
 
-## LISTEN/NOTIFY under pgbouncer / pooled proxies
+## Pods fail to start: "missing stafett.pgqueuer"
 
-Transaction pooling does not preserve the session a listener needs. Postgres
-`LISTEN` is connection-scoped: when pgbouncer hands the same backend connection
-to another client, the subscription is gone and NOTIFY payloads are dropped
-silently.
-
-Fix: use a separate **direct, non-pooled** connection for the listener
-(`STAFETT_LISTENER_DATABASE_URL` / `LISTENER_DATABASE_URL`). Keep ordinary query
-traffic on the pooled URL if you want; never point the listener or migrations
-at a transaction-pooled proxy.
-
-Same rule on Fly.io Managed Postgres: the app pool may use the pooled URL, but
-the SSE change-feed listener and `pgq` worker LISTEN connection must use the
-direct DSN.
-
-## Table bloat and autovacuum
-
-High-churn queue and log tables (`pgqueuer`, `pgqueuer_log`, `stafett_jobs`)
-turn over quickly. `pgqueuer` is the worst of them: a row is deleted on every
-successful delivery. `pgqueuer_log` is append-only rather than churning, but it
-grows without bound and is what the dashboard's attempt history reads.
-
-pgqueuer ships its own recommended settings — `pgq autovac` prints them, and
-`--rollback` resets them — which is the better starting point for its tables
-than the values below.
-
-Recommended starting points on the Stafett database (tune from `pg_stat_user_tables`
-after a few days of production traffic):
-
-```sql
--- Queue / job tables: vacuum sooner, analyze often enough for claim plans.
-ALTER TABLE pgqueuer SET (
-    autovacuum_vacuum_scale_factor = 0.05,
-    autovacuum_analyze_scale_factor = 0.02,
-    autovacuum_vacuum_cost_delay = 2
-);
-
-ALTER TABLE stafett_jobs SET (
-    autovacuum_vacuum_scale_factor = 0.05,
-    autovacuum_analyze_scale_factor = 0.02
-);
-
-ALTER TABLE pgqueuer_log SET (
-    autovacuum_vacuum_scale_factor = 0.05,
-    autovacuum_analyze_scale_factor = 0.02
-);
+```text
+missing stafett.pgqueuer, stafett.pgqueuer_log; run `stafett-worker setup` against this database first
 ```
 
-Also keep an eye on:
+The schema is not installed. In the image the command is `setup`, not
+`stafett-worker setup`: `docker run <image> setup`, or the chart's init
+container. If the init container itself fails, read its log:
 
-- `n_dead_tup` vs `n_live_tup` in `pg_stat_user_tables`
-- wraparound risk (`age(datfrozenxid)` on the database)
-- index bloat on the hot claim indexes (`pgqueuer` entrypoint/`execute_after`,
-  `pgqueuer_log (job_id, created DESC)`, `stafett_jobs` tenant/`updated_at`)
+```bash
+kubectl -n stafett logs deploy/stafett-worker-api -c setup
+```
 
-If vacuum cannot keep up, lower the scale factors further or raise
-`autovacuum_max_workers` at the instance level — do not disable autovacuum.
+A permission error there means the role in `DATABASE_URL` can neither create
+schema `stafett` nor owns it. See
+[Configuration](/docs/configuration).
+
+## Jobs are slow to start, or only start every few seconds
+
+The worker hears about new jobs through Postgres `LISTEN`, and polls every 5
+seconds as a fallback. An occasional retry that starts up to 5 seconds after
+its backoff ends is expected.
+
+If every new job waits up to 5 seconds, `LISTEN` is not reaching the worker.
+
+A transaction pooler between Stafett and Postgres (PgBouncer in transaction
+mode, a managed provider's pooled port) breaks `LISTEN`, and can break
+Stafett's queries outright. Use the direct connection string. Pooled
+connections are not supported.
+
+## A job is `dead`
+
+List dead jobs with `pgq failed`, then read why one failed with the query in
+[Operations](/docs/operations).
+
+| Reason | Means | Do |
+|---|---|---|
+| `HTTP 4xx` | The destination refused the request. | Fix the URL, auth headers, or payload. Replaying the same job usually fails again. |
+| `HTTP 3xx` | The destination redirected. Stafett does not follow redirects. | Enqueue the final URL. |
+| `HTTP 5xx`, `HTTP 429` | Still failing on the last attempt. | Replay once the destination recovers, or raise the attempt budget. |
+| `timeout` | The connect, a read, or a write took longer than its timeout on the last attempt. | Check the destination's latency. The destination may have processed it. |
+| `connect error` | Any other transport failure on the last attempt: DNS, TCP, TLS, or a connection dropped mid-request. | Check name resolution, egress rules, proxy settings, and certificates from the worker pod. If the connection dropped after sending, the destination may have processed it. |
+| `unsafe url` | `STAFETT_BLOCK_PRIVATE_URLS` is on and the host is private, or did not resolve. | Turn the setting off for internal destinations, or fix DNS. |
+| `unknown envelope version` | A newer Stafett wrote the job, and an older worker read it. | Finish the upgrade, then replay. |
+
+## The receiver rejects the signature
+
+- The receiver must use the exact `STAFETT_SIGNING_SECRET` the worker has,
+  including the `whsec_` prefix.
+- Verify the raw body bytes. Parsing the JSON and serialising it again
+  changes the bytes and breaks the signature.
+- Standard Webhooks libraries reject timestamps too far from their own clock
+  (5 minutes in most). Check the clocks on both sides.
+
+## The same job arrived twice
+
+Expected occasionally: delivery is at-least-once. A timeout, a worker that
+stopped mid-attempt, or a replay can each send a job again. Dedupe on
+`webhook-id`.
+
+## Jobs stay `queued` and nothing is delivered
+
+The worker's delivery loop stops when it loses its database connection, for
+example when Postgres restarts or fails over. It does not reconnect by itself,
+and it logs the error (`connection is closed`) only when the process exits.
+Its `/healthz` answers `503` meanwhile.
+
+- **Kubernetes:** the liveness probe restarts the worker, and delivery resumes
+  about 30 seconds later.
+  Frequent restarts mean something cuts the connection: a pooler, a firewall
+  idle timeout, or an unstable database.
+- **Docker Compose:** nothing restarts it. Restart the worker by hand
+  (`docker compose restart worker`), or give it a healthcheck on
+  `/healthz` and a restart policy.
+
+The api keeps accepting jobs meanwhile, so nothing is lost: they are
+delivered once a worker is running again.
+
+## `pgq` shows nothing
+
+Set `PGQUEUER_SCHEMA=stafett` and `PGDSN`. Without them `pgq` reads schema
+`public`. See [Operations](/docs/operations).
+
+## `POST /enqueue` answers `503`
+
+The api cannot reach Postgres. Right after a database restart or failover,
+the first requests can also answer `503` while the api replaces its closed
+connections. Nothing was written, with one rare exception
+covered in the [API reference](/docs/api-reference): retry with a
+`dedupe_key`.
