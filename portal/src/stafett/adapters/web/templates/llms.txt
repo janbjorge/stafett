@@ -22,7 +22,7 @@ stays the same across retries and replays, and is the idempotency key.
 
 ## API surface
 
-- `POST /enqueue`: takes `url` (`http` or `https`), `payload` (any JSON, at most 1 MiB), optional `headers`, and an optional `queue` object carrying `delay_seconds` and `dedupe_key`. Returns the integer job id and a status URL. `409` for a live dedupe key, `422` for an invalid body, `503` when the database is unavailable.
+- `POST /enqueue`: the raw request body is the payload (UTF-8, at most 1 MiB), sent byte for byte with the request's `Content-Type`. Request headers carry the rest: `Stafett-Url` (`http` or `https`, required), optional `Stafett-Delay-Seconds`, `Stafett-Dedupe-Key`, and `Stafett-Header-<name>` for each header to send. Returns the integer job id and a status URL. `409` for a live dedupe key, `422` for a request that breaks a limit, `503` when the database is unavailable.
 - `GET /jobs/{id}`: status, one of `queued`, `delivering`, `retrying`, `delivered`, `dead`, `canceled`, plus the attempt count.
 - `DELETE /jobs/{id}`: cancel. A `queued` or `retrying` job becomes `canceled`; an attempt in flight is not stopped.
 

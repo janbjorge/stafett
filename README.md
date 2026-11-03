@@ -24,7 +24,7 @@ delivery contract.
 ```bash
 docker compose -f examples/quickstart/docker-compose.yml up --build
 curl -X POST localhost:8000/enqueue -H 'content-type: application/json' \
-  -d '{"url": "http://receiver:9000/", "payload": {"hello": "world"}}'
+  -H 'stafett-url: http://receiver:9000/' --data-binary '{"hello": "world"}'
 ```
 
 ## Docs

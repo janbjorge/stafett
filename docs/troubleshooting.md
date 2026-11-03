@@ -55,7 +55,7 @@ List dead jobs with `pgq failed`, then read why one failed with the query in
 - Standard Webhooks libraries reject timestamps too far from their own clock
   (5 minutes in most). Check the clocks on both sides.
 - The Python `standardwebhooks` library's `verify()` also parses the body as
-  JSON, so it raises on a valid signature over a non-JSON `body`. For those,
+  JSON, so it raises on a valid signature over a non-JSON body. For those,
   compute the expected signature with `Webhook.sign()` and compare.
 - Signatures you set yourself, with the worker's signing off, are sent
   unchanged on every attempt. If they include a timestamp, a late delivery
@@ -98,4 +98,4 @@ The api cannot reach Postgres. Right after a database restart or failover,
 the first requests can also answer `503` while the api replaces its closed
 connections. Nothing was written, with one rare exception
 covered in the [API reference](/docs/api-reference): retry with a
-`dedupe_key`.
+`Stafett-Dedupe-Key`.

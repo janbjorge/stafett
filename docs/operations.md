@@ -65,7 +65,7 @@ A replay gives the job a fresh retry budget. Until its next attempt,
 The receiver sees the same `webhook-id` as before, and the attempt count
 keeps climbing across replays.
 
-A replay can fail with a unique-key error if the job had a `dedupe_key` and a
+A replay can fail with a unique-key error if the job had a `Stafett-Dedupe-Key` and a
 newer job with the same key is queued or in flight.
 
 Fix the cause first: replaying into a destination that still answers `404`

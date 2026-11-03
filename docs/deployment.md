@@ -122,9 +122,9 @@ in the api container, which has Python:
 ```bash
 kubectl -n stafett exec deploy/stafett-worker-api -c api -- python -c "
 import urllib.request as u
-body = b'{\"url\": \"https://example.com/\", \"payload\": {\"hello\": \"world\"}}'
-request = u.Request('http://localhost:8000/enqueue', data=body,
-                    headers={'content-type': 'application/json'})
+request = u.Request('http://localhost:8000/enqueue', data=b'{\"hello\": \"world\"}',
+                    headers={'content-type': 'application/json',
+                             'stafett-url': 'https://example.com/'})
 print(u.urlopen(request).read().decode())"
 ```
 

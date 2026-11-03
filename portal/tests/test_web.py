@@ -90,7 +90,7 @@ def test_landing_renders_without_a_session() -> None:
     response = _site().get("/")
     assert response.status_code == 200
     assert "Reliable webhooks, where your app already runs." in response.text
-    assert '"url"' in response.text
+    assert "stafett-url" in response.text
     # at-least-once delivery has to be stated wherever we describe delivery
     assert "at-least-once" in response.text.lower()
     assert response.headers["content-security-policy"].endswith(
@@ -158,7 +158,7 @@ def test_landing_explains_the_delivery_contract() -> None:
         "dead-letter queue",
         "standard webhooks",
         "webhook-signature",
-        "queue.delay_seconds",
+        "stafett-delay-seconds",
         "when not to use",
     ):
         assert topic in body, f"landing page no longer covers {topic}"

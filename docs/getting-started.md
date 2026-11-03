@@ -33,7 +33,8 @@ only, because it has no authentication.
 ```bash
 curl -X POST localhost:8000/enqueue \
   -H 'content-type: application/json' \
-  -d '{"url": "http://receiver:9000/", "payload": {"hello": "world"}}'
+  -H 'stafett-url: http://receiver:9000/' \
+  --data-binary '{"hello": "world"}'
 ```
 
 Stafett answers `202 Accepted` once the job is committed to Postgres:
@@ -96,7 +97,8 @@ Send a job to a destination that does not answer:
 ```bash
 curl -X POST localhost:8000/enqueue \
   -H 'content-type: application/json' \
-  -d '{"url": "http://nothing-here:9000/", "payload": {}}'
+  -H 'stafett-url: http://nothing-here:9000/' \
+  --data-binary '{}'
 ```
 
 After five attempts (about 20 seconds) `GET /jobs/{id}` shows `dead`. List

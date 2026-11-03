@@ -25,7 +25,8 @@
       </div>
       <pre>curl -X POST http://localhost:8000/enqueue \
   -H 'content-type: application/json' \
-  -d '{"url":"http://receiver:9000/","payload":{"order":42}}'</pre>
+  -H 'stafett-url: http://receiver:9000/' \
+  --data-binary '{"order":42}'</pre>
     </div>
     <div class="landing-actions">
       <a class="btn" href="/docs/getting-started">Run your first delivery</a>
@@ -47,7 +48,7 @@
           <strong>Your service enqueues locally.</strong>
           <span class="mono">POST /enqueue</span> returns
           <span class="mono">202</span> only after the job commits. Set
-          <span class="mono">queue.delay_seconds</span> to schedule it for later.
+          <span class="mono">Stafett-Delay-Seconds</span> to schedule it for later.
         </div>
       </li>
       <li>
