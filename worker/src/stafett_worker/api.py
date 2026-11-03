@@ -11,21 +11,11 @@ from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Annotated, Self, cast
+from typing import Annotated, cast
 
 import asyncpg
-import orjson
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Request
-from pydantic import (
-    AnyHttpUrl,
-    BaseModel,
-    ConfigDict,
-    Field,
-    JsonValue,
-    UrlConstraints,
-    field_validator,
-    model_validator,
-)
+from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Path, Request
+from pydantic import AnyHttpUrl, BaseModel, Field, UrlConstraints
 
 from stafett_worker import __version__
 from stafett_worker.envelope import DeliveryEnvelope
@@ -39,7 +29,7 @@ from stafett_worker.jobs import (
     JobStore,
 )
 
-MAX_PAYLOAD_BYTES = 1_048_576  # 1 MiB, compact-JSON encoded
+MAX_PAYLOAD_BYTES = 1_048_576  # 1 MiB of request body
 MAX_URL_LENGTH = 2048
 MAX_HEADER_COUNT = 50
 MAX_HEADER_VALUE_LENGTH = 4096
@@ -79,88 +69,75 @@ Url = Annotated[
 ]
 
 
-class QueueOptions(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    delay_seconds: int = Field(
-        default=0, ge=0, description="Seconds to wait before the first attempt."
-    )
-    dedupe_key: str | None = Field(
-        default=None,
-        min_length=1,
-        max_length=MAX_DEDUPE_KEY_LENGTH,
-        description=(
-            "While a job with this key is queued or in flight, a second "
-            "enqueue with the same key answers 409."
-        ),
-    )
+OPTION_HEADERS = frozenset(
+    {"stafett-url", "stafett-delay-seconds", "stafett-dedupe-key"}
+)
+FORWARD_PREFIX = "stafett-header-"
 
 
-class EnqueueRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+class InvalidEnqueueError(Exception):
+    """The request breaks a limit; answered ``422`` before any write."""
 
-    url: Url = Field(description="Where Stafett POSTs the payload.")
-    payload: JsonValue = Field(
-        default=None, description="JSON delivered verbatim. Up to 1 MiB encoded."
-    )
-    body: str | None = Field(
-        default=None,
-        description=(
-            "Text sent byte for byte (UTF-8) instead of `payload`. Up to 1 MiB. "
-            "Set `content-type` in `headers`."
-        ),
-    )
-    headers: dict[str, str] = Field(
-        default_factory=dict,
-        description="Headers to send. Up to 50. The caller's win over defaults.",
-    )
-    queue: QueueOptions = Field(default_factory=QueueOptions)
 
-    @field_validator("payload")
-    @classmethod
-    def _payload_within_size(cls, value: JsonValue) -> JsonValue:
-        if len(orjson.dumps(value)) > MAX_PAYLOAD_BYTES:
-            raise ValueError(
-                f"payload exceeds {MAX_PAYLOAD_BYTES} bytes when JSON-encoded"
+async def read_payload(request: Request) -> str:
+    # Counted while streaming, so an oversized body is never held whole.
+    raw = bytearray()
+    async for chunk in request.stream():
+        raw += chunk
+        if len(raw) > MAX_PAYLOAD_BYTES:
+            raise InvalidEnqueueError(f"payload exceeds {MAX_PAYLOAD_BYTES} bytes")
+    try:
+        return raw.decode()
+    except UnicodeDecodeError as exc:
+        raise InvalidEnqueueError("payload is not valid UTF-8") from exc
+
+
+def forward_headers(request: Request) -> dict[str, str]:
+    """The headers to send: each ``Stafett-Header-<name>``, and ``Content-Type``.
+
+    A ``Stafett-*`` header that is neither an option nor a forward is refused,
+    so a typo cannot silently drop an option.
+    """
+    forward: dict[str, str] = {}
+    options: set[str] = set()
+    for name, value in request.headers.items():
+        if name.startswith(FORWARD_PREFIX):
+            name = name.removeprefix(FORWARD_PREFIX)
+            if name in forward:
+                raise InvalidEnqueueError(f"header {name!r} is repeated")
+            forward[name] = value
+        elif name.startswith("stafett-"):
+            if name not in OPTION_HEADERS:
+                raise InvalidEnqueueError(f"unknown header {name!r}")
+            if name in options:
+                raise InvalidEnqueueError(f"header {name!r} is repeated")
+            options.add(name)
+    content_type = request.headers.get("content-type")
+    if content_type is not None:
+        if "content-type" in forward:
+            raise InvalidEnqueueError(
+                "set content-type once: Content-Type or Stafett-Header-Content-Type"
             )
-        return value
+        forward["content-type"] = content_type
 
-    @field_validator("body")
-    @classmethod
-    def _body_within_size(cls, value: str | None) -> str | None:
-        if value is not None and len(value.encode()) > MAX_PAYLOAD_BYTES:
-            raise ValueError(f"body exceeds {MAX_PAYLOAD_BYTES} bytes")
-        return value
-
-    @field_validator("headers")
-    @classmethod
-    def _headers_within_limits(cls, value: dict[str, str]) -> dict[str, str]:
-        if len(value) > MAX_HEADER_COUNT:
-            raise ValueError(f"at most {MAX_HEADER_COUNT} headers are allowed")
-        if len({name.lower() for name in value}) != len(value):
-            raise ValueError("header names must be unique, ignoring case")
-        for name, header_value in value.items():
-            if not is_valid_name(name):
-                raise ValueError(f"header name {name!r} is not an HTTP token")
-            if is_framing(name):
-                raise ValueError(
-                    f"header {name!r} frames the request; the HTTP client sets it"
-                )
-            if not is_valid_value(header_value):
-                raise ValueError(
-                    f"header {name!r} may hold only visible ASCII, space, and tab"
-                )
-            if len(header_value) > MAX_HEADER_VALUE_LENGTH:
-                raise ValueError(
-                    f"header {name!r} exceeds {MAX_HEADER_VALUE_LENGTH} bytes"
-                )
-        return value
-
-    @model_validator(mode="after")
-    def _payload_or_body(self) -> Self:
-        if self.body is not None and "payload" in self.model_fields_set:
-            raise ValueError("send payload or body, not both")
-        return self
+    if len(forward) > MAX_HEADER_COUNT:
+        raise InvalidEnqueueError(f"at most {MAX_HEADER_COUNT} headers are allowed")
+    for name, value in forward.items():
+        if not is_valid_name(name):
+            raise InvalidEnqueueError(f"header name {name!r} is not an HTTP token")
+        if is_framing(name):
+            raise InvalidEnqueueError(
+                f"header {name!r} frames the request; the HTTP client sets it"
+            )
+        if not is_valid_value(value):
+            raise InvalidEnqueueError(
+                f"header {name!r} may hold only visible ASCII, space, and tab"
+            )
+        if len(value) > MAX_HEADER_VALUE_LENGTH:
+            raise InvalidEnqueueError(
+                f"header {name!r} exceeds {MAX_HEADER_VALUE_LENGTH} bytes"
+            )
+    return forward
 
 
 class EnqueueResponse(BaseModel):
@@ -204,22 +181,60 @@ _NOT_FOUND = {"description": "No job with this id."}
         409: {"description": "A job with this dedupe key is queued or in flight."},
         503: _UNAVAILABLE,
     },
+    openapi_extra={
+        "requestBody": {
+            "description": "Sent byte for byte. UTF-8, up to 1 MiB.",
+            "content": {"*/*": {"schema": {"type": "string"}}},
+        }
+    },
 )
-async def enqueue(job: EnqueueRequest, store: StoreDependency) -> EnqueueResponse:
-    """Queue a POST of `payload` (or `body`) to `url`, with retries.
+async def enqueue(
+    request: Request,
+    store: StoreDependency,
+    url: Annotated[
+        Url, Header(alias="stafett-url", description="Where Stafett POSTs the body.")
+    ],
+    delay_seconds: Annotated[
+        int,
+        Header(
+            alias="stafett-delay-seconds",
+            ge=0,
+            description="Seconds to wait before the first attempt.",
+        ),
+    ] = 0,
+    dedupe_key: Annotated[
+        str | None,
+        Header(
+            alias="stafett-dedupe-key",
+            min_length=1,
+            max_length=MAX_DEDUPE_KEY_LENGTH,
+            description=(
+                "While a job with this key is queued or in flight, a second "
+                "enqueue with the same key answers 409."
+            ),
+        ),
+    ] = None,
+) -> EnqueueResponse:
+    """Queue a POST of the request body to `Stafett-Url`, with retries.
+
+    The body is sent as given, with the request's `Content-Type`. Each
+    `Stafett-Header-<name>` is sent as `<name>`; up to 50.
 
     The answer is sent only after the job is committed. Delivery is
     at-least-once. With signing on, receivers dedupe on the `webhook-id`
-    header; without it, on an id of the caller's own in `headers`.
+    header; without it, on an id of the caller's own.
     """
-    envelope = DeliveryEnvelope.new(
-        url=str(job.url), payload=job.payload, body=job.body, headers=job.headers
-    )
+    try:
+        headers = forward_headers(request)
+        payload = await read_payload(request)
+    except InvalidEnqueueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    envelope = DeliveryEnvelope.new(url=str(url), payload=payload, headers=headers)
     try:
         job_id = await store.enqueue(
             envelope,
-            delay=timedelta(seconds=job.queue.delay_seconds),
-            dedupe_key=job.queue.dedupe_key,
+            delay=timedelta(seconds=delay_seconds),
+            dedupe_key=dedupe_key,
         )
     except DuplicateDedupeKeyError as exc:
         raise HTTPException(

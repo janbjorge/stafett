@@ -24,7 +24,8 @@ itself and making mistakes doing so.
 ## Decision
 
 1. **The caller owns its headers.** Any name and value HTTP can carry is
-   accepted at enqueue and sent at delivery, with lower-cased names. That
+   accepted at enqueue, as `Stafett-Header-<name>` (and `Content-Type`),
+   and sent at delivery, with lower-cased names. That
    includes `authorization`, `user-agent`, `content-type`, `host`,
    `x-forwarded-*`, `webhook-*`, and `stafett-*`.
 2. **Only what HTTP cannot carry is refused:**
@@ -34,11 +35,10 @@ itself and making mistakes doing so.
    - a name that is not an RFC 9110 token;
    - a value with anything but visible ASCII, space, and tab. CR or LF
      would split the request;
-   - at enqueue only, two names that differ only in case.
-3. **Defaults fill gaps, never override.** `user-agent: Stafett/<version>`,
-   and `content-type: application/json` for a JSON `payload`, apply only
-   when the caller did not set that name. A raw `body` gets no
-   `content-type` guess.
+   - at enqueue only, a name sent twice (HTTP names ignore case).
+3. **Defaults fill gaps, never override.** `user-agent: Stafett/<version>`
+   applies only when the caller did not set it. There is no `content-type`
+   guess: the request's `Content-Type` is sent, or none is.
 4. **Signing is the one override** (ADR 0003 rule 6). With signing on,
    Stafett's `webhook-id`, `webhook-timestamp`, and `webhook-signature`
    replace the caller's. With signing off, Stafett adds no `webhook-*`

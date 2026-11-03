@@ -44,13 +44,10 @@ class Deliverer:
                 # Never retry into a network the operator has ruled out.
                 return Outcome(Disposition.dead, failure=Failure.unsafe_url)
 
-        body = envelope.encoded_body()
-        # Defaults fill only what the caller left out (ADR 0005). A raw body
-        # gets no content-type guess: the caller knows what it is.
-        defaults = {"user-agent": USER_AGENT}
-        if envelope.body is None:
-            defaults["content-type"] = "application/json"
-        headers = defaults | forwardable(envelope.headers)
+        body = envelope.encoded_payload()
+        # Defaults fill only what the caller left out (ADR 0005). There is
+        # no content-type guess: the caller knows what the payload is.
+        headers = {"user-agent": USER_AGENT} | forwardable(envelope.headers)
         if self.signer is not None:
             # Stafett's signature replaces any the caller set (ADR 0003).
             headers |= self.signer.sign_headers(envelope.msg_id, body)

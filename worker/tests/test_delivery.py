@@ -6,7 +6,6 @@ from collections.abc import AsyncIterator, Callable, Sequence
 from datetime import UTC, datetime, timedelta
 
 import httpx2
-import orjson
 import pytest
 import pytest_asyncio
 from standardwebhooks.webhooks import Webhook
@@ -69,12 +68,12 @@ def deliverer(
 def envelope(url: str = "https://hooks.example.com/orders") -> DeliveryEnvelope:
     return DeliveryEnvelope.new(
         url=url,
-        payload={"order": 42},
+        payload='{"order": 42}',
         headers={"Authorization": "Bearer t", "webhook-id": "forged"},
     )
 
 
-async def test_success_posts_signed_json(
+async def test_success_posts_the_signed_payload(
     client: httpx2.AsyncClient, receiver: Receiver
 ) -> None:
     sent = envelope()
@@ -83,9 +82,10 @@ async def test_success_posts_signed_json(
     assert outcome.disposition is Disposition.delivered
     assert outcome.reason == "HTTP 204"
     [request] = receiver.requests
-    assert orjson.loads(request.content) == {"order": 42}
+    assert request.content == b'{"order": 42}'
     assert outcome.sent_bytes == len(request.content)
-    assert request.headers["content-type"] == "application/json"
+    # No guess: the caller sets content-type, or none goes out.
+    assert "content-type" not in request.headers
     assert request.headers["user-agent"] == USER_AGENT
     assert request.headers["authorization"] == "Bearer t"
     assert request.headers["webhook-id"] == sent.msg_id
@@ -97,7 +97,7 @@ async def test_unsigned_sends_no_webhook_headers_of_its_own(
 ) -> None:
     sent = DeliveryEnvelope.new(
         url="https://hooks.example.com/orders",
-        payload={"order": 42},
+        payload='{"order": 42}',
         headers={"webhook-signature": "v1,presigned", "webhook-timestamp": "1"},
     )
     await deliverer(client, signed=False).deliver(sent, attempt=1)
@@ -113,7 +113,7 @@ async def test_signing_overrides_the_callers_signature_headers(
 ) -> None:
     sent = DeliveryEnvelope.new(
         url="https://hooks.example.com/orders",
-        payload={"order": 42},
+        payload='{"order": 42}',
         headers={"webhook-signature": "v1,presigned", "webhook-source": "app"},
     )
     await deliverer(client).deliver(sent, attempt=1)
@@ -129,7 +129,7 @@ async def test_the_callers_user_agent_and_content_type_win(
 ) -> None:
     sent = DeliveryEnvelope.new(
         url="https://hooks.example.com/orders",
-        payload={"order": 42},
+        payload='{"order": 42}',
         headers={"User-Agent": "shop/2", "Content-Type": "application/vnd.shop+json"},
     )
     await deliverer(client).deliver(sent, attempt=1)
@@ -140,13 +140,13 @@ async def test_the_callers_user_agent_and_content_type_win(
 
 
 @pytest.mark.parametrize("signed", [True, False])
-async def test_a_raw_body_goes_out_byte_for_byte(
+async def test_the_payload_goes_out_byte_for_byte(
     client: httpx2.AsyncClient, receiver: Receiver, signed: bool
 ) -> None:
     form = "order=42&note=caf%C3%A9"
     sent = DeliveryEnvelope.new(
         url="https://hooks.example.com/orders",
-        body=form,
+        payload=form,
         headers={"content-type": "application/x-www-form-urlencoded"},
     )
     outcome = await deliverer(client, signed=signed).deliver(sent, attempt=1)
@@ -173,7 +173,7 @@ async def test_a_stored_header_http_cannot_carry_is_dropped_not_fatal(
     # Rows written straight through pgqueuer skip the API's validation.
     sent = DeliveryEnvelope.new(
         url="https://hooks.example.com/orders",
-        payload={"order": 42},
+        payload='{"order": 42}',
         headers={"x-note": "café", "content-length": "1", "x-ok": "1"},
     )
     outcome = await deliverer(client).deliver(sent, attempt=1)

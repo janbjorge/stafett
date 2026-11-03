@@ -41,11 +41,13 @@ server. Stafett does not rebuild them.
    derived at read time: a live queue row wins, otherwise the newest log row
    decides. Never add a column that restates engine state.
 4. **The delivery request is a versioned envelope** in the queue payload:
-   `{"v": 1, "msg_id": …, "url": …, "payload": …, "headers": {…}}`.
-   `msg_id` is a UUID minted at enqueue and sent as `webhook-id`: engine
+   `{"v": 3, "msg_id": …, "url": …, "payload": "…", "headers": {…}}`.
+   `payload` is the caller's request body as UTF-8 text, sent byte for
+   byte; the caller owns its encoding (decided 2026-11-03, replacing the
+   JSON `payload` of v1 and the `body` of v2). `msg_id` is a UUID minted at
+   enqueue and sent as `webhook-id`: engine
    ids restart per database, so two installs posting to one receiver would
    collide in its dedupe store (ADR 0003). pgqueuer's own
-
    `headers` column stays NULL. The worker decodes strictly and drops
    unknown keys. An unknown `v` is dead on the first attempt with reason
    `unknown envelope version`, never retried forever. The version matters
@@ -53,8 +55,12 @@ server. Stafett does not rebuild them.
    upgrade.
 5. **The HTTP API is the public contract, versioned.** The MVP keeps the
    existing routes, single-tenant:
-   - `POST /enqueue` with `{url, payload, headers, queue: {delay_seconds,
-     dedupe_key}}` returns `202 {id, status, status_url}`.
+   - `POST /enqueue` takes the payload as its raw body and the rest as
+     request headers: `Stafett-Url` (required), `Stafett-Delay-Seconds`,
+     `Stafett-Dedupe-Key`, and `Stafett-Header-<name>` for each header to
+     send. The request's `Content-Type` is sent as the delivery's. It
+     returns `202 {id, status, status_url}`. (Changed 2026-11-03 from a JSON
+     body; pre-alpha, so edited in place.)
    - `GET /jobs/{job_id}` returns the derived status and attempt count.
    - `DELETE /jobs/{job_id}` cancels a queued job.
    - `GET /healthz`.
@@ -66,13 +72,14 @@ server. Stafett does not rebuild them.
    reports the outcome of that commit:
    - `202`: committed; the job will be delivered at least once.
    - `409`: a job with this `dedupe_key` is already queued or in flight.
-   - `422`: the body is invalid; nothing was written.
+   - `422`: the request breaks a limit (rule 7); nothing was written.
    - `503`: the database is unavailable or the commit failed; nothing was
      written, and the caller retries.
 7. **Limits are checked before the write.** `url` is `http` or `https` and
-   at most 2048 characters; `payload` at most 1 MiB (1,048,576 bytes); at
-   most 50 headers, each value at most 4096 bytes; reserved and denied
-   header names are rejected (ADR 0005). Unsafe-destination checks, when
+   at most 2048 characters; the body at most 1 MiB (1,048,576 bytes) and
+   valid UTF-8; at most 50 headers to send, each value at most 4096 bytes;
+   headers HTTP cannot carry are rejected (ADR 0005); an unknown or repeated
+   `Stafett-*` request header is rejected. Unsafe-destination checks, when
    `STAFETT_BLOCK_PRIVATE_URLS` is on, run in the worker, where DNS
    resolves.
 8. **The destination argument is `url`.** Stafett pushes to any endpoint:
@@ -108,5 +115,5 @@ server. Stafett does not rebuild them.
   third-party credentials, and its basic auth is off unless
   `PGQUEUER_WEB_USER` and `PGQUEUER_WEB_PASSWORD` are both set. The docs say
   to set both.
-- Queue knobs nest under `queue` in the request body (old ADR 0028). There
-  is no per-job priority.
+- Queue knobs are `Stafett-*` request headers, so the body is only the
+  payload. There is no per-job priority.

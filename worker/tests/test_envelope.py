@@ -10,7 +10,7 @@ from stafett_worker.envelope import DeliveryEnvelope, UnknownEnvelopeVersionErro
 def make() -> DeliveryEnvelope:
     return DeliveryEnvelope.new(
         url="https://hooks.example.com/orders",
-        payload={"order": 42},
+        payload="<order id='42'/>",
         headers={"authorization": "Bearer t"},
     )
 
@@ -20,30 +20,19 @@ def test_round_trips() -> None:
     assert DeliveryEnvelope.decode(envelope.encode()) == envelope
 
 
-def test_writes_version_one() -> None:
-    assert orjson.loads(make().encode())["v"] == 1
+def test_writes_version_three() -> None:
+    assert orjson.loads(make().encode())["v"] == 3
 
 
-def test_a_raw_body_writes_version_two_and_round_trips() -> None:
-    envelope = DeliveryEnvelope.new(
-        url="https://hooks.example.com/orders", body="<order id='42'/>", headers={}
-    )
-    document = orjson.loads(envelope.encode())
-    assert document["v"] == 2
-    assert document["body"] == "<order id='42'/>"
-    assert DeliveryEnvelope.decode(envelope.encode()) == envelope
-
-
-def test_version_one_without_a_body_still_decodes() -> None:
-    document = {"v": 1, "msg_id": "m", "url": "https://x.example/", "headers": {}}
-    assert DeliveryEnvelope.decode(orjson.dumps(document)).body is None
+def test_the_payload_is_sent_as_given() -> None:
+    assert make().encoded_payload() == b"<order id='42'/>"
 
 
 def test_every_envelope_gets_its_own_msg_id() -> None:
     assert make().msg_id != make().msg_id
 
 
-@pytest.mark.parametrize("version", [3, "1", None])
+@pytest.mark.parametrize("version", [1, 2, 4, "3", True, None])
 def test_unknown_version_is_refused(version: object) -> None:
     document = orjson.loads(make().encode()) | {"v": version}
     with pytest.raises(UnknownEnvelopeVersionError):

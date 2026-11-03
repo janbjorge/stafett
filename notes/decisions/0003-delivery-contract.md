@@ -52,7 +52,7 @@ secret moved.
      per install, not per job.
    - Use the official `standardwebhooks` library. Never hand-roll HMAC.
    - Sign the exact bytes sent, with `content=`, never `json=`: the
-     orjson-encoded `payload`, or the raw `body` (envelope v2) as given.
+     caller's body as given. The library signs text, so bodies are UTF-8.
    - `webhook-id` is the envelope's `msg_id`, a UUIDv7 minted at enqueue. It
      is stable across retries and replays and unique across installs.
    - `webhook-timestamp` is per attempt, in Unix seconds. This is why the

@@ -18,6 +18,14 @@ section at the end of a working session; keep it short and factual.
 
 **Last updated:** 2026-11-03
 
+**Raw-body enqueue (2026-11-03):** `POST /enqueue` takes the payload as its
+raw body (UTF-8, at most 1 MiB) and sends it byte for byte, with the request's
+`Content-Type`. Options moved to request headers: `Stafett-Url`,
+`Stafett-Delay-Seconds`, `Stafett-Dedupe-Key`, and `Stafett-Header-<name>`.
+Envelope v3 holds `payload` as text. v1/v2 rows and the JSON `payload` are
+gone, and there is no `content-type` default. ADRs 0003, 0004, 0005, and 0007
+amended in place (pre-alpha).
+
 **Documentation direction (2026-11-03):** added `notes/product-direction.md`
 as the concise source for vision, buyer, MVP boundary, validation, and source
 hierarchy. Key, usage, and billing designs remain deferred until validation.

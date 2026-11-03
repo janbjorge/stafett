@@ -55,7 +55,12 @@ async def test_accepted_means_one_committed_row(
 ) -> None:
     response = await api.post(
         "/enqueue",
-        json={"url": URL, "payload": {"order": 42}, "headers": {"x-shop": "eu"}},
+        content=b'{"order": 42}',
+        headers={
+            "content-type": "application/json",
+            "stafett-url": URL,
+            "stafett-header-x-shop": "eu",
+        },
     )
 
     assert response.status_code == 202
@@ -68,43 +73,55 @@ async def test_accepted_means_one_committed_row(
     }
     assert row["entrypoint"] == DELIVERY_ENTRYPOINT
     envelope = orjson.loads(row["payload"])
-    assert envelope["v"] == 1
+    assert envelope["v"] == 3
     assert envelope["url"] == URL
-    assert envelope["payload"] == {"order": 42}
-    assert envelope["headers"] == {"x-shop": "eu"}
+    assert envelope["payload"] == '{"order": 42}'
+    assert envelope["headers"] == {"content-type": "application/json", "x-shop": "eu"}
 
 
 async def test_the_caller_owns_its_headers(api: httpx2.AsyncClient, dsn: str) -> None:
     headers = {
-        "User-Agent": "shop/2",
+        "user-agent": "shop/2",
         "webhook-signature": "v1,presigned",
-        "X-Forwarded-For": "10.1.2.3",
+        "x-forwarded-for": "10.1.2.3",
         "stafett-note": "mine",
+        "content-type": "text/plain",
     }
-    response = await api.post("/enqueue", json={"url": URL, "headers": headers})
+    response = await api.post(
+        "/enqueue",
+        headers={
+            "stafett-url": URL,
+            **{f"stafett-header-{name}": value for name, value in headers.items()},
+        },
+    )
 
     assert response.status_code == 202
     [row] = await committed_rows(dsn)
     assert orjson.loads(row["payload"])["headers"] == headers
 
 
-async def test_a_raw_body_is_stored_verbatim_as_version_two(
+async def test_only_stafett_headers_are_forwarded(
     api: httpx2.AsyncClient, dsn: str
 ) -> None:
     response = await api.post(
-        "/enqueue",
-        json={
-            "url": URL,
-            "body": "order=42&note=caf%C3%A9",
-            "headers": {"content-type": "application/x-www-form-urlencoded"},
-        },
+        "/enqueue", headers={"stafett-url": URL, "x-shop": "eu", "accept": "*/*"}
     )
 
     assert response.status_code == 202
     [row] = await committed_rows(dsn)
-    envelope = orjson.loads(row["payload"])
-    assert envelope["v"] == 2
-    assert envelope["body"] == "order=42&note=caf%C3%A9"
+    assert orjson.loads(row["payload"])["headers"] == {}
+
+
+async def test_the_body_is_stored_byte_for_byte(
+    api: httpx2.AsyncClient, dsn: str
+) -> None:
+    # Spacing, a float's digits, and an escape a JSON encoder would rewrite.
+    body = '{"price":1.10,  "note":"caf\u00e9 \\u00e9"}'.encode()
+    response = await api.post("/enqueue", content=body, headers={"stafett-url": URL})
+
+    assert response.status_code == 202
+    [row] = await committed_rows(dsn)
+    assert orjson.loads(row["payload"])["payload"].encode() == body
 
 
 async def test_a_failed_commit_answers_503_and_leaves_nothing(
@@ -131,16 +148,16 @@ async def test_a_failed_commit_answers_503_and_leaves_nothing(
     finally:
         await connection.close()
 
-    response = await api.post("/enqueue", json={"url": URL})
+    response = await api.post("/enqueue", headers={"stafett-url": URL})
 
     assert response.status_code == 503
     assert await committed_rows(dsn) == []
 
 
 async def test_a_live_dedupe_key_answers_409(api: httpx2.AsyncClient, dsn: str) -> None:
-    job = {"url": URL, "queue": {"dedupe_key": "order-42"}}
-    first = await api.post("/enqueue", json=job)
-    second = await api.post("/enqueue", json=job)
+    headers = {"stafett-url": URL, "stafett-dedupe-key": "order-42"}
+    first = await api.post("/enqueue", headers=headers)
+    second = await api.post("/enqueue", headers=headers)
 
     assert first.status_code == 202
     assert second.status_code == 409
@@ -149,7 +166,7 @@ async def test_a_live_dedupe_key_answers_409(api: httpx2.AsyncClient, dsn: str) 
 
 async def test_delay_sets_the_first_attempt(api: httpx2.AsyncClient, dsn: str) -> None:
     response = await api.post(
-        "/enqueue", json={"url": URL, "queue": {"delay_seconds": 3600}}
+        "/enqueue", headers={"stafett-url": URL, "stafett-delay-seconds": "3600"}
     )
 
     assert response.status_code == 202
@@ -157,60 +174,93 @@ async def test_delay_sets_the_first_attempt(api: httpx2.AsyncClient, dsn: str) -
     assert 3590 < row["wait"].total_seconds() <= 3600
 
 
+def h(name: str, value: str) -> tuple[bytes, bytes]:
+    # Raw bytes, so the client sends what a careless caller would.
+    return name.encode(), value.encode()
+
+
+ROUTED = h("stafett-url", URL)
+
+
 @pytest.mark.parametrize(
-    "job",
+    ("headers", "body"),
     [
-        pytest.param({"url": "ftp://hooks.example.com/"}, id="scheme"),
+        pytest.param([], b"", id="url-missing"),
+        pytest.param([h("stafett-url", "ftp://hooks.example.com/")], b"", id="scheme"),
         pytest.param(
-            {"url": "https://example.com/" + "a" * MAX_URL_LENGTH}, id="url-length"
+            [h("stafett-url", "https://example.com/" + "a" * MAX_URL_LENGTH)],
+            b"",
+            id="url-length",
         ),
+        pytest.param([ROUTED], b"a" * (MAX_PAYLOAD_BYTES + 1), id="payload-size"),
+        pytest.param([ROUTED], b"caf\xe9", id="payload-not-utf8"),
         pytest.param(
-            {"url": URL, "payload": "a" * MAX_PAYLOAD_BYTES}, id="payload-size"
-        ),
-        pytest.param(
-            {
-                "url": URL,
-                "headers": {f"x-h{n}": "v" for n in range(MAX_HEADER_COUNT + 1)},
-            },
+            [
+                ROUTED,
+                *(
+                    h(f"stafett-header-x-h{n}", "v")
+                    for n in range(MAX_HEADER_COUNT + 1)
+                ),
+            ],
+            b"",
             id="header-count",
         ),
         pytest.param(
-            {"url": URL, "headers": {"x-h": "v" * (MAX_HEADER_VALUE_LENGTH + 1)}},
+            [ROUTED, h("stafett-header-x-h", "v" * (MAX_HEADER_VALUE_LENGTH + 1))],
+            b"",
             id="header-value",
         ),
-        pytest.param({"url": URL, "headers": {"Content-Length": "1"}}, id="framing"),
-        pytest.param({"url": URL, "headers": {"bad name": "x"}}, id="header-name"),
         pytest.param(
-            {"url": URL, "headers": {"x-h": "a\r\nx-injected: 1"}}, id="header-crlf"
+            [ROUTED, h("stafett-header-content-length", "1")], b"", id="framing"
         ),
-        pytest.param({"url": URL, "headers": {"x-h": "café"}}, id="header-ascii"),
+        pytest.param([ROUTED, h("stafett-header-", "x")], b"", id="header-name"),
         pytest.param(
-            {"url": URL, "headers": {"X-Shop": "eu", "x-shop": "us"}},
-            id="header-duplicate",
-        ),
-        pytest.param({"url": URL, "payload": {}, "body": "x"}, id="payload-and-body"),
-        pytest.param(
-            {"url": URL, "body": "a" * (MAX_PAYLOAD_BYTES + 1)}, id="body-size"
+            [ROUTED, (b"stafett-header-x-h", "café".encode("latin-1"))],
+            b"",
+            id="header-ascii",
         ),
         pytest.param(
-            {"url": URL, "queue": {"dedupe_key": "k" * (MAX_DEDUPE_KEY_LENGTH + 1)}},
+            [
+                ROUTED,
+                h("stafett-header-x-shop", "eu"),
+                h("Stafett-Header-X-Shop", "us"),
+            ],
+            b"",
+            id="header-repeated",
+        ),
+        pytest.param(
+            [
+                ROUTED,
+                h("content-type", "text/plain"),
+                h("stafett-header-content-type", "text/csv"),
+            ],
+            b"",
+            id="content-type-twice",
+        ),
+        pytest.param(
+            [ROUTED, h("stafett-dedupe-key", "k" * (MAX_DEDUPE_KEY_LENGTH + 1))],
+            b"",
             id="dedupe-key",
         ),
-        pytest.param({"url": URL, "queue": {"delay_seconds": -1}}, id="delay"),
-        pytest.param({"url": URL, "priority": 1}, id="unknown-field"),
+        pytest.param([ROUTED, h("stafett-delay-seconds", "-1")], b"", id="delay"),
+        pytest.param([ROUTED, h("stafett-priority", "1")], b"", id="unknown-option"),
+        pytest.param([ROUTED, ROUTED], b"", id="option-repeated"),
     ],
 )
 async def test_each_limit_answers_422_and_writes_nothing(
-    api: httpx2.AsyncClient, dsn: str, job: dict[str, object]
+    api: httpx2.AsyncClient,
+    dsn: str,
+    headers: list[tuple[bytes, bytes]],
+    body: bytes,
 ) -> None:
-    response = await api.post("/enqueue", json=job)
+    response = await api.post("/enqueue", content=body, headers=headers)
 
     assert response.status_code == 422
     assert await committed_rows(dsn) == []
 
 
 async def test_a_new_job_reads_back_as_queued(api: httpx2.AsyncClient) -> None:
-    enqueued = (await api.post("/enqueue", json={"url": URL})).json()
+    enqueued = (await api.post("/enqueue", headers={"stafett-url": URL})).json()
 
     response = await api.get(enqueued["status_url"])
 
@@ -226,7 +276,7 @@ async def test_a_new_job_reads_back_as_queued(api: httpx2.AsyncClient) -> None:
 async def test_cancel_turns_a_queued_job_canceled(
     api: httpx2.AsyncClient, dsn: str
 ) -> None:
-    enqueued = (await api.post("/enqueue", json={"url": URL})).json()
+    enqueued = (await api.post("/enqueue", headers={"stafett-url": URL})).json()
 
     cancel = await api.delete(enqueued["status_url"])
 
@@ -251,7 +301,7 @@ async def test_cancel_leaves_a_started_job_alone(
 ) -> None:
     # Delivery started or the job is in the DLQ: cancel must not touch it,
     # or a dead job would lose its replay.
-    enqueued = (await api.post("/enqueue", json={"url": URL})).json()
+    enqueued = (await api.post("/enqueue", headers={"stafett-url": URL})).json()
     connection = await asyncpg.connect(dsn)
     try:
         await connection.execute(

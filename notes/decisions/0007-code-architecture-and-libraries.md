@@ -93,7 +93,7 @@ its own sake.
   Customers who allowlist on it need to know which.
 - The envelope is written by Postgres `jsonb`, not orjson. Byte equality
   across the two encoders is not guaranteed, so tests compare decoded
-  values. The signed body is the exact orjson bytes the worker sends.
+  values. The signed body is the caller's bytes, as the worker sends them.
 - Warnings are fatal, so a dependency bump can fail CI. Fix the warning or
   add a scoped filter with a reason.
 - Older code comments cite the replaced ADR numbers. Resolve them at

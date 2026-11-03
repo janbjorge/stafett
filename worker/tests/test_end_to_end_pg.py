@@ -196,15 +196,24 @@ async def reasons(dsn: str, job_id: int) -> list[str]:
     return [row["traceback"] for row in rows]
 
 
+async def enqueue(
+    api: httpx2.AsyncClient, url: str, payload: bytes = b"{}"
+) -> httpx2.Response:
+    # The signed receiver verifies with Standard Webhooks, which parses JSON.
+    return await api.post(
+        "/enqueue",
+        content=payload,
+        headers={"content-type": "application/json", "stafett-url": url},
+    )
+
+
 async def test_a_job_is_delivered_once_and_signed(
     api: httpx2.AsyncClient,
     worker: None,
     receiver: tuple[Receiver, str],
 ) -> None:
     hook, url = receiver
-    enqueued = (
-        await api.post("/enqueue", json={"url": url, "payload": {"order": 42}})
-    ).json()
+    enqueued = (await enqueue(api, url, b'{"order": 42}')).json()
 
     status = await settled(api, enqueued["id"], lambda s: s["status"] == "delivered")
 
@@ -221,7 +230,7 @@ async def test_retry_dead_letter_and_replay(
 ) -> None:
     hook, url = receiver
     hook.statuses = [503] * MAX_ATTEMPTS
-    enqueued = (await api.post("/enqueue", json={"url": url})).json()
+    enqueued = (await enqueue(api, url)).json()
     job_id = enqueued["id"]
 
     dead = await settled(api, job_id, lambda s: s["status"] == "dead")
@@ -249,7 +258,7 @@ async def test_an_unknown_envelope_version_dies_without_a_request(
     dsn: str,
 ) -> None:
     hook, url = receiver
-    newer = {"v": 3, "msg_id": "m", "url": url, "payload": None, "headers": {}}
+    newer = {"v": 4, "msg_id": "m", "url": url, "payload": "", "headers": {}}
     connection = await asyncpg.connect(dsn)
     try:
         [engine_id] = await engine_queries(connection).enqueue(
@@ -272,7 +281,7 @@ async def test_a_retry_waits_out_its_backoff(
     hook, url = receiver
     hook.statuses = [503]
     async with running_worker(dsn, retry_delay=60):
-        enqueued = (await api.post("/enqueue", json={"url": url})).json()
+        enqueued = (await enqueue(api, url)).json()
         await settled(api, enqueued["id"], lambda s: s["status"] == "retrying")
 
     connection = await asyncpg.connect(dsn)
@@ -304,7 +313,7 @@ async def test_concurrency_caps_each_worker_not_the_install(
     hook, url = receiver
     hook.hold = asyncio.Event()
     for _ in range(6):
-        await api.post("/enqueue", json={"url": url})
+        await enqueue(api, url)
 
     async with AsyncExitStack() as stack:
         # Each worker's shutdown waits for its in-flight requests, so the hold
@@ -340,14 +349,12 @@ async def test_an_unsigned_worker_sends_the_callers_body_and_headers(
     hook.webhook = None
     response = await api.post(
         "/enqueue",
-        json={
-            "url": url,
-            "body": "<order id='42'/>",
-            "headers": {
-                "Content-Type": "application/xml",
-                "User-Agent": "shop/2",
-                "webhook-signature": "v1,presigned",
-            },
+        content=b"<order id='42'/>",
+        headers={
+            "Content-Type": "application/xml",
+            "Stafett-Url": url,
+            "Stafett-Header-User-Agent": "shop/2",
+            "Stafett-Header-Webhook-Signature": "v1,presigned",
         },
     )
     assert response.status_code == 202
