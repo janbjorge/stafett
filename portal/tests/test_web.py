@@ -118,11 +118,10 @@ def test_public_site_exposes_only_marketing_docs_and_health() -> None:
     ):
         assert client.get(path).status_code == 404
 
-    # The header links out to the control plane by absolute URL, because it is
-    # a different origin (ADR 0008), and never by a path this app would serve.
+    # The public site is read-only; its header must not lead visitors to a
+    # portal that Fly does not serve.
     docs = client.get("/docs").text
     header = docs.split('<header class="site-header">', 1)[1].split("</header>", 1)[0]
-    assert f'href="{APP_ORIGIN}/"' in header
     assert 'href="/app"' not in header
     assert 'href="/api-docs"' not in header
 
@@ -186,7 +185,7 @@ def test_public_pages_share_the_compact_docs_header() -> None:
 
 
 def test_public_header_leads_with_the_docs() -> None:
-    """Order is deliberate: docs, then account access."""
+    """Docs are the only navigation destinations on the read-only site."""
     body = _site().get("/").text
     nav = body.split('<nav class="site-nav"', 1)[1].split("</nav>", 1)[0]
     positions = [
@@ -194,7 +193,6 @@ def test_public_header_leads_with_the_docs() -> None:
         for href in (
             "/docs/getting-started",
             "/docs/api-reference",
-            f"{APP_ORIGIN}/",
         )
     ]
     assert positions == sorted(positions), nav

@@ -49,6 +49,26 @@ jobs:
       - name: Pytest
         run: uv run pytest
 
+  portal-deploy:
+    needs: [portal-lint, portal-test]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: portal-production
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Deploy public site to Fly
+        run: flyctl deploy --config deploy/fly.toml --ha=false --remote-only
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+
   worker-lint:
     runs-on: ubuntu-latest
     defaults:
