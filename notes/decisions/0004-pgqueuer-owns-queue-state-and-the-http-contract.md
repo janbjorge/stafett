@@ -29,8 +29,8 @@ server. Stafett does not rebuild them.
    `PGQUEUER_CHANNEL=stafett_ch_pgqueuer`, creates the schema on an empty
    database and converges an older one onto the pinned release. It holds its
    own advisory lock and is a no-op when nothing changed. The Helm chart runs
-   it as a `pre-install,pre-upgrade` hook Job; compose runs it as a one-shot
-   service before the worker.
+   it in an init container; compose runs it as a one-shot service before the
+   worker.
    - Every object lives in schema `stafett`, so a customer's own pgqueuer in
      `public` does not collide.
    - The NOTIFY channel is database-global, so it is always set explicitly
@@ -86,10 +86,10 @@ server. Stafett does not rebuild them.
 10. **No Stafett migration runner.** Customer databases cannot be wiped, so
     schema changes go through pgqueuer's upgrade, never a hand-written file.
     `stafett-worker setup` runs it in process with the schema and channel
-    set in code (decided 2026-10-24). The Helm hook Job and the compose
+    set in code (decided 2026-10-24). The Helm init container and the compose
     one-shot run `setup`; runtime pods need no DDL rights and refuse to
-    start until it has run. Should Stafett ever own a table again (the
-    deferred usage meter, ADR 0002), `setup` creates it with idempotent
+    start until it has run. Should Stafett ever own a table again, `setup`
+    creates it with idempotent
     `IF NOT EXISTS` statements, never a numbered file.
 
 ## Consequences

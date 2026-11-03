@@ -40,9 +40,9 @@ tokens, and OpenAPI explorer are gone. This ADR keeps what the portal uses.
 
 **Origins**
 
-5. **Three origins, one deployable.** `stafett.dev` serves the site and docs,
-   `app.stafett.dev` serves the portal, `api.stafett.dev` serves only
-   `POST /v1/usage` and `/health`. One process dispatches on `Host` through
+5. **Two origins, one deployable.** `stafett.dev` serves the site and docs;
+   `app.stafett.dev` serves the portal. Usage reporting is deferred, so
+   there is no API origin. One process dispatches on `Host` through
    `hosts.py`, which only selects between apps and never builds a URL.
 6. **Each origin keeps to itself.** The session cookie is `__Host-` prefixed,
    `Secure`, `HttpOnly`, `SameSite=Lax`. The site and the API run without

@@ -72,11 +72,10 @@ secret moved.
    retried rather than dropped. Copy leads with "typically once" and keeps
    the term "at-least-once":
 
-   > Deliveries typically arrive exactly once. When an attempt fails in a
-   > way Stafett cannot verify (a timeout, a dropped connection after the
-   > request went out), we retry rather than risk losing the job, so the
-   > same job can occasionally arrive more than once (at-least-once).
-   > Dedupe on `webhook-id` when repeats matter.
+   > Deliveries typically arrive once. When an attempt fails in a way Stafett
+   > cannot verify (a timeout or a dropped connection after the request went
+   > out), it retries rather than risk losing the job. Delivery is
+   > at-least-once; dedupe on `webhook-id` when repeats matter.
 
    Never claim exactly-once. Over HTTP push the only choices after an
    ambiguous failure are retry or drop.

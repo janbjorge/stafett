@@ -46,11 +46,8 @@ DEFAULT_LOGIN_TTL = timedelta(minutes=15)
 DEFAULT_LOGIN_INTERVAL = timedelta(minutes=1)
 
 # How long a self-service delete stays soft before the account row is purged
-# for good. Long enough that deleting and immediately signing up again cannot
-# be used to cycle the free plan's monthly allowance (ADR 0002): for 30 days
-# the email is simply locked out, with its customer_id and usage untouched. Only
-# after that window does the row disappear and the address become free to sign
-# up fresh.
+# for good. It prevents immediate re-registration and gives operators time to
+# recover an accidental deletion.
 ACCOUNT_DELETE_RETENTION = timedelta(days=30)
 
 
@@ -73,11 +70,8 @@ class Account:
     # account has never signed out everywhere. This is what makes a signed
     # cookie revocable without a server-side session store.
     sessions_valid_from: datetime | None = None
-    # Set by a self-service delete. The row, its ``customer_id``, and everything
-    # billed against that customer are kept rather than removed: deleting the row
-    # outright would let the same address sign up again and mint a fresh
-    # customer with a fresh free-plan allowance, resetting usage that must not
-    # reset (ADR 0002). A deleted account can never log in or sign up again.
+    # Set by a self-service delete. The row stays during the retention window,
+    # and a deleted account cannot log in or sign up again.
     deleted_at: datetime | None = None
 
 

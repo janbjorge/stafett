@@ -14,14 +14,12 @@ its successor.
 | ADR | Decision |
 |---|---|
 | [0001](0001-self-hosted-on-the-customers-postgres.md) | Self-hosted on the customer's Postgres |
-| [0002](0002-license-keys-and-usage-reporting.md) | License keys and usage reporting (deferred 2026-10-25) |
 | [0003](0003-delivery-contract.md) | Delivery contract |
 | [0004](0004-pgqueuer-owns-queue-state-and-the-http-contract.md) | pgqueuer owns queue state, and the HTTP API is the contract |
 | [0005](0005-header-safety.md) | Header safety |
 | [0006](0006-postgres-hygiene.md) | Postgres hygiene: the wiki list, single-column keys, Postgres's clock |
 | [0007](0007-code-architecture-and-libraries.md) | Code architecture and libraries |
 | [0008](0008-portal-web-and-auth.md) | Portal web, authentication, and telemetry |
-| [0009](0009-billing-deferred.md) | Billing is deferred to the paid version |
 
 ## Old numbers (hosted, at `a576927`)
 
@@ -43,7 +41,7 @@ its successor.
 | old 0014 | httpx2 for callback delivery | 0007 |
 | old 0015 | orjson for json | 0007 |
 | old 0016 | standard webhooks hmac | 0003 |
-| old 0017 | hosted billing when needed | 0009 |
+| old 0017 | hosted billing when needed | deleted; decide after validation |
 | old 0018 | server rendered control plane | 0008 |
 | old 0019 | globals rich types no underscore attrs | 0007 |
 | old 0020 | live updates via listen notify | 0008 |
@@ -65,7 +63,7 @@ its successor.
 | old 0036 | pgqueuer owns queue state | 0004 |
 | old 0037 | passwordless login and email provider | 0008 |
 | old 0038 | postgres dont do this | 0006 |
-| old 0039 | usage meter and enqueue billing gate | 0002 |
+| old 0039 | usage meter and enqueue billing gate | deleted; not MVP scope |
 | old 0040 | no composite primary keys | 0006 |
 | old 0041 | owasp cheat sheets are normative | 0008 |
 | old 0042 | session lifetime and authentication rate limits | 0008 |
@@ -75,4 +73,4 @@ its successor.
 | old 0046 | remove priority | 0007 |
 | old 0047 | three origins and two services | 0008 |
 | old 0048 | live regions do not animate | 0008 |
-| old 0049 | polar is the billing provider | 0009 |
+| old 0049 | polar is the billing provider | deleted; provider undecided |

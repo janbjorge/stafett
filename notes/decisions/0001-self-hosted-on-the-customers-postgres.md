@@ -26,8 +26,8 @@ called inside the customer's own transaction. That was dropped: the product
 is an HTTP service the customer runs, and SQL enqueue may come later as an
 addition.
 
-The full model is `notes/self-host-model.md`. The plan and epics are
-`notes/self-host-mvp-plan.md` and `notes/self-host-epics.md`.
+The current product direction is `notes/product-direction.md`; implementation
+state lives in `notes/roadmap.md`.
 
 ## Decision
 
@@ -40,16 +40,14 @@ The full model is `notes/self-host-model.md`. The plan and epics are
    was queued. The same image delivers. Each deployment picks a role,
    `STAFETT_ROLE=api` or `worker`, with no default, so enqueue and
    delivery scale apart (decided 2026-10-24).
-2. **Delivery never waits on stafett.dev.** The worker verifies its license
-   key offline. Usage reporting is a background loop and never runs inside
-   an attempt (ADR 0002).
-3. **License or billing state never blocks enqueue or delivery.** Over
-   quota, a revoked key, or a failed report produce warnings and, later, a
-   bill. The one hard gate: the worker does not start without a key that
-   has a valid signature.
-4. **Only counts and versions leave the customer's infrastructure.** Usage
-   buckets, worker and Postgres versions, and the replica count. Never
-   payloads, URLs, headers, or job ids.
+2. **The worker has no required connection to stafett.dev.** Delivery and
+   enqueue run entirely on customer infrastructure.
+3. **Future license or billing state never blocks enqueue or delivery.**
+   A future paid version must not make the customer's data plane depend on
+   Stafett services.
+4. **No operational data leaves the customer's infrastructure in the MVP.**
+   A future reporting design may send only aggregate counts and versions,
+   never payloads, URLs, headers, or job ids.
 5. **No tenants.** Each install serves one customer on their own database.
    There is no `tenant_id`, no shared tier, no per-tenant admission control,
    and no `stafett-tenant` header on deliveries. The portal at stafett.dev
@@ -58,9 +56,8 @@ The full model is `notes/self-host-model.md`. The plan and epics are
 6. **Private-URL blocking is off by default.** Self-hosted users call
    internal services, which is often the point. `url_safety` stays behind
    `STAFETT_BLOCK_PRIVATE_URLS=true`.
-7. **Air-gapped installs are out of scope.** The worker needs outbound HTTPS
-   to `api.stafett.dev` to report usage. Without it, delivery still works,
-   but the install cannot be billed and logs a report error every cycle.
+7. **Air-gapped installs work in the MVP.** The worker makes no call to
+   stafett.dev. Revisit this boundary only if reporting returns.
 8. **The name stays Stafett.**
 9. **Source license: open.** The proposal is Apache-2.0 for the whole
    repository (epics E0): a free self-hosted tool needs an OSI license to be
@@ -68,10 +65,9 @@ The full model is `notes/self-host-model.md`. The plan and epics are
    `LICENSE` file changes and #14 closes, the license is not yet decided.
    The repository is private for now, so nothing is published either way.
 
-**Amended 2026-10-25:** license keys and usage reporting are deferred
-(ADR 0002). Until they return, the worker has no start gate and sends
-nothing to stafett.dev; the rules above about keys and reports apply when
-they do.
+**Amended 2026-10-25:** license keys and usage reporting are deferred. The
+decision text above reflects that current state. Any restored key or reporting
+design must preserve rules 2–4.
 
 ## Consequences
 
@@ -96,8 +92,8 @@ they do.
 - LISTEN breaks behind transaction poolers (pgbouncer, Supabase pooler, RDS
   Proxy). The worker takes one database URL only, and it must be a direct
   connection; poolers are out of scope (decided 2026-10-24).
-- The stafett.dev backend receives usage metrics and license-key
-  validation, nothing else.
+- A future reporting backend must receive only the aggregate data stated in
+  rule 4; it is not part of the MVP.
 
 - Validation gate before launch, over 90 days after launch: go
   at 10+ reported deployments, issues from strangers, 500+ stars; kill on
