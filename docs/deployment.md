@@ -6,8 +6,8 @@ Compose.
 
 ## What you need
 
-- **Postgres 14 or later**, reachable over a direct connection. CI tests on
-  17; 14, 15, 16, and 18 pass the same tests. No transaction pooler; see
+- **Postgres 14 or later**, reachable over a direct connection. pgqueuer, the
+  queue engine, is tested on 14 through 18. No transaction pooler; see
   [Configuration](/docs/configuration).
 - A database role that can create schema `stafett`, or owns it.
 - Optionally, a signing secret, shared with the receivers that verify
