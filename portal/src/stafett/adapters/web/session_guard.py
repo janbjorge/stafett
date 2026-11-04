@@ -12,10 +12,10 @@ Both are bolted on here rather than in each handler:
   invalidates every session issued before that instant, on every device and
   every worker, at the cost of one indexed lookup per authenticated request.
 
-The middleware does not reject anything. It **empties** the session, which is
-the state every existing guard already handles: ``is_authenticated`` goes
-false, ``_require_operator`` bounces to the login form, ``current_customer`` falls
-back. A handler cannot forget a check it never has to make.
+The middleware rejects nothing. It empties the session, which is the state
+every existing guard already handles: ``is_authenticated`` goes false,
+``_require_operator`` bounces to the login form, ``current_customer`` falls
+back. No handler needs a check of its own.
 """
 
 from __future__ import annotations

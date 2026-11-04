@@ -29,8 +29,8 @@ DEFAULT_CACHE_CONTROL = "no-store"
 # from fonts.gstatic.com, so both need naming: style-src and font-src do not
 # inherit from each other. Neither can execute script.
 #
-# Note that style-src also governs style *attributes*, so templates cannot use
-# inline styles either: dynamic sizing goes through CSS classes.
+# style-src also governs style *attributes*, so templates cannot use inline
+# styles either: dynamic sizing goes through CSS classes.
 FONT_STYLE_ORIGIN = "https://fonts.googleapis.com"
 FONT_FILE_ORIGIN = "https://fonts.gstatic.com"
 

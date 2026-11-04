@@ -33,7 +33,8 @@ IDLE_SESSION_TIMEOUT = timedelta(minutes=30)
 # session ends. Enforced server-side as well, because a cookie lifetime is a
 # request the browser is free to ignore.
 ABSOLUTE_SESSION_LIFETIME = timedelta(hours=12)
-# How often the idle claim is rewritten. Granularity, not policy.
+# How often the idle claim is rewritten. IDLE_SESSION_TIMEOUT is the policy;
+# this only sets its resolution.
 SEEN_REFRESH_INTERVAL = timedelta(minutes=1)
 
 # What a rate limiter counts against when it has no account to key on.
@@ -152,10 +153,10 @@ def is_staff(request: Request) -> bool:
 def client_ip(request: Request, *, trusted_header: str | None = None) -> str:
     """The caller's address, for rate limiting.
 
-    ``X-Forwarded-For`` is **not** read unless a deployment names the header it
+    ``X-Forwarded-For`` is read only when a deployment names the header it
     trusts. Any client can send that header, so an unconditional read would let
-    an attacker reset their own counter at will, the classic way a hand-rolled
-    limiter turns into decoration. On Fly the trusted header is ``Fly-Client-IP``.
+    an attacker reset their own counter at will and the limiter would stop
+    nothing. On Fly the trusted header is ``Fly-Client-IP``.
 
     A request with no address at all (ASGI allows it) counts as one shared
     subject rather than as unlimited.

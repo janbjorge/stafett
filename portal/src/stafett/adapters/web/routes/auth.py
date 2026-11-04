@@ -142,7 +142,7 @@ async def login(
 async def _password_login(
     request: Request, services: LoginServices, password: str, target: str
 ) -> Response:
-    """Internal staff login (ADR 0008), now rate limited (ADR 0008).
+    """Internal staff login, rate limited (ADR 0008).
 
     One password protects the whole control plane, so an unlimited guess rate
     is the weakest thing on this surface. Failures are counted per client

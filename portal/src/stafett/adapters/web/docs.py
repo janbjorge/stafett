@@ -2,7 +2,7 @@
 
 The self-hosted worker's docs. A file in ``docs/`` is public only once it is
 listed in ``PUBLIC_SLUGS``. The directory is optional: an image that does not
-bundle ``docs/`` simply has no documentation routes.
+bundle ``docs/`` has no documentation routes.
 """
 
 from __future__ import annotations

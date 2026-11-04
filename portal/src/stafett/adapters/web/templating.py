@@ -33,8 +33,7 @@ def _digests(root: Path) -> Mapping[str, str]:
     revalidating, so the URL has to change whenever the bytes do. The package
     version cannot carry that: it is bumped by hand and sits still across
     deploys, which would leave an edited stylesheet frozen in every browser that
-    had already loaded it. A content digest changes exactly when the file does,
-    and only then.
+    had already loaded it. A content digest changes exactly when the file does.
 
     Built at import, so no request pays for the hashing and no request blocks the
     event loop reading files. The assets cannot change under a running container.

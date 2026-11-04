@@ -2,8 +2,8 @@
 
 Stafett answers on two origins (ADR 0008): the public site and the control
 plane. They are separate apps because they share no session and almost no
-surface, but the web service runs both on every Machine. This is the
-piece that decides which one a request belongs to.
+surface, but the web service runs both on every Machine. This module
+decides which one a request belongs to.
 
 The host header selects between apps we already built. It never becomes part of
 a URL, a redirect, or a link, so the "never trust Host" property the login flow
@@ -36,7 +36,7 @@ class HostRouter:
     """Dispatch by host, with one child owning the lifespan.
 
     ``lifespan`` goes to ``primary`` alone. Only one child holds startup state
-    — the connection pool and the LISTEN broker — and the others register no
+    (the connection pool and the LISTEN broker), and the others register no
     startup handlers, so multiplexing the protocol across all of them would buy
     nothing and cost a second failure mode during boot. ``create_site_app``
     keeps that true; ``tests/test_hosts.py`` asserts it.
