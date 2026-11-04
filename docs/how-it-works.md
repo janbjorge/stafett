@@ -12,8 +12,8 @@ calls stafett.dev.
 
 ## The pieces
 
-One container image runs in two roles. You deploy each role separately, and
-both point at the same Postgres database.
+Stafett is two container images, one per role. You deploy each separately,
+and both point at the same Postgres database.
 
 ```text
  YOUR NETWORK (e.g. one Kubernetes namespace)
@@ -35,7 +35,8 @@ both point at the same Postgres database.
  │                                   │                       │    │
  │                                   └───────────┬───────────┘    │
  └───────────────────────────────────────────────┼────────────────┘
-                                                 │ signed POST
+                                                 │ POST, signed if
+                                                 │ deliver has a secret
                                                  ▼
               destination (internal service or third party)
 ```
@@ -68,7 +69,7 @@ your service      enqueue         Postgres           deliver       destination
     │  202 {id}      │               │                  │               │
     │◄───────────────│               │ dequeue, lock    │               │
     │                │               │◄─────────────────│               │
-    │                │               │                  │ signed POST   │
+    │                │               │                  │ POST          │
     │                │               │                  │──────────────►│
     │                │               │                  │     2xx       │
     │                │               │ delete row,      │◄──────────────│
@@ -81,7 +82,8 @@ your service      enqueue         Postgres           deliver       destination
 2. Postgres `NOTIFY` wakes a `deliver` pod within milliseconds. One that misses
    the notification finds the job on its next poll, at most 5 seconds later.
 3. `deliver` locks the job, so no other replica takes it, and POSTs the
-   payload with Standard Webhooks signature headers.
+   payload. With a signing secret, it adds Standard Webhooks signature
+   headers.
 4. A `2xx` removes the job from the queue and logs it as delivered. Anything
    else either schedules a retry or moves the job to the dead-letter queue.
 
@@ -115,8 +117,10 @@ your service      enqueue         Postgres           deliver       destination
 - Not retryable: every other non-`2xx` status, including `3xx` (redirects are
   not followed) and `4xx`. The job goes straight to `dead`.
 - Default budget: 5 attempts. Waits between them are 1 s, 2 s, 4 s, 8 s,
-  doubling up to a 5-minute cap. A retry can occasionally start up to 5
-  seconds late. All of it is configurable
+  doubling up to a 5-minute cap. A retry never starts early, but it can start
+  up to 5 seconds late, when `deliver` picks it up on its 5-second poll
+  instead of on time. Waits under 5 seconds, such as the first three
+  defaults, often stretch to about 5 seconds. All of it is configurable
   ([Configuration](/docs/configuration)).
 - A `dead` job stays in Postgres with its full request, so you can replay it
   once the destination is fixed. A replay gives it a fresh retry budget. The
@@ -128,8 +132,8 @@ Delivery is **at-least-once**, and typically once. If an attempt times out or
 the connection drops after the request went out, Stafett cannot know whether
 the destination processed it, so it retries. Receivers must tolerate repeats:
 dedupe on the `webhook-id` header, which stays the same across every retry
-and replay of one job. With signing off, Stafett adds no id, so put one of
-your own in the job's `headers`.
+and replay of one job. With signing off, Stafett adds no id, so send one of
+your own as a `Stafett-Header-<name>` header.
 
 Stafett does not guarantee ordering. Jobs run concurrently across replicas,
 and a retrying job falls behind newer ones.

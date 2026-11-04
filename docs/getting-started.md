@@ -5,7 +5,7 @@ receiver verify its signature. It takes about five minutes. For a cluster,
 continue with [Deployment](/docs/deployment) afterwards.
 
 You need Docker with Compose and a checkout of the Stafett repository. The
-image is not published yet, so Compose builds it from the checkout.
+images are not published yet, so Compose builds them from the checkout.
 
 ## 1. Start the stack
 
@@ -70,9 +70,8 @@ receiver-1  | verified 019a4b7c-6c4a-7b32-9f21-2c0a5e4d9b11: {'hello': 'world'}
 The quickstart's `deliver` has a signing secret, so every delivery carries
 Standard Webhooks headers: `webhook-id`, `webhook-timestamp`, and
 `webhook-signature`. (Leave `STAFETT_SIGNING_SECRET` unset and `deliver`
-signs nothing; your `headers` then go out exactly as you sent them.) Verify
-them over the raw body
-with any [Standard Webhooks](https://www.standardwebhooks.com/) library,
+signs nothing: the request carries only the headers you set, plus a default
+`user-agent`.) Verify them over the raw body with any [Standard Webhooks](https://www.standardwebhooks.com/) library,
 using the same secret `deliver` has in `STAFETT_SIGNING_SECRET`:
 
 ```python

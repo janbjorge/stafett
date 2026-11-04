@@ -18,8 +18,9 @@ With Docker Compose, swap the first line for
 `docker compose exec deliver sh -c`. The examples below show only
 `pgq <command>`.
 
-Always set `PGQUEUER_SCHEMA=stafett`. Without it `pgq` looks at schema
-`public`, which is empty or holds a different pgqueuer install.
+Always set `PGQUEUER_SCHEMA=stafett`. Without it `pgq` uses the
+connection's `search_path`, usually schema `public`, which is empty or holds a
+different pgqueuer install.
 
 ## Common tasks
 
@@ -37,6 +38,10 @@ Always set `PGQUEUER_SCHEMA=stafett`. Without it `pgq` looks at schema
 | Cancel one job | `DELETE /jobs/{id}` on `enqueue` |
 
 Run `pgq <command> --help` for the options.
+
+`pgq failed` shows pgqueuer's own attempt counter, which counts retries in the
+current cycle and resets on replay. It reads one lower than the `attempts`
+from `GET /jobs/{id}`, which counts every attempt over the job's life.
 
 Each failed attempt records its reason, such as `HTTP 404` or `connect
 error`, in pgqueuer's log. `pgq failed` does not show it; query it:

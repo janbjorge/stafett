@@ -6,8 +6,9 @@
 (function () {
   "use strict";
 
-  /* Copy a one-time secret. Falls back silently on insecure origins where
-   * navigator.clipboard is unavailable; the secret is selectable anyway. */
+  /* Copy a block's text, such as the quickstart. Falls back silently on
+   * insecure origins where navigator.clipboard is unavailable; the text is
+   * selectable anyway. */
   document.addEventListener("click", function (event) {
     var button = event.target.closest("[data-copy]");
     if (!button) return;

@@ -169,8 +169,8 @@ meanwhile.
 **Signing it yourself.** With `deliver`'s signing off, you can send your own
 signature headers. If your scheme includes a timestamp, remember a job can go
 out well after you signed it: a `Stafett-Delay-Seconds`, a backlog, a
-database outage, retries, or a replay from the dead-letter queue. A receiver that rejects old
-timestamps (Standard Webhooks allows 5 minutes) answers `4xx`, and the job is
+database outage, retries, or a replay from the dead-letter queue. A receiver
+that rejects old timestamps (Standard Webhooks allows 5 minutes) answers `4xx`, and the job is
 dead. Static credentials, such as a bearer token or an API key, never
 expire this way.
 
@@ -183,8 +183,9 @@ expire this way.
 | Any other status, including `3xx` and `4xx` | `dead` at once. |
 
 Each failed attempt records a reason in Postgres:
-`HTTP <code>`, `timeout`, `connect error`, `unsafe url`, or
-`unknown envelope version`. [Operations](/docs/operations) shows how to read
+`HTTP <code>`, `timeout`, `connect error`, `unsafe url`,
+`unknown envelope version`, or `missing envelope` (a queue row with no
+request, written around `enqueue`). [Operations](/docs/operations) shows how to read
 it.
 
 Delivery is at-least-once. A job whose attempt timed out after the

@@ -20,8 +20,8 @@ schema `stafett` nor owns it. See
 ## Jobs are slow to start, or only start every few seconds
 
 `deliver` hears about new jobs through Postgres `LISTEN`, and polls every 5
-seconds as a fallback. An occasional retry that starts up to 5 seconds after
-its backoff ends is expected.
+seconds as a fallback. A retry that starts up to 5 seconds after its backoff
+ends is expected; waits under 5 seconds often stretch to about 5.
 
 If every new job waits up to 5 seconds, `LISTEN` is not reaching `deliver`.
 
@@ -54,8 +54,8 @@ List dead jobs with `pgq failed`, then read why one failed with the query in
 - Standard Webhooks libraries reject timestamps too far from their own clock
   (5 minutes in most). Check the clocks on both sides.
 - The Python `standardwebhooks` library's `verify()` also parses the body as
-  JSON, so it raises on a valid signature over a non-JSON body. For those,
-  compute the expected signature with `Webhook.sign()` and compare.
+  JSON by default, so it raises on a valid signature over a non-JSON body.
+  Pass `json_parse=False` for those.
 - Signatures you set yourself, with `deliver`'s signing off, are sent
   unchanged on every attempt. If they include a timestamp, a late delivery
   (a delay, a backlog, retries, a replay) can arrive outside the receiver's
@@ -88,8 +88,8 @@ delivered once `deliver` is running again.
 
 ## `pgq` shows nothing
 
-Set `PGQUEUER_SCHEMA=stafett` and `PGDSN`. Without them `pgq` reads schema
-`public`. See [Operations](/docs/operations).
+Set `PGQUEUER_SCHEMA=stafett` and `PGDSN`. Without the schema, `pgq` uses
+the connection's `search_path`, usually schema `public`. See [Operations](/docs/operations).
 
 ## `POST /enqueue` answers `503`
 

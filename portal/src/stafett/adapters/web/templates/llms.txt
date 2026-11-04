@@ -1,14 +1,15 @@
 # Stafett
 
-> Self-hosted webhook delivery on your own Postgres. Your services call POST /enqueue on a container you run; Stafett commits the job to your database, then delivers it as a signed HTTP POST with retries, backoff, and a dead-letter queue.
+> Self-hosted webhook delivery on your own Postgres. Your services call POST /enqueue on a container you run; Stafett commits the job to your database, then delivers it as an HTTP POST, optionally signed with Standard Webhooks, with retries, backoff, and a dead-letter queue.
 
 Stafett is pre-alpha. It is two container images, one per role:
 `stafett-enqueue` serves the HTTP API, `stafett-deliver` delivers. Both use one direct
 Postgres connection (`DATABASE_URL`); transaction poolers are not supported.
 The API has no authentication, so it stays inside the customer's network.
 Enqueue returns `202 Accepted` only after the job is committed. Delivery is
-at-least-once, so destinations must tolerate repeats: the `webhook-id` header
-stays the same across retries and replays, and is the idempotency key.
+at-least-once, so destinations must tolerate repeats. With signing on, the
+`webhook-id` header stays the same across retries and replays and is the
+idempotency key; with signing off, send an id header of your own.
 
 ## Docs
 

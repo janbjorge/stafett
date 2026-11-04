@@ -10,13 +10,13 @@
     <h1>Reliable webhooks, where your app already runs.</h1>
     <p>
       Stafett is a self-hosted delivery worker for HTTP callbacks. Run it beside
-      your app: it saves each job in your Postgres, then delivers a signed
-      request with retries, exponential backoff, and a dead-letter queue.
+      your app: it saves each job in your Postgres, then delivers the request
+      with retries, exponential backoff, and a dead-letter queue.
     </p>
     <div class="landing-points" aria-label="How Stafett works">
       <span>Run beside your app</span>
       <span>Keep jobs in Postgres</span>
-      <span>Deliver with confidence</span>
+      <span>Retry, then dead-letter</span>
     </div>
     <div class="landing-example">
       <div class="landing-example-head">
@@ -34,8 +34,8 @@
     </div>
     <p class="landing-note">
       A <span class="mono">202</span> means the job committed. Delivery is
-      <strong>at-least-once</strong>, so destinations deduplicate
-      <span class="mono">webhook-id</span>.
+      <strong>at-least-once</strong>, so destinations deduplicate on
+      <span class="mono">webhook-id</span> or an id of your own.
     </p>
   </section>
 
@@ -55,8 +55,9 @@
         <span class="step-n">02</span>
         <div>
           <strong>Your worker delivers.</strong> Stafett POSTs your payload to
-          the <span class="mono">url</span> you named, signs the request, and
-          treats a <span class="mono">2xx</span> as delivered.
+          the <span class="mono">Stafett-Url</span> you named, signs it if
+          you set a signing secret, and treats a
+          <span class="mono">2xx</span> as delivered.
         </div>
       </li>
       <li>
@@ -93,8 +94,8 @@
       <div class="card">
         <div class="eyebrow eyebrow-dense">Signed deliveries</div>
         <p>
-          Standard Webhooks signing over the exact bytes Stafett sends. Verify
-          it when the destination is yours.
+          Optional Standard Webhooks signing over the exact bytes Stafett
+          sends. Verify it when the destination is yours.
         </p>
       </div>
       <div class="card">
@@ -122,8 +123,8 @@
       <div class="card">
         <div class="eyebrow eyebrow-dense">Boring limits, stated</div>
         <p>
-          Keep the unauthenticated API inside your network. Payloads are up to
-          1 MiB of JSON, with up to 50 forwarded headers.
+          Keep the unauthenticated API inside your network. Payloads are any
+          UTF-8 body up to 1 MiB, with up to 50 forwarded headers.
         </p>
       </div>
     </div>
@@ -132,7 +133,8 @@
   <section class="landing-section">
     <div class="eyebrow">Verifying a delivery</div>
     <p>
-      Every delivery carries the three Standard Webhooks headers. The
+      With a signing secret set, every delivery carries the three Standard
+      Webhooks headers. The
       <span class="mono">webhook-id</span> is a delivery identifier and stays
       the same across retries: use it as your idempotency key when you own the
       endpoint.

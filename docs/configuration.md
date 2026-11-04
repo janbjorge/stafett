@@ -48,9 +48,9 @@ All optional. They apply to `deliver`.
 
 The wait before attempt *n + 1* is
 `initial × multiplier^(n − 1)`, capped at the maximum. With the defaults that
-is 1 s, 2 s, 4 s, then 8 s. A retry never runs early. It usually runs on
-time, and occasionally up to 5 seconds late, when `deliver` misses its wake-up
-and finds it on the 5-second poll instead.
+is 1 s, 2 s, 4 s, then 8 s. A retry never runs early, but it can run up to
+5 seconds late, when `deliver` finds it on its 5-second poll instead of
+waking for it. Waits under 5 seconds often stretch to about 5 seconds.
 
 `STAFETT_CONCURRENCY` is per process. Total concurrency is `deliver` replicas ×
 `STAFETT_CONCURRENCY`, and one destination can receive that many requests at

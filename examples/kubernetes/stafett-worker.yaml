@@ -4,8 +4,8 @@
 # chart renders with its defaults and release name stafett-worker; CI checks
 # they match, so change both together.
 #
-# The images are not published yet. Edit the four image: lines to point at a
-# registry your cluster can pull from.
+# The images are not published yet. Download this file and edit the four
+# image: lines to point at a registry your cluster can pull from.
 #
 # Create the Secret by hand (a committed Secret manifest is the secret in
 # plain text), then apply. DATABASE_URL must be a direct connection, not a
@@ -15,7 +15,8 @@
 #   kubectl -n stafett create secret generic stafett-worker \
 #     --from-literal=DATABASE_URL='postgresql://user:password@host:5432/db' \
 #     --from-literal=STAFETT_SIGNING_SECRET="whsec_$(openssl rand -base64 24)"
-#   kubectl -n stafett apply -f https://stafett.dev/charts/install.yaml
+#   curl -fsSLO https://stafett.dev/charts/install.yaml   # then edit image:
+#   kubectl -n stafett apply -f install.yaml
 #
 # Apps in the cluster enqueue at http://stafett-worker-enqueue.stafett:8000/enqueue.
 # No Ingress: the API has no auth (ADR 0004), so keep it in-cluster.

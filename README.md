@@ -2,14 +2,15 @@
 
 Stafett is a self-hosted HTTP callback queue for teams that already run
 Postgres. Your services call `POST /enqueue` on a container you run; Stafett
-commits the job to your database, then delivers a signed HTTP callback with
-retries, backoff, and a dead-letter queue. Delivery is at-least-once.
+commits the job to your database, then delivers it as an HTTP callback with
+retries, backoff, and a dead-letter queue, optionally signed with Standard
+Webhooks. Delivery is at-least-once.
 
 ```text
   your services ──POST /enqueue──► stafett-enqueue ──► your Postgres (schema stafett)
                 ◄──── 202 ───────                              │ LISTEN
                                                                ▼
-  destination ◄──── signed POST, retries ──────────── stafett-deliver
+  destination ◄──── POST, retries ─────────────────── stafett-deliver
 ```
 
 > Status: pre-alpha.

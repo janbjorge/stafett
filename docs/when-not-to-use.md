@@ -8,7 +8,7 @@ Stafett is a webhook queue on your own Postgres. It is the wrong tool when:
 - **You need ordering.** Jobs run concurrently and retries fall behind newer
   jobs.
 - **You need exactly-once.** Delivery is at-least-once; receivers must dedupe
-  on `webhook-id`.
+  on `webhook-id`, or, with signing off, on an id of your own.
 - **Sustained throughput outgrows one Postgres primary.** Every job is a few
   writes to your primary database. When that load is too much for it, use a
   broker such as SQS, Pub/Sub, RabbitMQ, or Kafka.

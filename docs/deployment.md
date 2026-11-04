@@ -244,7 +244,8 @@ your own Postgres, keep its `setup`, `enqueue`, and `deliver` services, point
 `DATABASE_URL` at your database, and generate your own signing secret.
 Publish the `enqueue` port on loopback or a private interface only.
 
-The example stack has no healthchecks or restart policies. A `deliver` that lost
+The example's Stafett services have no healthchecks or restart policies. A
+`deliver` that lost
 its database connection stays down until restarted; see
 [Troubleshooting](/docs/troubleshooting).
 
