@@ -15,7 +15,7 @@ upgrades schema `stafett`.
 
 ## You need
 
-- Postgres 17, reachable over a direct connection, not a pooler.
+- Postgres 14 or later, reachable over a direct connection, not a pooler.
 - A database role that can create schema `stafett`, or owns it.
 - Optionally, a signing secret. Without one, deliveries go out unsigned.
 
