@@ -60,8 +60,7 @@ uv run ruff check . --fix && uv run ruff format . && uv run mypy .
   never add a second DSN. **Two roles, two images:** the role is the image's
   command, never an env var, and never an `all` mode.
 - **Never log** payloads, destination URLs, headers, or signing secrets.
-- **SQL** is triple-quoted everywhere; `TEXT`, single-column keys, named
-  constraints, Postgres's clock (ADR 0006). All database access is asyncpg.
+- **SQL** is triple-quoted; all database access is asyncpg.
 - **Every delivery path has a test:** retry, backoff, signature, DLQ, replay.
 - **Ask before adding surface area** (ADR 0007).
 

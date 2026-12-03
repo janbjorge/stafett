@@ -2,6 +2,8 @@
 
 **Status:** accepted (2026-10-24)
 
+**Superseded 2026-12-03 (D6-N):** Stafett owns no tables and runs one query of its own, so these rules have nothing to govern. Read them here if Stafett ever owns tables again.
+
 **Replaces (old numbering):** ADR 0038 (the "Don't Do This" list is a schema rule), ADR 0040
 (no composite primary keys), ADR 0043 (Postgres's clock is authoritative).
 Read them at `a576927`.

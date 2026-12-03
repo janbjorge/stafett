@@ -17,6 +17,6 @@ is always written "old ADR 00xx"; the old-number table is at
 | [0003](0003-delivery-contract.md) | Delivery contract |
 | [0004](0004-pgqueuer-owns-queue-state-and-the-http-contract.md) | pgqueuer owns queue state, and the HTTP API is the contract |
 | [0005](0005-header-safety.md) | Header control |
-| [0006](0006-postgres-hygiene.md) | Postgres hygiene: the wiki list, single-column keys, Postgres's clock |
+| [0006](0006-postgres-hygiene.md) | Postgres hygiene: the wiki list, single-column keys, Postgres's clock (superseded 2026-12-03) |
 | [0007](0007-code-architecture-and-libraries.md) | Code architecture and libraries |
 | [0008](0008-portal-web-and-auth.md) | Portal web, authentication, and telemetry (superseded 2026-12-03: the portal is deleted) |
