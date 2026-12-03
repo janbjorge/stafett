@@ -105,3 +105,8 @@ design must preserve rules 2–4.
 Apache-2.0. The code is published in a new public repository that starts
 from one fresh commit, so the hosted-era history stays in this repository,
 which becomes the private archive. `notes/` is not published.
+
+**Amended 2026-12-03 (D6-D):** `STAFETT_BLOCK_PRIVATE_URLS` and `url_safety`
+are removed. The check resolved DNS once and the HTTP client resolved it
+again, so a host that changed its answer got through. Egress control is the
+platform's job: a Kubernetes egress NetworkPolicy or the host firewall.

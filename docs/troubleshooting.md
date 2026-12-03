@@ -42,7 +42,6 @@ List dead jobs with `pgq failed`, then read why one failed with the query in
 | `HTTP 5xx`, `HTTP 429` | Still failing on the last attempt. | Replay once the destination recovers, or raise the attempt budget. |
 | `timeout` | The connect, a read, or a write took longer than its timeout on the last attempt. | Check the destination's latency. The destination may have processed it. |
 | `connect error` | Any other transport failure on the last attempt: DNS, TCP, TLS, or a connection dropped mid-request. | Check name resolution, egress rules, proxy settings, and certificates from the worker pod. If the connection dropped after sending, the destination may have processed it. |
-| `unsafe url` | `STAFETT_BLOCK_PRIVATE_URLS` is on and the host is private, or did not resolve. | Turn the setting off for internal destinations, or fix DNS. |
 | `unknown envelope version` | A newer Stafett wrote the job, and an older `deliver` read it. | Finish the upgrade, then replay. |
 
 ## The receiver rejects the signature

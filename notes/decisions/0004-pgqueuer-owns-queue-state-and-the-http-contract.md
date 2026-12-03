@@ -121,3 +121,7 @@ server. Stafett does not rebuild them.
 **Amended 2026-12-03 (D6-B):** The HTTP API is `POST /enqueue` and
 `/healthz` only. Job status comes from pgqueuer's `pgq` tools. Stafett has
 no cancel, and `pgq` has none either.
+
+**Amended 2026-12-03 (D6-D):** rule 7 no longer applies to unsafe-destination
+checks. `STAFETT_BLOCK_PRIVATE_URLS` is removed, and the worker checks no
+destination. Egress control is the platform's job.

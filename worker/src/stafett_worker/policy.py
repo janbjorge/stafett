@@ -22,7 +22,6 @@ class Failure(enum.StrEnum):
 
     timeout = "timeout"
     connect_error = "connect error"
-    unsafe_url = "unsafe url"
     unknown_envelope_version = "unknown envelope version"
 
 

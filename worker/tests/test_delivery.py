@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime, timedelta
 
 import httpx2
@@ -50,18 +50,12 @@ async def client(receiver: Receiver) -> AsyncIterator[httpx2.AsyncClient]:
 def deliverer(
     client: httpx2.AsyncClient,
     *,
-    block_private_urls: bool = False,
     signed: bool = True,
 ) -> Deliverer:
-    async def resolver(host: str) -> Sequence[str]:
-        return ["10.0.0.7"]
-
     return Deliverer(
         client=client,
         signer=StandardWebhooksSigner.from_secret(SECRET) if signed else None,
         policy=POLICY,
-        block_private_urls=block_private_urls,
-        resolve=resolver,
     )
 
 
@@ -244,30 +238,6 @@ async def test_transport_failures_retry_with_a_fixed_reason(
     assert outcome.disposition is Disposition.retry
     assert outcome.reason == failure.value
     assert outcome.sent_bytes == 0
-
-
-async def test_private_urls_are_allowed_by_default(
-    client: httpx2.AsyncClient, receiver: Receiver
-) -> None:
-    outcome = await deliverer(client).deliver(
-        envelope("http://10.0.0.7/hook"), attempt=1
-    )
-    assert outcome.disposition is Disposition.delivered
-
-
-@pytest.mark.parametrize(
-    "url",
-    ["http://10.0.0.7/hook", "http://localhost/hook", "https://internal.example.com/"],
-)
-async def test_blocking_refuses_private_destinations_without_retry(
-    client: httpx2.AsyncClient, receiver: Receiver, url: str
-) -> None:
-    outcome = await deliverer(client, block_private_urls=True).deliver(
-        envelope(url), attempt=1
-    )
-    assert outcome.disposition is Disposition.dead
-    assert outcome.reason == "unsafe url"
-    assert receiver.requests == []
 
 
 def test_backoff_is_capped() -> None:

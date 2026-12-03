@@ -49,7 +49,6 @@ def build_deliverer(settings: WorkerSettings, client: httpx2.AsyncClient) -> Del
             max_delay=timedelta(seconds=settings.retry_max_delay_seconds),
             multiplier=settings.retry_backoff_multiplier,
         ),
-        block_private_urls=settings.block_private_urls,
     )
 
 

@@ -41,12 +41,6 @@ class WorkerSettings(BaseSettings):
     signing_secret: SecretStr | None = Field(
         default=None, validation_alias="STAFETT_SIGNING_SECRET"
     )
-    # Self-hosted users often deliver to internal services, which is the point
-    # (ADR 0001). On, it refuses private, loopback, and metadata addresses.
-    block_private_urls: bool = Field(
-        default=False,
-        validation_alias="STAFETT_BLOCK_PRIVATE_URLS",
-    )
 
     host: str = Field(default="0.0.0.0", validation_alias="STAFETT_HOST")
     port: int = Field(default=8000, ge=1, le=65535, validation_alias="STAFETT_PORT")

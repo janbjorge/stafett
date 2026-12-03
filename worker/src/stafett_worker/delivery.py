@@ -17,7 +17,6 @@ from stafett_worker.policy import (
     is_retryable,
 )
 from stafett_worker.signing import StandardWebhooksSigner
-from stafett_worker.url_safety import ResolveIps, UnsafeUrlError, assert_public_url
 
 # To a destination operator this traffic is Stafett, so it says so (ADR 0005).
 USER_AGENT = f"Stafett/{__version__} (+https://stafett.dev)"
@@ -29,21 +28,12 @@ class Deliverer:
     # None: signing is off, and the caller's headers go out untouched.
     signer: StandardWebhooksSigner | None
     policy: RetryPolicy
-    block_private_urls: bool = False
-    resolve: ResolveIps | None = None
 
     async def deliver(self, envelope: DeliveryEnvelope, *, attempt: int) -> Outcome:
         """Run one attempt. ``attempt`` is 1-based within the current cycle.
 
         A replay starts a new cycle, so it gets the full retry budget again.
         """
-        if self.block_private_urls:
-            try:
-                await assert_public_url(envelope.url, resolve=self.resolve)
-            except UnsafeUrlError:
-                # Never retry into a network the operator has ruled out.
-                return Outcome(Disposition.dead, failure=Failure.unsafe_url)
-
         body = envelope.encoded_payload()
         # Defaults fill only what the caller left out (ADR 0005). There is
         # no content-type guess: the caller knows what the payload is.

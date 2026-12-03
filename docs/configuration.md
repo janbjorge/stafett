@@ -44,7 +44,6 @@ All optional. They apply to `deliver`.
 | `STAFETT_DELIVERY_TIMEOUT_SECONDS` | `30.0` | Longest wait for each read or write during an attempt. A destination that keeps trickling data can hold an attempt longer. |
 | `STAFETT_DELIVERY_CONNECT_TIMEOUT_SECONDS` | `5.0` | Bound on connecting to the destination. |
 | `STAFETT_CONCURRENCY` | `10` | Deliveries in flight per `deliver` process. At least 2. |
-| `STAFETT_BLOCK_PRIVATE_URLS` | `false` | Refuse destinations on private, loopback, link-local, and cloud metadata addresses. |
 
 The wait before attempt *n + 1* is
 `initial × multiplier^(n − 1)`, capped at the maximum. With the defaults that
@@ -56,10 +55,9 @@ waking for it. Waits under 5 seconds often stretch to about 5 seconds.
 `STAFETT_CONCURRENCY`, and one destination can receive that many requests at
 once.
 
-`STAFETT_BLOCK_PRIVATE_URLS` is off by default because delivering to internal
-services is a normal use of a self-hosted queue. Turn it on when the URLs come
-from people you do not trust. The check runs on every attempt after DNS
-resolves, and a refused job is dead with reason `unsafe url`.
+The worker POSTs to any URL a caller gives it, internal addresses included.
+Limit where deliveries may go with an egress NetworkPolicy or the host
+firewall, and keep the `enqueue` port private.
 
 ## Network
 
