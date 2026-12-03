@@ -23,8 +23,8 @@ from __future__ import annotations
 import uuid
 from typing import Literal
 
-import orjson
 from pydantic import BaseModel, ConfigDict, Field
+from pydantic_core import from_json
 
 VERSION: Literal[3] = 3
 
@@ -59,7 +59,7 @@ class DeliveryEnvelope(BaseModel):
 
     @classmethod
     def decode(cls, raw: bytes) -> DeliveryEnvelope:
-        document = orjson.loads(raw)
+        document = from_json(raw)
         version = document.get("v") if isinstance(document, dict) else None
         if version != VERSION or isinstance(version, bool):
             raise UnknownEnvelopeVersionError(version)

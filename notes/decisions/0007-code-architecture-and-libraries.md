@@ -102,3 +102,7 @@ its own sake.
 **Amended 2026-12-03:** the portal is deleted (jb). Rules 5 and 6, and the
 portal parts of rules 1, 4, and 7, have no code to apply to until a portal
 returns.
+
+**Amended 2026-12-03 (D6-Q):** rule 13's `orjson` part is replaced by
+pydantic's own JSON (`model_dump_json`, `pydantic_core.from_json`). The part
+about asyncpg connections carrying no `json` or `jsonb` codec still holds.

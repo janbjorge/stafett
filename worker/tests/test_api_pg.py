@@ -6,11 +6,11 @@ connection, never through the API that wrote them.
 
 from __future__ import annotations
 
+import json
 from collections.abc import AsyncIterator
 
 import asyncpg
 import httpx2
-import orjson
 import pytest
 import pytest_asyncio
 
@@ -68,7 +68,7 @@ async def test_accepted_means_one_committed_row(
     [row] = await committed_rows(dsn)
     assert body == {"id": row["id"], "status": "queued"}
     assert row["entrypoint"] == DELIVERY_ENTRYPOINT
-    envelope = orjson.loads(row["payload"])
+    envelope = json.loads(row["payload"])
     assert envelope["v"] == 3
     assert envelope["url"] == URL
     assert envelope["payload"] == '{"order": 42}'
@@ -93,7 +93,7 @@ async def test_the_caller_owns_its_headers(api: httpx2.AsyncClient, dsn: str) ->
 
     assert response.status_code == 202
     [row] = await committed_rows(dsn)
-    assert orjson.loads(row["payload"])["headers"] == headers
+    assert json.loads(row["payload"])["headers"] == headers
 
 
 async def test_only_stafett_headers_are_forwarded(
@@ -105,7 +105,7 @@ async def test_only_stafett_headers_are_forwarded(
 
     assert response.status_code == 202
     [row] = await committed_rows(dsn)
-    assert orjson.loads(row["payload"])["headers"] == {}
+    assert json.loads(row["payload"])["headers"] == {}
 
 
 async def test_the_body_is_stored_byte_for_byte(
@@ -117,7 +117,7 @@ async def test_the_body_is_stored_byte_for_byte(
 
     assert response.status_code == 202
     [row] = await committed_rows(dsn)
-    assert orjson.loads(row["payload"])["payload"].encode() == body
+    assert json.loads(row["payload"])["payload"].encode() == body
 
 
 async def test_a_failed_commit_answers_503_and_leaves_nothing(

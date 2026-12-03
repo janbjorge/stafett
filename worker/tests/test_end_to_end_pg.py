@@ -8,6 +8,7 @@ real HTTP server on loopback and checks every signature it is sent.
 from __future__ import annotations
 
 import asyncio
+import json
 import socket
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -16,7 +17,6 @@ from dataclasses import dataclass, field
 
 import asyncpg
 import httpx2
-import orjson
 import pytest
 import pytest_asyncio
 import uvicorn
@@ -73,7 +73,7 @@ class Receiver:
         else:
             self.webhook.verify(body.decode(), headers)
             self.deliveries.append(
-                Delivery(headers["webhook-id"], orjson.loads(body), body, headers)
+                Delivery(headers["webhook-id"], json.loads(body), body, headers)
             )
         if self.hold is not None:
             self.in_flight += 1
@@ -286,7 +286,7 @@ async def test_an_unknown_envelope_version_dies_without_a_request(
     connection = await asyncpg.connect(dsn)
     try:
         [engine_id] = await engine_queries(connection).enqueue(
-            DELIVERY_ENTRYPOINT, orjson.dumps(newer)
+            DELIVERY_ENTRYPOINT, json.dumps(newer).encode()
         )
     finally:
         await connection.close()

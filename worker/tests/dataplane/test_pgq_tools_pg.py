@@ -6,9 +6,9 @@ must work with nothing more than ``PGQUEUER_SCHEMA`` and ``PGQUEUER_CHANNEL``.
 
 from __future__ import annotations
 
+import json
 from datetime import timedelta
 
-import orjson
 from pgqueuer import PgQueuer
 from pgqueuer.adapters.drivers.asyncpg import AsyncpgDriver
 from pgqueuer.adapters.persistence.queries import Queries
@@ -74,7 +74,7 @@ async def test_pgq_failed_and_requeue_replay_a_held_job(
 
     code, output = await pgq(stafett_db, "failed", "--json")
     assert code == 0, output
-    assert [job["id"] for job in orjson.loads(output)] == [job_id]
+    assert [job["id"] for job in json.loads(output)] == [job_id]
 
     code, output = await pgq(stafett_db, "requeue", str(job_id))
     assert code == 0, output
@@ -98,4 +98,4 @@ async def test_pgq_stale_lists_a_picked_job_with_an_old_heartbeat(
 
     code, output = await pgq(stafett_db, "stale", "--json")
     assert code == 0, output
-    assert [job["id"] for job in orjson.loads(output)] == [job_id]
+    assert [job["id"] for job in json.loads(output)] == [job_id]

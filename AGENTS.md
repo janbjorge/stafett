@@ -72,7 +72,7 @@ uv run ruff check . --fix && uv run ruff format . && uv run mypy .
 - `@dataclass(frozen=True, slots=True)` inside; Pydantic only at HTTP
   boundaries. Ids are `NewType`s. The delivery policy (`policy.py`) imports
   no I/O library.
-- JSON is `orjson`; HTTP is one pooled `httpx2.AsyncClient`.
+- JSON goes through pydantic (`model_dump_json`, `pydantic_core.from_json`); HTTP is one pooled `httpx2.AsyncClient`.
 - Custom exceptions carry their ids. `_log = logging.getLogger(__name__)`,
   context in `extra={}`.
 - Comments and docstrings only for a *why* the code cannot carry.
