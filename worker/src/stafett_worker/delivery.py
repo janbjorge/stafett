@@ -42,15 +42,15 @@ class Deliverer:
             # Stafett's signature replaces any the caller set (ADR 0003).
             headers |= self.signer.sign_headers(envelope.msg_id, body)
         try:
-            response = await self.client.post(
-                envelope.url, content=body, headers=headers
-            )
+            async with self.client.stream(
+                "POST", envelope.url, content=body, headers=headers
+            ) as response:
+                status = response.status_code
         except httpx2.TimeoutException:
             return self._failed(Failure.timeout, attempt)
         except httpx2.HTTPError:
             return self._failed(Failure.connect_error, attempt)
 
-        status = response.status_code
         if 200 <= status < 300:
             return Outcome(
                 Disposition.delivered, status_code=status, sent_bytes=len(body)

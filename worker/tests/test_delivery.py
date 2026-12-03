@@ -240,5 +240,21 @@ async def test_transport_failures_retry_with_a_fixed_reason(
     assert outcome.sent_bytes == 0
 
 
+async def test_the_response_body_is_never_read(
+    client: httpx2.AsyncClient, receiver: Receiver
+) -> None:
+    pulled = False
+
+    async def body() -> AsyncIterator[bytes]:
+        nonlocal pulled
+        pulled = True
+        yield b"x" * 1024
+
+    receiver.answer = lambda _: httpx2.Response(200, content=body())
+    outcome = await deliverer(client).deliver(envelope(), attempt=1)
+    assert outcome.disposition is Disposition.delivered
+    assert not pulled
+
+
 def test_backoff_is_capped() -> None:
     assert POLICY.delay_for(10) == timedelta(seconds=3)
