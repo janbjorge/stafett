@@ -55,8 +55,6 @@ Secret exists.
 {{- define "stafett-worker.podSpec" -}}
 {{- $root := .root -}}
 automountServiceAccountToken: false
-# Service links inject <SERVICE>_PORT=tcp://... variables; a Service named
-# "stafett" would collide with STAFETT_PORT.
 enableServiceLinks: false
 securityContext:
   runAsNonRoot: true

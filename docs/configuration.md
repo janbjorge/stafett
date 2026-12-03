@@ -38,9 +38,7 @@ All optional. They apply to `deliver`.
 | Variable | Default | Meaning |
 |---|---|---|
 | `STAFETT_MAX_DELIVERY_ATTEMPTS` | `5` | Attempts before a job is dead. At least 1. |
-| `STAFETT_RETRY_MAX_DELAY_SECONDS` | `300.0` | Ceiling for one wait. |
 | `STAFETT_DELIVERY_TIMEOUT_SECONDS` | `30.0` | Longest wait for each read or write during an attempt. A destination that keeps trickling data can hold an attempt longer. |
-| `STAFETT_DELIVERY_CONNECT_TIMEOUT_SECONDS` | `5.0` | Bound on connecting to the destination. |
 | `STAFETT_CONCURRENCY` | `10` | Deliveries in flight per `deliver` process. At least 2. |
 
 The wait before attempt *n + 1* is
@@ -58,10 +56,6 @@ Limit where deliveries may go with an egress NetworkPolicy or the host
 firewall, and keep the `enqueue` port private.
 
 ## Network
-
-| Variable | Default | Meaning |
-|---|---|---|
-| `STAFETT_PORT` | `8000` | Port for `enqueue`'s API, and for `deliver`'s `/healthz`. |
 
 Outbound deliveries honour the standard `HTTPS_PROXY`, `HTTP_PROXY`,
 `ALL_PROXY`, and `NO_PROXY` variables. For destinations behind a private

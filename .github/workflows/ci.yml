@@ -112,13 +112,14 @@ jobs:
 
       - name: Both roles start and answer /healthz
         run: |
-          docker run -d --network host -e DATABASE_URL stafett-enqueue:ci
-          docker run -d --network host -e DATABASE_URL \
-            -e STAFETT_PORT=8001 -e STAFETT_SIGNING_SECRET=whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw \
-            stafett-deliver:ci
-          for port in 8000 8001; do
+          # Both roles listen on 8000, so run them one after the other.
+          for image in stafett-enqueue stafett-deliver; do
+            id=$(docker run -d --network host -e DATABASE_URL \
+              -e STAFETT_SIGNING_SECRET=whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw \
+              "$image:ci")
             curl --retry 20 --retry-connrefused --retry-delay 1 -fsS \
-              "localhost:$port/healthz"
+              localhost:8000/healthz
+            docker stop "$id"
           done
 
   helm-chart:

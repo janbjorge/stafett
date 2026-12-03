@@ -41,7 +41,6 @@ class WorkerSettings(BaseSettings):
         default=None, validation_alias="STAFETT_SIGNING_SECRET"
     )
 
-    port: int = Field(default=8000, ge=1, le=65535, validation_alias="STAFETT_PORT")
     # Deliveries in flight in this process. pgqueuer dequeues in batches of
     # half the cap, and a batch holds at least one job.
     concurrency: int = Field(
@@ -55,20 +54,8 @@ class WorkerSettings(BaseSettings):
         gt=0,
         validation_alias="STAFETT_DELIVERY_TIMEOUT_SECONDS",
     )
-    # Separate, short bound: a host that never completes a TCP/TLS handshake
-    # is dead, not slow.
-    delivery_connect_timeout_seconds: float = Field(
-        default=5.0,
-        gt=0,
-        validation_alias="STAFETT_DELIVERY_CONNECT_TIMEOUT_SECONDS",
-    )
     max_delivery_attempts: int = Field(
         default=5,
         ge=1,
         validation_alias="STAFETT_MAX_DELIVERY_ATTEMPTS",
-    )
-    retry_max_delay_seconds: float = Field(
-        default=300.0,
-        gt=0,
-        validation_alias="STAFETT_RETRY_MAX_DELAY_SECONDS",
     )

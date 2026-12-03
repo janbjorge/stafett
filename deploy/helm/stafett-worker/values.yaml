@@ -22,8 +22,7 @@ secret:
 enqueue:
   replicas: 1
   # Extra environment variables, name: value. Any setting from
-  # docs/configuration.md except STAFETT_PORT: the probes
-  # expect port 8000.
+  # docs/configuration.md.
   env: {}
   # A namespace with a ResourceQuota on CPU limits also needs limits.cpu,
   # here and under deliver and setup.

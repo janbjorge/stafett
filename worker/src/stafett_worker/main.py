@@ -34,6 +34,10 @@ DEQUEUE_TIMEOUT = timedelta(seconds=5)
 RETRY_INITIAL_DELAY = timedelta(seconds=1)
 RETRY_BACKOFF_MULTIPLIER = 2.0
 HOST = "0.0.0.0"
+PORT = 8000
+# A host that never completes a TCP/TLS handshake is dead, not slow.
+CONNECT_TIMEOUT = timedelta(seconds=5)
+RETRY_MAX_DELAY = timedelta(seconds=300)
 
 
 def build_deliverer(settings: WorkerSettings, client: httpx2.AsyncClient) -> Deliverer:
@@ -50,7 +54,7 @@ def build_deliverer(settings: WorkerSettings, client: httpx2.AsyncClient) -> Del
         policy=RetryPolicy(
             max_attempts=settings.max_delivery_attempts,
             initial_delay=RETRY_INITIAL_DELAY,
-            max_delay=timedelta(seconds=settings.retry_max_delay_seconds),
+            max_delay=RETRY_MAX_DELAY,
             multiplier=RETRY_BACKOFF_MULTIPLIER,
         ),
     )
@@ -78,7 +82,7 @@ def create_deliver_app(settings: WorkerSettings) -> FastAPI:
                 httpx2.AsyncClient(
                     timeout=httpx2.Timeout(
                         settings.delivery_timeout_seconds,
-                        connect=settings.delivery_connect_timeout_seconds,
+                        connect=CONNECT_TIMEOUT.total_seconds(),
                     )
                 )
             )
@@ -138,7 +142,7 @@ def main() -> None:
     uvicorn.run(
         create_app(Role(role), settings),
         host=HOST,
-        port=settings.port,
+        port=PORT,
         # Scale with replicas, not uvicorn workers: one consumer per process.
         workers=1,
     )

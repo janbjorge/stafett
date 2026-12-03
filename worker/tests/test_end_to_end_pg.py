@@ -116,14 +116,12 @@ async def receiver() -> AsyncIterator[tuple[Receiver, str]]:
 def settings(
     dsn: str,
     *,
-    retry_delay: float = 0.1,
     concurrency: int = 10,
     signed: bool = True,
 ) -> WorkerSettings:
     values: dict[str, object] = {
         "DATABASE_URL": dsn,
         "STAFETT_MAX_DELIVERY_ATTEMPTS": MAX_ATTEMPTS,
-        "STAFETT_RETRY_MAX_DELAY_SECONDS": retry_delay,
         "STAFETT_CONCURRENCY": concurrency,
     }
     if signed:
@@ -145,19 +143,19 @@ async def api(dsn: str) -> AsyncIterator[httpx2.AsyncClient]:
 
 @asynccontextmanager
 async def running_worker(
-    dsn: str, *, retry_delay: float = 0.1, concurrency: int = 10, signed: bool = True
+    dsn: str, *, concurrency: int = 10, signed: bool = True
 ) -> AsyncIterator[None]:
     app = create_app(
         Role.deliver,
-        settings(
-            dsn,
-            retry_delay=retry_delay,
-            concurrency=concurrency,
-            signed=signed,
-        ),
+        settings(dsn, concurrency=concurrency, signed=signed),
     )
     async with app.router.lifespan_context(app):
         yield
+
+
+@pytest.fixture(autouse=True)
+def short_retry_ceiling(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("stafett_worker.main.RETRY_MAX_DELAY", timedelta(seconds=0.1))
 
 
 @pytest_asyncio.fixture
@@ -307,9 +305,10 @@ async def test_a_retry_waits_out_its_backoff(
     monkeypatch.setattr(
         "stafett_worker.main.RETRY_INITIAL_DELAY", timedelta(seconds=60)
     )
+    monkeypatch.setattr("stafett_worker.main.RETRY_MAX_DELAY", timedelta(seconds=60))
     hook, url = receiver
     hook.statuses = [503]
-    async with running_worker(dsn, retry_delay=60):
+    async with running_worker(dsn):
         enqueued = (await enqueue(api, url)).json()
         await eventually(lambda: reasons_found(dsn, enqueued["id"]))
 
