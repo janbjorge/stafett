@@ -196,12 +196,6 @@ too.
 New pods run `setup` before they start, which upgrades the schema in place.
 Old and new `deliver` pods can share the queue during the rollout.
 
-Chart 0.2.0 renamed the values `api` and `worker` to `enqueue` and `deliver`,
-and the Deployments and Service with them. From 0.1.x, move your overrides to
-the new keys and upgrade with `-f values.yaml` rather than reusing values.
-Reused 0.1.x values fail the schema check: `additional properties 'api' not
-allowed`.
-
 ### Scale
 
 - More enqueue throughput: raise `enqueue.replicas`.

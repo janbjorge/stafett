@@ -5,8 +5,7 @@ the envelope carries its own version. A version this worker does not know is
 dead on its first attempt, never retried forever.
 
 ``payload`` is the caller's request body, UTF-8 text sent byte for byte. The
-caller owns its encoding. Version 3 dropped the JSON ``payload`` and the
-``body`` field of versions 1 and 2; rows written by those are refused.
+caller owns its encoding.
 
 ``msg_id`` is minted at enqueue and sent as ``webhook-id``. It is a UUID, not
 the engine's job id: engine ids restart per database, and two installs (or a
