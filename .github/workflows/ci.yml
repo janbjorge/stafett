@@ -136,12 +136,6 @@ jobs:
       - name: Lint
         run: helm lint --strict deploy/helm/stafett-worker --set secret.existingSecret=stafett-worker
 
-      - name: Chart defaults match the plain manifest
-        run: >-
-          helm template stafett-worker deploy/helm/stafett-worker
-          --set secret.existingSecret=stafett-worker
-          | uv run --no-project --with pyyaml python deploy/helm/check_manifest.py
-
       - name: The schema refuses a misspelt value
         run: >-
           ! helm template stafett-worker deploy/helm/stafett-worker

@@ -117,6 +117,5 @@ More in [Operations](operations.md).
 ## Next
 
 - [How it works](how-it-works.md): the architecture and a job's life.
-- [Deployment](deployment.md): Postgres requirements, the Helm chart, and a
-  plain Kubernetes manifest.
+- [Deployment](deployment.md): Postgres requirements and the Helm chart.
 - [API reference](api-reference.md): every field, status, and header.

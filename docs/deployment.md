@@ -1,8 +1,8 @@
 # Deployment
 
 Stafett runs next to your services, against a Postgres you already operate.
-This page covers Kubernetes with Helm, plain Kubernetes manifests, and Docker
-Compose.
+This page covers Kubernetes with Helm and Docker Compose. For plain YAML,
+render the chart with `helm template`.
 
 ## What you need
 
@@ -27,7 +27,6 @@ repository.
 | Helm chart | `deploy/helm/stafett-worker/` |
 | Chart values, with comments | [values.yaml](../deploy/helm/stafett-worker/values.yaml) |
 | Values schema | [values.schema.json](../deploy/helm/stafett-worker/values.schema.json) |
-| Plain Kubernetes manifest | [stafett-worker.yaml](../examples/kubernetes/stafett-worker.yaml) |
 | Images | `stafett-enqueue`, `stafett-deliver`; not published yet, see below |
 
 Install with Helm, from the repository root:
@@ -71,8 +70,8 @@ done
 For a local kind cluster, load them instead: `kind load docker-image <image>`.
 
 Both run as a non-root user (uid 10001) and write nothing to disk, so they
-work with a read-only root filesystem; the chart and the plain manifest set
-one. Each takes one optional command:
+work with a read-only root filesystem; the chart sets one.
+Each takes one optional command:
 
 | Command | Does |
 |---|---|
@@ -155,11 +154,10 @@ helm install stafett-worker ./deploy/helm/stafett-worker -n stafett \
   --wait
 ```
 
-Release name `stafett-worker` gives the same object names as the plain
-manifest: Service `stafett-worker-enqueue`, Deployments
-`stafett-worker-enqueue` and `stafett-worker-deliver`. `--wait` fails the
-install if `setup` fails, for example on a missing privilege. The notes
-printed after install show the in-cluster enqueue URL.
+Release name `stafett-worker` gives these object names: Service
+`stafett-worker-enqueue`, Deployments `stafett-worker-enqueue` and
+`stafett-worker-deliver`. `--wait` fails the install if `setup` fails, for example on a missing privilege. The notes printed after
+install show the in-cluster enqueue URL.
 
 Check it from inside the cluster. A namespace that enforces the `restricted`
 Pod Security Standard refuses an ad-hoc `kubectl run curl` pod, so this runs
@@ -214,19 +212,6 @@ allowed`.
   runs.
 - Watch the destination: it can receive `deliver.replicas ×
   STAFETT_CONCURRENCY` requests at once.
-
-## Plain Kubernetes manifest
-
-[stafett-worker.yaml](../examples/kubernetes/stafett-worker.yaml) holds the
-same objects the chart renders by default, with no templating and with
-comments. Edit its image lines to point at your registry, create the Secret
-as above, then:
-
-```bash
-kubectl -n stafett apply -f examples/kubernetes/stafett-worker.yaml
-```
-
-The file's header has the full steps.
 
 ## Docker Compose
 

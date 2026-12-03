@@ -43,6 +43,6 @@ curl -X POST localhost:8000/enqueue -H 'content-type: application/json' \
 
 - `worker/`: the self-hosted images, `stafett-enqueue` and `stafett-deliver` (Python, pgqueuer)
 - `deploy/`: the Dockerfile and the Helm chart
-- `examples/`: the quickstart Compose stack and a plain Kubernetes manifest
+- `examples/`: the quickstart Compose stack
 - `docs/`: public documentation
 - `notes/`: internal direction, release plan, and ADRs

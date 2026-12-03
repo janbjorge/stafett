@@ -35,8 +35,6 @@ worker/tests
 # Repo content that is not part of the runtime.
 notes
 examples
-# Served by the site as /charts/install.yaml.
-!examples/kubernetes/stafett-worker.yaml
 frontend
 AGENTS.md
 LICENSE
