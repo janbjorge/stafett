@@ -40,20 +40,12 @@ curl -X POST localhost:8000/enqueue \
 Stafett answers `202 Accepted` once the job is committed to Postgres:
 
 ```json
-{"id": 1, "status": "queued", "status_url": "/jobs/1"}
+{"id": 1, "status": "queued"}
 ```
 
 `202` means the job is stored, not that it was delivered.
 
 ## 3. Check the result
-
-```bash
-curl localhost:8000/jobs/1
-```
-
-```json
-{"id": 1, "status": "delivered", "attempts": 1, "created_at": "2026-11-03T09:00:00Z"}
-```
 
 The receiver logs each delivery it verified:
 
@@ -64,6 +56,8 @@ docker compose -f examples/quickstart/docker-compose.yml logs receiver
 ```text
 receiver-1  | verified 019a4b7c-6c4a-7b32-9f21-2c0a5e4d9b11: {'hello': 'world'}
 ```
+
+To inspect jobs in the queue, use `pgq` (step 5 and [Operations](operations.md)).
 
 ## 4. Verify signatures in your own receiver
 
@@ -100,7 +94,7 @@ curl -X POST localhost:8000/enqueue \
   --data-binary '{}'
 ```
 
-After five attempts (about 20 seconds) `GET /jobs/{id}` shows `dead`. List
+After five attempts (about 20 seconds) the job is dead. List
 dead jobs and replay one with pgqueuer's `pgq` tool, which ships in both
 images:
 

@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 import socket
 import time
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass, field
 
@@ -166,16 +166,39 @@ async def worker(dsn: str) -> AsyncIterator[None]:
         yield
 
 
-async def settled(
-    api: httpx2.AsyncClient, job_id: int, done: Callable[[dict[str, object]], bool]
-) -> dict[str, object]:
+async def state(dsn: str, job_id: int) -> str | None:
+    """The queue row's status, else the newest log status once the row is gone."""
+    connection = await asyncpg.connect(dsn)
+    try:
+        value: str | None = await connection.fetchval(
+            """
+            SELECT COALESCE(
+                (SELECT status::TEXT FROM stafett.pgqueuer WHERE id = $1),
+                (
+                    SELECT status::TEXT FROM stafett.pgqueuer_log
+                    WHERE job_id = $1 ORDER BY created DESC, id DESC LIMIT 1
+                )
+            )
+            """,
+            job_id,
+        )
+        return value
+    finally:
+        await connection.close()
+
+
+async def eventually(check: Callable[[], Awaitable[bool]]) -> None:
     deadline = time.monotonic() + SETTLE_SECONDS
-    while True:
-        status: dict[str, object] = (await api.get(f"/jobs/{job_id}")).json()
-        if done(status):
-            return status
-        assert time.monotonic() < deadline, status
+    while not await check():
+        assert time.monotonic() < deadline
         await asyncio.sleep(0.05)
+
+
+async def settled(dsn: str, job_id: int, status: str) -> None:
+    async def check() -> bool:
+        return await state(dsn, job_id) == status
+
+    await eventually(check)
 
 
 async def reasons(dsn: str, job_id: int) -> list[str]:
@@ -194,6 +217,10 @@ async def reasons(dsn: str, job_id: int) -> list[str]:
     return [row["traceback"] for row in rows]
 
 
+async def reasons_found(dsn: str, job_id: int) -> bool:
+    return bool(await reasons(dsn, job_id))
+
+
 async def enqueue(
     api: httpx2.AsyncClient, url: str, payload: bytes = b"{}"
 ) -> httpx2.Response:
@@ -209,13 +236,13 @@ async def test_a_job_is_delivered_once_and_signed(
     api: httpx2.AsyncClient,
     worker: None,
     receiver: tuple[Receiver, str],
+    dsn: str,
 ) -> None:
     hook, url = receiver
     enqueued = (await enqueue(api, url, b'{"order": 42}')).json()
 
-    status = await settled(api, enqueued["id"], lambda s: s["status"] == "delivered")
+    await settled(dsn, enqueued["id"], "successful")
 
-    assert status["attempts"] == 1
     [delivery] = hook.deliveries
     assert delivery.body == {"order": 42}
 
@@ -231,8 +258,8 @@ async def test_retry_dead_letter_and_replay(
     enqueued = (await enqueue(api, url)).json()
     job_id = enqueued["id"]
 
-    dead = await settled(api, job_id, lambda s: s["status"] == "dead")
-    assert dead["attempts"] == MAX_ATTEMPTS
+    await settled(dsn, job_id, "failed")
+    assert len(hook.deliveries) == MAX_ATTEMPTS
     assert all("HTTP 503" in reason for reason in await reasons(dsn, job_id))
 
     # Replay is pgqueuer's own requeue, as `pgq requeue` runs it (ADR 0004).
@@ -242,9 +269,8 @@ async def test_retry_dead_letter_and_replay(
     finally:
         await connection.close()
 
-    delivered = await settled(api, job_id, lambda s: s["status"] == "delivered")
+    await settled(dsn, job_id, "successful")
     # The replay got a fresh retry budget, but the history only climbs.
-    assert delivered["attempts"] == MAX_ATTEMPTS + 1
     assert len(hook.deliveries) == MAX_ATTEMPTS + 1
     assert {d.msg_id for d in hook.deliveries} == {hook.deliveries[0].msg_id}
 
@@ -265,9 +291,8 @@ async def test_an_unknown_envelope_version_dies_without_a_request(
     finally:
         await connection.close()
 
-    dead = await settled(api, int(engine_id), lambda s: s["status"] == "dead")
+    await settled(dsn, int(engine_id), "failed")
 
-    assert dead["attempts"] == 1
     assert hook.deliveries == []
     [reason] = await reasons(dsn, int(engine_id))
     assert "unknown envelope version" in reason
@@ -280,7 +305,7 @@ async def test_a_retry_waits_out_its_backoff(
     hook.statuses = [503]
     async with running_worker(dsn, retry_delay=60):
         enqueued = (await enqueue(api, url)).json()
-        await settled(api, enqueued["id"], lambda s: s["status"] == "retrying")
+        await eventually(lambda: reasons_found(dsn, enqueued["id"]))
 
     connection = await asyncpg.connect(dsn)
     try:
@@ -358,7 +383,7 @@ async def test_an_unsigned_worker_sends_the_callers_body_and_headers(
     assert response.status_code == 202
 
     async with running_worker(dsn, signed=False):
-        await settled(api, response.json()["id"], lambda s: s["status"] == "delivered")
+        await settled(dsn, response.json()["id"], "successful")
 
     [delivery] = hook.deliveries
     assert delivery.raw == b"<order id='42'/>"

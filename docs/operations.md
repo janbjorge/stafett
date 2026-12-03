@@ -34,14 +34,11 @@ different pgqueuer install.
 | Jobs stuck in `delivering` | `pgq stale` |
 | Worker processes holding jobs | `pgq workers` |
 | Live terminal dashboard | `pgq dashboard` |
-| Status of one job | `GET /jobs/{id}` on `enqueue` |
-| Cancel one job | `DELETE /jobs/{id}` on `enqueue` |
 
 Run `pgq <command> --help` for the options.
 
 `pgq failed` shows pgqueuer's own attempt counter, which counts retries in the
-current cycle and resets on replay. It reads one lower than the `attempts`
-from `GET /jobs/{id}`, which counts every attempt over the job's life.
+current cycle and resets on replay.
 
 Each failed attempt records its reason, such as `HTTP 404` or `connect
 error`, in pgqueuer's log. `pgq failed` does not show it; query it:
@@ -65,9 +62,7 @@ URL, headers, and payload, and keep it internal.
                                                       within 5 seconds
 ```
 
-A replay gives the job a fresh retry budget. Until its next attempt,
-`GET /jobs/{id}` reports it as `retrying`, because it has attempts behind it.
-The receiver sees the same `webhook-id` as before, and the attempt count
+A replay gives the job a fresh retry budget. The receiver sees the same `webhook-id` as before, and the attempt count
 keeps climbing across replays.
 
 A replay can fail with a unique-key error if the job had a
@@ -104,8 +99,7 @@ pgq autovac --rollback   # back to Postgres defaults
 Two tables grow without bound, and Stafett never deletes from them:
 
 - `stafett.pgqueuer_log` keeps a row for every enqueue, attempt, and cancel.
-  `GET /jobs/{id}` reads attempt counts and the status of finished jobs from
-  it.
+  It is the only record of finished jobs.
 - `stafett.pgqueuer_statistics` holds per-second counts that pgqueuer rolls
   up from the log.
 
@@ -117,8 +111,7 @@ DELETE FROM stafett.pgqueuer_log WHERE created < now() - INTERVAL '30 days';
 DELETE FROM stafett.pgqueuer_statistics WHERE created < now() - INTERVAL '30 days';
 ```
 
-After that, `GET /jobs/{id}` answers `404` for jobs that finished before the
-cut-off.
+After that, jobs that finished before the cut-off leave no record.
 
 ## Signing secret rotation
 

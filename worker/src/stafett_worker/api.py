@@ -10,21 +10,18 @@ import asyncio
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Annotated, cast
 
 import asyncpg
-from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Path, Request
-from pydantic import AnyHttpUrl, BaseModel, Field, UrlConstraints
+from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Request
+from pydantic import AnyHttpUrl, BaseModel, UrlConstraints
 
 from stafett_worker import __version__
 from stafett_worker.envelope import DeliveryEnvelope
 from stafett_worker.headers import is_framing, is_valid_name, is_valid_value
 from stafett_worker.jobs import (
     DuplicateDedupeKeyError,
-    JobId,
-    JobNotFoundError,
-    JobState,
     JobStatus,
     JobStore,
 )
@@ -141,25 +138,8 @@ def forward_headers(request: Request) -> dict[str, str]:
 
 
 class EnqueueResponse(BaseModel):
-    id: int = Field(description="The job id. Use it with GET /jobs/{id}.")
-    status: JobStatus
-    status_url: str
-
-
-class JobStatusResponse(BaseModel):
     id: int
     status: JobStatus
-    attempts: int = Field(description="Delivery attempts so far, replays included.")
-    created_at: datetime
-
-    @classmethod
-    def from_state(cls, state: JobState) -> JobStatusResponse:
-        return cls(
-            id=state.id,
-            status=state.status,
-            attempts=state.attempts,
-            created_at=state.created_at,
-        )
 
 
 class HealthResponse(BaseModel):
@@ -170,7 +150,6 @@ class HealthResponse(BaseModel):
 router = APIRouter(dependencies=[Depends(current_caller)])
 
 _UNAVAILABLE = {"description": "The database is unavailable. Nothing was written."}
-_NOT_FOUND = {"description": "No job with this id."}
 
 
 @router.post(
@@ -242,46 +221,7 @@ async def enqueue(
         ) from exc
     except DATABASE_ERRORS as exc:
         raise HTTPException(status_code=503, detail="database unavailable") from exc
-    return EnqueueResponse(
-        id=job_id, status=JobStatus.queued, status_url=f"/jobs/{job_id}"
-    )
-
-
-@router.get(
-    "/jobs/{job_id}",
-    summary="Fetch job status",
-    responses={404: _NOT_FOUND, 503: _UNAVAILABLE},
-)
-async def get_job(
-    store: StoreDependency,
-    job_id: Annotated[int, Path(description="The id returned by POST /enqueue.")],
-) -> JobStatusResponse:
-    try:
-        state = await store.get(JobId(job_id))
-    except JobNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="job not found") from exc
-    except DATABASE_ERRORS as exc:
-        raise HTTPException(status_code=503, detail="database unavailable") from exc
-    return JobStatusResponse.from_state(state)
-
-
-@router.delete(
-    "/jobs/{job_id}",
-    status_code=204,
-    summary="Cancel a job",
-    responses={404: _NOT_FOUND, 503: _UNAVAILABLE},
-)
-async def cancel_job(
-    store: StoreDependency,
-    job_id: Annotated[int, Path(description="The id returned by POST /enqueue.")],
-) -> None:
-    """Cancel a job that is still queued. Best effort once delivery started."""
-    try:
-        await store.cancel(JobId(job_id))
-    except JobNotFoundError as exc:
-        raise HTTPException(status_code=404, detail="job not found") from exc
-    except DATABASE_ERRORS as exc:
-        raise HTTPException(status_code=503, detail="database unavailable") from exc
+    return EnqueueResponse(id=job_id, status=JobStatus.queued)
 
 
 health_router = APIRouter()

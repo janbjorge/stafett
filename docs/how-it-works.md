@@ -41,8 +41,7 @@ and both point at the same Postgres database.
               destination (internal service or third party)
 ```
 
-- **`stafett-enqueue`** serves `POST /enqueue`, `GET /jobs/{id}`, and
-  `DELETE /jobs/{id}`. It answers `202` only after the job is committed. It
+- **`stafett-enqueue`** serves `POST /enqueue` and `/healthz`. It answers `202` only after the job is committed. It
   never holds the signing secret.
 - **`stafett-deliver`** picks jobs up from Postgres, POSTs them (signed, if it
   has a signing secret), and records the result. It serves only `/healthz`.
@@ -93,12 +92,12 @@ your service      enqueue         Postgres           deliver       destination
          POST /enqueue
               │
               ▼
-       ┌──────────────┐   DELETE /jobs/{id}   ┌────────────┐
-       │    queued    │──────────────────────►│  canceled  │
-       └──────┬───────┘                       └────────────┘
-              │ deliver picks it up                 ▲
-              ▼                                     │ DELETE
-       ┌──────────────┐  5xx, 429, timeout,   ┌─────┴──────┐
+       ┌──────────────┐
+       │    queued    │
+       └──────┬───────┘
+              │ deliver picks it up
+              ▼
+       ┌──────────────┐  5xx, 429, timeout,   ┌────────────┐
        │  delivering  │── connect error ─────►│  retrying  │
        │              │◄──────────────────────│            │
        └──┬────────┬──┘   backoff elapsed     └────────────┘
@@ -124,7 +123,7 @@ your service      enqueue         Postgres           deliver       destination
   ([Configuration](configuration.md)).
 - A `dead` job stays in Postgres with its full request, so you can replay it
   once the destination is fixed. A replay gives it a fresh retry budget. The
-  attempt count `GET /jobs/{id}` reports keeps climbing across replays.
+  attempt history keeps climbing across replays.
 
 ## Delivery guarantee
 

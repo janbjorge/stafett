@@ -66,11 +66,7 @@ async def test_accepted_means_one_committed_row(
     assert response.status_code == 202
     body = response.json()
     [row] = await committed_rows(dsn)
-    assert body == {
-        "id": row["id"],
-        "status": "queued",
-        "status_url": f"/jobs/{row['id']}",
-    }
+    assert body == {"id": row["id"], "status": "queued"}
     assert row["entrypoint"] == DELIVERY_ENTRYPOINT
     envelope = orjson.loads(row["payload"])
     assert envelope["v"] == 3
@@ -257,67 +253,3 @@ async def test_each_limit_answers_422_and_writes_nothing(
 
     assert response.status_code == 422
     assert await committed_rows(dsn) == []
-
-
-async def test_a_new_job_reads_back_as_queued(api: httpx2.AsyncClient) -> None:
-    enqueued = (await api.post("/enqueue", headers={"stafett-url": URL})).json()
-
-    response = await api.get(enqueued["status_url"])
-
-    assert response.status_code == 200
-    status = response.json()
-    assert (status["id"], status["status"], status["attempts"]) == (
-        enqueued["id"],
-        "queued",
-        0,
-    )
-
-
-async def test_cancel_turns_a_queued_job_canceled(
-    api: httpx2.AsyncClient, dsn: str
-) -> None:
-    enqueued = (await api.post("/enqueue", headers={"stafett-url": URL})).json()
-
-    cancel = await api.delete(enqueued["status_url"])
-
-    assert cancel.status_code == 204
-    assert await committed_rows(dsn) == []
-    status = (await api.get(enqueued["status_url"])).json()
-    assert status["status"] == "canceled"
-
-
-@pytest.mark.parametrize("method", ["GET", "DELETE"])
-async def test_an_unknown_job_is_404(api: httpx2.AsyncClient, method: str) -> None:
-    response = await api.request(method, "/jobs/987654321")
-    assert response.status_code == 404
-
-
-@pytest.mark.parametrize(
-    ("engine_status", "shown"),
-    [("picked", "delivering"), ("failed", "dead")],
-)
-async def test_cancel_leaves_a_started_job_alone(
-    api: httpx2.AsyncClient, dsn: str, engine_status: str, shown: str
-) -> None:
-    # Delivery started or the job is in the DLQ: cancel must not touch it,
-    # or a dead job would lose its replay.
-    enqueued = (await api.post("/enqueue", headers={"stafett-url": URL})).json()
-    connection = await asyncpg.connect(dsn)
-    try:
-        await connection.execute(
-            """
-            UPDATE stafett.pgqueuer SET status = $1::stafett.pgqueuer_status
-            WHERE id = $2
-            """,
-            engine_status,
-            enqueued["id"],
-        )
-    finally:
-        await connection.close()
-
-    cancel = await api.delete(enqueued["status_url"])
-
-    assert cancel.status_code == 204
-    assert len(await committed_rows(dsn)) == 1
-    status = (await api.get(enqueued["status_url"])).json()
-    assert status["status"] == shown

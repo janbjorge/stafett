@@ -51,7 +51,7 @@ Answers:
 | `503` | The database is unavailable. See below. |
 
 ```json
-{"id": 1234, "status": "queued", "status_url": "/jobs/1234"}
+{"id": 1234, "status": "queued"}
 ```
 
 `id` is an integer, unique within one database.
@@ -67,35 +67,6 @@ signing is on.
 data and then crashes before calling `POST /enqueue`, the job is never
 queued. Call enqueue after your commit and retry it until you get `202` or
 `409`.
-
-## Job status
-
-`GET /jobs/{id}`
-
-```json
-{"id": 1234, "status": "retrying", "attempts": 2, "created_at": "2026-11-03T09:00:00Z"}
-```
-
-| Status | Meaning |
-|---|---|
-| `queued` | Waiting for its first attempt. |
-| `delivering` | A `deliver` pod is running an attempt now. |
-| `retrying` | At least one attempt failed; waiting for the next. |
-| `delivered` | The destination answered `2xx`. |
-| `dead` | Not retryable, or out of attempts. Kept for replay. |
-| `canceled` | Canceled before it was delivered. |
-
-`attempts` counts every attempt over the job's life, replays included, so it
-only ever goes up. Unknown id: `404`. Database unavailable: `503`.
-
-## Cancel
-
-`DELETE /jobs/{id}`
-
-Answers `204` for any job that exists. A job that is `queued` or `retrying`
-becomes `canceled` and is never sent. A job that is `delivering`, or already
-finished, is left alone: check `GET /jobs/{id}` for what happened. Unknown id:
-`404`.
 
 ## Health
 

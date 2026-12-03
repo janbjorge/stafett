@@ -117,3 +117,7 @@ server. Stafett does not rebuild them.
   to set both.
 - Queue knobs are `Stafett-*` request headers, so the body is only the
   payload. There is no per-job priority.
+
+**Amended 2026-12-03 (D6-B):** The HTTP API is `POST /enqueue` and
+`/healthz` only. Job status comes from pgqueuer's `pgq` tools. Stafett has
+no cancel, and `pgq` has none either.
