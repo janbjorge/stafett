@@ -90,21 +90,29 @@ jobs:
 
       - name: Enqueue refuses to start before setup
         run: |
-          ! docker run --rm --network host -e DATABASE_URL stafett:ci enqueue
+          ! docker run --rm --network host \
+            --read-only --cap-drop ALL --security-opt no-new-privileges \
+            -e DATABASE_URL stafett:ci enqueue
 
       - name: Setup installs the schema
         run: |
-          docker run --rm --network host -e DATABASE_URL stafett:ci setup
+          docker run --rm --network host \
+            --read-only --cap-drop ALL --security-opt no-new-privileges \
+            -e DATABASE_URL stafett:ci setup
 
       - name: Enqueue answers /healthz and deliver keeps running
         run: |
-          id=$(docker run -d --network host -e DATABASE_URL \
+          id=$(docker run -d --network host \
+            --read-only --cap-drop ALL --security-opt no-new-privileges \
+            -e DATABASE_URL \
             -e STAFETT_SIGNING_SECRET=whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw \
             stafett:ci enqueue)
           curl --retry 20 --retry-connrefused --retry-delay 1 -fsS \
             localhost:8000/healthz
           docker stop "$id"
-          id=$(docker run -d --network host -e DATABASE_URL \
+          id=$(docker run -d --network host \
+            --read-only --cap-drop ALL --security-opt no-new-privileges \
+            -e DATABASE_URL \
             -e STAFETT_SIGNING_SECRET=whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw \
             stafett:ci deliver)
           sleep 5
