@@ -3,7 +3,7 @@
 ## Pods fail to start: "missing stafett.pgqueuer"
 
 ```text
-missing stafett.pgqueuer, stafett.pgqueuer_log; run either image with `setup` against this database first
+missing stafett.pgqueuer, stafett.pgqueuer_log; run the image with `setup` against this database first
 ```
 
 The schema is not installed. Run `docker run <image> setup` with either

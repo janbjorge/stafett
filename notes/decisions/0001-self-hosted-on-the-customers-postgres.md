@@ -110,3 +110,8 @@ which becomes the private archive. `notes/` is not published.
 are removed. The check resolved DNS once and the HTTP client resolved it
 again, so a host that changed its answer got through. Egress control is the
 platform's job: a Kubernetes egress NetworkPolicy or the host firewall.
+
+**Amended 2026-12-03 (D6-O):** one image, `ghcr.io/janbjorge/stafett`. The
+role stays the command, as decided on 2026-11-03 when it replaced
+`STAFETT_ROLE`. A second image only doubled what is built, published, and
+documented.

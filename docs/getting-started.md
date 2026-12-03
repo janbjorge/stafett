@@ -5,7 +5,7 @@ receiver verify its signature. It takes about five minutes. For a cluster,
 continue with [Deployment](deployment.md) afterwards.
 
 You need Docker with Compose and a checkout of the Stafett repository. The
-images are not published yet, so Compose builds them from the checkout.
+image is not published yet, so Compose builds it from the checkout.
 
 ## 1. Start the stack
 
@@ -20,8 +20,8 @@ This starts five containers:
 ```text
   db        Postgres 17
   setup     installs schema "stafett", then exits
-  enqueue   the stafett-enqueue image: the HTTP API, on 127.0.0.1:8000
-  deliver   the stafett-deliver image: signs and sends each job
+  enqueue   runs `enqueue`: the HTTP API, on 127.0.0.1:8000
+  deliver   runs `deliver`: signs and sends each job
   receiver  a tiny webhook endpoint that verifies signatures
 ```
 
@@ -95,8 +95,8 @@ curl -X POST localhost:8000/enqueue \
 ```
 
 After five attempts (about 20 seconds) the job is dead. List
-dead jobs and replay one with pgqueuer's `pgq` tool, which ships in both
-images:
+dead jobs and replay one with pgqueuer's `pgq` tool, which ships in the
+image:
 
 ```bash
 docker compose -f examples/quickstart/docker-compose.yml exec deliver sh -c \

@@ -2,7 +2,7 @@
 
 Stafett keeps no state of its own beyond pgqueuer's tables in schema
 `stafett`. Inspecting, replaying, and cleaning up jobs uses pgqueuer's `pgq`
-command, which ships in both Stafett images.
+command, which ships in the Stafett image.
 
 ## Running `pgq`
 

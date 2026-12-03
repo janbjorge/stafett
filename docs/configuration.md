@@ -4,9 +4,9 @@ Stafett reads its configuration from environment variables only. There is no
 config file. Unknown variables are ignored, so check a name against this page
 rather than assuming a value took effect.
 
-The role is not configuration: it is the image. `stafett-enqueue` serves the
-HTTP API and `stafett-deliver` sends the deliveries. Every install runs at
-least one of each. Either image runs `setup` when given it as its command.
+The role is not configuration: it is the command. `enqueue` serves the HTTP
+API and `deliver` sends the deliveries. Every install runs at least one of
+each. The `setup` command installs the schema.
 
 ## Required
 

@@ -7,10 +7,10 @@ retries, backoff, and a dead-letter queue, optionally signed with Standard
 Webhooks. Delivery is at-least-once.
 
 ```text
-  your services ──POST /enqueue──► stafett-enqueue ──► your Postgres (schema stafett)
+  your services ──POST /enqueue──► stafett enqueue ──► your Postgres (schema stafett)
                 ◄──── 202 ───────                              │ LISTEN
                                                                ▼
-  destination ◄──── POST, retries ─────────────────── stafett-deliver
+  destination ◄──── POST, retries ─────────────────── stafett deliver
 ```
 
 > Status: pre-alpha.
@@ -41,7 +41,7 @@ curl -X POST localhost:8000/enqueue -H 'content-type: application/json' \
 
 ## Repo layout
 
-- `worker/`: the self-hosted images, `stafett-enqueue` and `stafett-deliver` (Python, pgqueuer)
+- `worker/`: the self-hosted image, `ghcr.io/janbjorge/stafett`; its command picks the role (Python, pgqueuer)
 - `deploy/`: the Dockerfile and the Helm chart
 - `examples/`: the quickstart Compose stack
 - `docs/`: public documentation

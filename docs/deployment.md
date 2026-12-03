@@ -27,7 +27,7 @@ repository.
 | Helm chart | `deploy/helm/stafett-worker/` |
 | Chart values, with comments | [values.yaml](../deploy/helm/stafett-worker/values.yaml) |
 | Values schema | [values.schema.json](../deploy/helm/stafett-worker/values.schema.json) |
-| Images | `stafett-enqueue`, `stafett-deliver`; not published yet, see below |
+| Image | `ghcr.io/janbjorge/stafett`; not published yet, see below |
 
 Install with Helm, from the repository root:
 
@@ -47,35 +47,29 @@ enqueue:
   replicas: 2
 ```
 
-## The images
+## The image
 
-Stafett is two images, one per role, built from one Dockerfile. They share
-every layer and one tag:
+Stafett is one image, `ghcr.io/janbjorge/stafett`. Its command picks the
+role.
 
-| Image | Runs |
-|---|---|
-| `stafett-enqueue` | The HTTP API: `POST /enqueue` and the job routes. |
-| `stafett-deliver` | The delivery loop: signs and sends each job, with retries. |
-
-They are not published to a registry yet. Build them from the repository
-root and push them to a registry your cluster can pull from:
+To build it yourself, run this from the repository root and push the result
+to a registry your cluster can pull from:
 
 ```bash
-for role in enqueue deliver; do
-  docker build -f deploy/Dockerfile --target $role -t <registry>/stafett-$role:edge .
-  docker push <registry>/stafett-$role:edge
-done
+docker build -f deploy/Dockerfile -t <registry>/stafett:edge .
+docker push <registry>/stafett:edge
 ```
 
-For a local kind cluster, load them instead: `kind load docker-image <image>`.
+For a local kind cluster, load it instead: `kind load docker-image <image>`.
 
-Both run as a non-root user (uid 10001) and write nothing to disk, so they
+It runs as a non-root user (uid 10001) and write nothing to disk, so they
 work with a read-only root filesystem; the chart sets one.
-Each takes one optional command:
+The command picks the role:
 
 | Command | Does |
 |---|---|
-| `<image>` | Runs the image's role. |
+| `<image> enqueue` | The HTTP API: `POST /enqueue` and the job routes. |
+| `<image> deliver` | The delivery loop: signs and sends each job, with retries. |
 | `<image> setup` | Installs or upgrades schema `stafett`, then exits. Safe to run again and from several pods at once. |
 
 ## Kubernetes topology

@@ -12,8 +12,8 @@ calls stafett.dev.
 
 ## The pieces
 
-Stafett is two container images, one per role. You deploy each separately,
-and both point at the same Postgres database.
+Stafett is one container image whose command picks the role. You deploy each
+role separately, and both point at the same Postgres database.
 
 ```text
  YOUR NETWORK (e.g. one Kubernetes namespace)
@@ -31,7 +31,7 @@ and both point at the same Postgres database.
  │                           NOTIFY, dequeue │           │ result │
  │                                           ▼           │        │
  │                                   ┌───────────────────┴───┐    │
- │                                   │ stafett-deliver       │    │
+ │                                   │ deliver               │    │
  │                                   │                       │    │
  │                                   └───────────┬───────────┘    │
  └───────────────────────────────────────────────┼────────────────┘
@@ -41,15 +41,15 @@ and both point at the same Postgres database.
               destination (internal service or third party)
 ```
 
-- **`stafett-enqueue`** serves `POST /enqueue` and `/healthz`. It answers `202` only after the job is committed. It
+- **`enqueue`** serves `POST /enqueue` and `/healthz`. It answers `202` only after the job is committed. It
   never holds the signing secret.
-- **`stafett-deliver`** picks jobs up from Postgres, POSTs them (signed, if it
+- **`deliver`** picks jobs up from Postgres, POSTs them (signed, if it
   has a signing secret), and records the result. It serves no HTTP.
 - **Postgres** is yours. Stafett keeps everything in one schema, `stafett`,
   using [pgqueuer](https://github.com/janbjorge/pgqueuer) as the queue
   engine. There is no other datastore, broker, or cache.
 
-They are two images, one per role, because the roles scale on different
+They are two roles, deployed separately, because they scale on different
 signals. Enqueue scales with your request rate; delivery scales with backlog
 and how fast destinations answer. A `deliver` pod that crashes never takes
 `POST /enqueue` down with it.

@@ -21,9 +21,9 @@ GitHub Issues is the backlog; close one with `Closes #N` in its commit.
 ## Layout and commands
 
 - `worker/`: the self-hosted image, one flat package `stafett_worker`.
-  Two images, one per role (`deploy/Dockerfile` targets): `stafett-enqueue`
-  serves the HTTP API, `stafett-deliver` delivers. `<image> setup` installs
-  the `stafett` schema with pgqueuer's own upgrade (ADR 0004).
+  One image, built by `deploy/Dockerfile`; its command picks the role:
+  `enqueue` serves the HTTP API, `deliver` delivers, `setup` installs the
+  `stafett` schema with pgqueuer's own upgrade (ADR 0004).
 - `docs/` is public. `notes/` is internal and never published.
 
 Python 3.14, `uv`, mypy strict, PostgreSQL 17. Versions live in
@@ -57,8 +57,8 @@ uv run ruff check . --fix && uv run ruff format . && uv run mypy .
 - **Never invent crypto.** Webhook signing is Standard Webhooks via the
   official library (ADR 0003).
 - **One direct `DATABASE_URL`.** Poolers break LISTEN and are out of scope;
-  never add a second DSN. **Two roles, two images:** the role is the image's
-  command, never an env var, and never an `all` mode.
+  never add a second DSN. **The role is the command** (`enqueue`, `deliver`,
+  `setup`), never an env var, and never an `all` mode.
 - **Never log** payloads, destination URLs, headers, or signing secrets.
 - **SQL** is triple-quoted; all database access is asyncpg.
 - **Every delivery path has a test:** retry, backoff, signature, DLQ, replay.
