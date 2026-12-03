@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import time
 from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime, timedelta
 
@@ -56,6 +58,7 @@ def deliverer(
         client=client,
         signer=StandardWebhooksSigner.from_secret(SECRET) if signed else None,
         policy=POLICY,
+        deadline=timedelta(seconds=30),
     )
 
 
@@ -254,6 +257,27 @@ async def test_the_response_body_is_never_read(
     outcome = await deliverer(client).deliver(envelope(), attempt=1)
     assert outcome.disposition is Disposition.delivered
     assert not pulled
+
+
+async def test_a_slow_answer_runs_out_the_deadline(
+    receiver: Receiver,
+) -> None:
+    async def slow(request: httpx2.Request) -> httpx2.Response:
+        await asyncio.sleep(1)
+        return httpx2.Response(200)
+
+    async with httpx2.AsyncClient(transport=httpx2.MockTransport(slow)) as client:
+        started = time.monotonic()
+        outcome = await Deliverer(
+            client=client,
+            signer=None,
+            policy=POLICY,
+            deadline=timedelta(seconds=0.2),
+        ).deliver(envelope(), attempt=1)
+        elapsed = time.monotonic() - started
+    assert outcome.disposition is Disposition.retry
+    assert outcome.reason == Failure.timeout.value
+    assert elapsed < 0.8
 
 
 def test_backoff_is_capped() -> None:

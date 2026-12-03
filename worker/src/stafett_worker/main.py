@@ -58,6 +58,7 @@ def build_deliverer(settings: WorkerSettings, client: httpx2.AsyncClient) -> Del
             max_delay=RETRY_MAX_DELAY,
             multiplier=RETRY_BACKOFF_MULTIPLIER,
         ),
+        deadline=timedelta(seconds=settings.delivery_timeout_seconds),
     )
 
 

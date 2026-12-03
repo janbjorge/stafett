@@ -56,7 +56,12 @@ async def test_a_delivery_logs_no_destination_url(
     async with httpx2.AsyncClient(
         transport=httpx2.MockTransport(lambda _: httpx2.Response(204))
     ) as client:
-        await Deliverer(client=client, signer=None, policy=policy).deliver(
+        await Deliverer(
+            client=client,
+            signer=None,
+            policy=policy,
+            deadline=timedelta(seconds=30),
+        ).deliver(
             DeliveryEnvelope.new(
                 url=f"https://hooks.example.test/{MARKER}",
                 payload="{}",

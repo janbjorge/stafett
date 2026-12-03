@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass
+from datetime import timedelta
 
 import httpx2
 
@@ -28,6 +30,8 @@ class Deliverer:
     # None: signing is off, and the caller's headers go out untouched.
     signer: StandardWebhooksSigner | None
     policy: RetryPolicy
+    # One total budget per attempt; the client's timeouts only bound each read.
+    deadline: timedelta
 
     async def deliver(self, envelope: DeliveryEnvelope, *, attempt: int) -> Outcome:
         """Run one attempt. ``attempt`` is 1-based within the current cycle.
@@ -42,11 +46,14 @@ class Deliverer:
             # Stafett's signature replaces any the caller set (ADR 0003).
             headers |= self.signer.sign_headers(envelope.msg_id, body)
         try:
-            async with self.client.stream(
-                "POST", envelope.url, content=body, headers=headers
-            ) as response:
+            async with (
+                asyncio.timeout(self.deadline.total_seconds()),
+                self.client.stream(
+                    "POST", envelope.url, content=body, headers=headers
+                ) as response,
+            ):
                 status = response.status_code
-        except httpx2.TimeoutException:
+        except httpx2.TimeoutException, TimeoutError:
             return self._failed(Failure.timeout, attempt)
         except httpx2.HTTPError:
             return self._failed(Failure.connect_error, attempt)
