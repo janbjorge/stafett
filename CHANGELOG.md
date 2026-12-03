@@ -1,0 +1,13 @@
+# Changelog
+
+## 0.1.0 (unreleased)
+
+- First release of Stafett: self-hosted webhook delivery on your own Postgres.
+- One image, `ghcr.io/janbjorge/stafett`. Its command picks the role: `enqueue` serves the HTTP API, `deliver` sends the deliveries, `setup` installs schema `stafett`.
+- `POST /enqueue` answers `202` only after the job is committed to Postgres.
+- Deliveries are signed with Standard Webhooks when a signing secret is set.
+- Timeouts, connection errors, `429`, and `5xx` retry with exponential backoff. Any other response outside `2xx`, or a job out of attempts, goes to pgqueuer's dead-letter queue, where you can replay it.
+- Delivery is at-least-once: a job is typically delivered once. Receivers dedupe on `webhook-id`.
+- Five settings: `DATABASE_URL`, `STAFETT_SIGNING_SECRET`, `STAFETT_MAX_DELIVERY_ATTEMPTS`, `STAFETT_DELIVERY_TIMEOUT_SECONDS`, `STAFETT_CONCURRENCY`.
+- Helm chart `stafett-worker` 0.1.0.
+- Docker Compose quickstart in `examples/quickstart`.

@@ -14,11 +14,11 @@
         "repository": {
           "type": "string",
           "minLength": 1,
-          "description": "Prefix of both images: <repository>-enqueue and <repository>-deliver."
+          "description": "The image. Its command picks the role."
         },
         "tag": {
           "type": ["string", "number"],
-          "description": "Tag of both images. Empty: the chart's appVersion."
+          "description": "Tag of the image. Empty: the chart's appVersion."
         },
         "pullPolicy": {
           "enum": ["Always", "IfNotPresent", "Never"]
