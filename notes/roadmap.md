@@ -3,7 +3,7 @@
 **Goal** (from `product-direction.md`): publish the free self-hosted worker,
 then learn within 90 days whether people adopt it. Go: at least 10 reported
 deployments, issues from strangers, and 500 stars. Kill: fold
-`stafett.deliver` into pgqueuer. D8 revisits these numbers.
+`stafett.deliver` into pgqueuer.
 
 This file is the entry point. It says where the work stands, what is next,
 who owns it, and what waits for a decision. It does not repeat the other
@@ -27,14 +27,12 @@ pre-commit runs it when this file changes.
 ## 1. Session handoff (rewrite at the end of every session)
 
 - **Updated:** 2026-12-03.
-- **Stage:** no build work since 2026-11-04 (last commit `0df3aad`, CI
-  green). Code audit done on 2026-12-03: the worker was read in full, the
-  deploy files and the portal by two Opus agents. The main findings were
-  re-checked by hand or by a test run. Direction from jb: cut the code to a
-  core first, then fix what remains. Nothing is
-  ready: every open task waits on a decision, directly or through phase 1.
-- **Next action:** jb answers D1 to D8 (for D6, items B to V). Then the
-  rest of phase 1.
+- **Stage:** phase 0. jb answered D1 to D8 on 2026-12-03; T0.2 is done.
+  The portal is deleted (`ea87399`) and the plan is committed (`d22fd16`).
+  Nothing is pushed.
+- **Next action:** T0.1, the Apache-2.0 `LICENSE`. Then phase 1: `uv run
+  notes/progress.py` lists the ready rows; hand each to a Sonnet worker as
+  section 5 says.
 - **For jb, outside the repo:** the Fly app `stafett` still serves its last
   deploy of stafett.dev, and nothing updates it now. Stop the app, remove
   the repository secret `FLY_API_TOKEN`, and decide on the domain. The
@@ -42,201 +40,14 @@ pre-commit runs it when this file changes.
   credential: revoke it or keep it, then delete `portal/` (only ignored
   local files are left there).
 - **In progress:** none.
-- **Not committed:** T1.1 (85 files deleted, 20 changed; `git status`),
-  this file, `notes/README.md`, and `notes/progress.py`.
+- **Not committed:** none.
 - **Earlier handoff text:** `git show 0df3aad:notes/roadmap.md`. The
   hosted build is frozen at `a576927`.
 
 ## 2. Decisions
 
-Open, waiting for jb:
-
-**D1. License and who can see the code.** `LICENSE` says "all rights
-reserved" (#14), so nobody may legally run the image. Launch waits on
-this. The notes disagree: ADR 0001 and `release-plan.md` propose a public
-repository under Apache-2.0. On 2026-11-03 jb leaned toward a private
-repository with a free-use licence for the image only.
-
-- Public repository, Apache-2.0. Platform teams can read what they run,
-  and strangers can star and file issues. Cost: anyone may fork, and a
-  later paid feature needs its own private package. The git history holds
-  hosted-era pricing, legal drafts, and competitor notes (`a576927`).
-- Private repository, public image and chart, short free-use licence. Cost:
-  the quickstart needs standalone files, and the validation gate cannot be
-  measured as written: no stars, no public issues.
-
-With the site deleted, the docs are readable only in the repository.
-
-I recommend: public, Apache-2.0, as a new repository with one fresh first
-commit. This repository stays private as the archive.
-
-**D2. How deployments are counted.** The worker sends nothing home (ADR
-0001 rule 4). We learn of a deployment only when someone tells us.
-
-- A pinned GitHub Discussion ("Running Stafett? Say hello"), plus the ghcr
-  pull count as a rough signal. Needs a public repository.
-- A short form on a website. Cost: the site is deleted, and a form
-  collects personal data.
-
-I recommend: the Discussion plus pull counts, read once a week (section 6).
-
-**D3. pgqueuer 2.x before the first release.** The worker is locked to
-pgqueuer 1.6.0 (`worker/uv.lock:440`). pgqueuer is at 2.2.0. Notes from the
-pgqueuer work say the November connection-failure fixes (#1120 health
-check, #1169 poll retry) are in 2.x; T2.4 checks this. An upgrade after
-launch makes every early user run `setup` again.
-
-I recommend: upgrade now, after the cuts (T2.4, T2.5). Nobody runs Stafett yet, so a schema
-change costs nothing today.
-
-**D4. Managed Postgres tests.** The old next action was a test on
-Supabase, Neon, and RDS. That needs accounts in jb's name and may cost
-money.
-
-- Test all three before launch.
-- Launch on self-run Postgres 14 to 18. Test the managed Postgres jb
-  already has access to, if any. The docs list the others as untested.
-
-I recommend: the second. It does not block launch, and the first users
-show which providers matter.
-
-**D5. Old branches.** Three local and five remote branches besides `main`.
-Six hold nothing that `main` lacks. `main-d11` and
-`origin/worktree-joyful-questing-volcano` hold one hosted-era commit each
-(August 2026).
-
-I recommend: delete all of them, local and remote. The hosted build stays
-readable at `a576927`.
-
-**D6. The core.** The code is far larger than the product. The worker,
-which is the product, has 1,261 source lines. The portal had about 5,300 source
-and 4,900 test lines; it is deleted (A). Every endpoint we ship is a contract that needs a new version
-to break (ADR 0004). So launch with less and add later.
-
-The proposed core: `POST /enqueue` (raw body, `Stafett-Url`,
-`Stafett-Header-*`, `Stafett-Dedupe-Key`), signed delivery with retries
-and the dead-letter queue, `setup`, replay and inspection with `pgq`, one
-image, one Helm chart, one quickstart Compose file, and the docs in the repository.
-
-Cut list. Each cut is its own commit, and git keeps the old code. Veto any
-single item:
-
-- **A.** Decided 2026-12-03: the whole portal dies, the site included
-  (T1.1).
-- **B.** `GET /jobs/{id}` and `DELETE /jobs/{id}`. `pgq` already shows
-  and cancels jobs. This removes a hand-written status query and one
-  confirmed bug (an id past 64 bits answers 503 "database unavailable").
-- **C.** `Stafett-Delay-Seconds`. It is scheduling, not delivery. This
-  removes two confirmed bugs: a large value answers 503 or 500, not 422.
-- **D.** `STAFETT_BLOCK_PRIVATE_URLS`. It is off by default. It checks DNS,
-  then the HTTP client looks the name up again, so a host that changes its
-  answer in between gets through. An egress NetworkPolicy does this job.
-- **E.** The deliver role's HTTP server. It exists only for a health check.
-  If the process exits when delivery stops, Kubernetes or Compose restarts
-  it. This also fixes the lost-connection bug.
-- **F.** The auth placeholder in the API (`current_caller`).
-- **G.** The plain Kubernetes manifest and its drift check. `helm template`
-  gives plain YAML.
-- **H.** Done with A: the root `docker-compose.yml` ran the portal.
-- **I.** The chart's inline-secret mode (`templates/secret.yaml`, the
-  checksum annotation). The docs already say to create the Secret yourself.
-  Inline mode puts the database password in Helm values and release
-  history, and an unsalted hash of it in pod annotations. CI never renders
-  it.
-- **J.** The `uvicorn[standard]` extras. They pull `watchfiles`,
-  `websockets`, `python-dotenv`, and `pyyaml` (`worker/uv.lock:585-941`),
-  which the worker never uses. Needs a re-lock, so a network call.
-- **K.** Three of the 11 settings: `STAFETT_RETRY_INITIAL_DELAY_SECONDS`,
-  `STAFETT_RETRY_BACKOFF_MULTIPLIER`, `STAFETT_HOST`, and the check that
-  orders the retry delays (`settings.py:94`).
-- **L.** Pre-launch history: the chart 0.1.x upgrade note
-  (`docs/deployment.md:201`) and the envelope v1/v2 text
-  (`envelope.py:8`). Nothing was ever published.
-- **M.** The 51-row old-ADR number table in `notes/decisions/README.md`,
-  and `notes/README.md`, which repeats AGENTS.md "Start here". Git keeps
-  both.
-- **N.** ADR 0006 (Postgres hygiene) and its AGENTS.md line. After B,
-  Stafett owns no tables and runs one query of its own (`schema.py:39`).
-
-- **O.** The second image. `--target enqueue` and `--target deliver` differ
-  only in `CMD` (`deploy/Dockerfile:52-57`). Ship one image,
-  `ghcr.io/janbjorge/stafett`, with the commands `enqueue`, `deliver`, and
-  `setup`. Two images replaced `STAFETT_ROLE` because an environment
-  variable hid which role ran (`2930ab5`); a command shows in `docker ps`
-  and in the pod spec too. One image halves what is published, made public,
-  documented, and counted for D2. Amends ADR 0001 rule 1 and two AGENTS.md
-  lines.
-- **P.** Three more settings: `STAFETT_PORT` (the chart already forbids
-  changing it: `values.yaml`, "the probes expect port 8000"),
-  `STAFETT_DELIVERY_CONNECT_TIMEOUT_SECONDS` (T2.9's total deadline covers
-  it), and `STAFETT_RETRY_MAX_DELAY_SECONDS` (a constant). With D and K,
-  five remain: `DATABASE_URL`, `STAFETT_SIGNING_SECRET`,
-  `STAFETT_CONCURRENCY`, `STAFETT_DELIVERY_TIMEOUT_SECONDS`,
-  `STAFETT_MAX_DELIVERY_ATTEMPTS`.
-- **Q.** The `orjson` dependency. It has one use (`envelope.py:62`), and
-  `pydantic_core.from_json` does the same. Amends ADR 0007 rule 13. Needs a
-  re-lock.
-- **R.** The chart values `enqueue.service.type` and `enqueue.service.port`.
-  The Service is always ClusterIP on 8000, which replaces T2.11.
-- **S.** Docs from 8 pages to 4: `getting-started.md`; `reference.md` (the
-  API, configuration, and how retries work); `deployment.md`;
-  `operations.md` (with troubleshooting). `when-not-to-use.md` becomes a
-  README section. T5.1 to T5.4 do it, one page per commit.
-- **T.** A smaller first release. On a tag: build the image for amd64 and
-  arm64 with SBOM and provenance, push it and the chart to ghcr, draft a
-  GitHub release; the version check is a step there. Parked until a go:
-  cosign and the Trivy gate (T3.8), Dependabot (T3.4), Artifact Hub (T6.3), the kind CI
-  test (T3.1; T6.2 installs on kind by hand), and `edge` images on every
-  push.
-- **U.** `notes/release-plan.md` (128 lines) shrinks to coordinates, tags,
-  and the chart-version rule; its copy of D1, its supply-chain list, and its
-  order of work repeat this file. The superseded ADR 0008 file goes; git
-  keeps it at `0df3aad`.
-- **V.** `.gitignore`: 225 lines of a generic Python template (Django,
-  Flask, Celery, SageMath, Spyder). Keep what this repository produces.
-
-Checked and kept: the header guard (`headers.py`); the envelope version
-(`envelope.py:3-5`: replicas of two versions share one queue during an
-upgrade); `values.schema.json` (it refuses a misspelt value); the
-privileges and coexistence Postgres tests (they back claims in the docs);
-optional signing; the dedupe key.
-
-I recommend: B to G and I to V. Keep optional signing (decided 2026-11-03) and the
-dedupe key, which goes straight to pgqueuer.
-
-**D7. What launches beyond the core.** A market review on 2026-12-03 (a
-sub-agent reading competitors' READMEs, pricing pages, and issue threads; no
-buyer interviews) found one clear gap: enqueue in the same transaction as
-the app's own write, then signed HTTP delivery. Convoy's blog tells its
-users to build an outbox table and a relay in front of its API
-(https://www.getconvoy.io/blog/webhooks-with-transactional-outbox). Without
-it, Stafett's lead over Svix's open-source server is that it needs no Redis.
-Three parked items are candidates; take any:
-
-- **a.** In-transaction enqueue, and lead the launch with it: a
-  `stafett.enqueue(...)` SQL function that `setup` installs, or a documented
-  pgqueuer recipe for Python. Needs an ADR 0001 amendment and a way to mint
-  the message id in SQL. Effort not estimated.
-- **b.** `pgq web` in the image, behind required basic auth. Every peer
-  ships a UI, and a dead job's reason is only in SQL today (`docs/operations.md:50`).
-- **c.** Opt-in shared-token auth on `POST /enqueue`, off by default (ADR
-  0004). Every peer's API takes a token. That buyers reject an API without
-  one is the reviewer's guess.
-
-The reviewer recommends all three before launch. I recommend a, as the
-pgqueuer recipe, which also starts the kill path on day one; b and c stay
-parked until users ask, because D6 is about a small core.
-
-**D8. The go and kill numbers.** `product-direction.md` asks for 500 stars
-in 90 days. Per the market review (not re-checked), total stars of peers,
-an upper bound on their first 90 days: Spooled 86, WebhookX 301 over about
-29 months, Outpost 1,097 with a company behind it.
-
-I recommend: 10 reported deployments stays the main signal; issues from
-strangers becomes a number, 5; stars become a secondary signal near 150.
-Add a fold signal: if most requests ask for portals, tenants, or fan-out,
-users want Svix or Outpost. These numbers are judgement, not data. The
-answer updates `product-direction.md`.
+Open, waiting for jb: none. The reasoning behind D1 to D8 is in
+`git show d22fd16:notes/roadmap.md`.
 
 Decided:
 
@@ -249,6 +60,14 @@ Decided:
 | 2026-11-03 | Focus is the free self-hosted worker; the portal and dashboard are paused |
 | 2026-11-03 | One image per role: `stafett-enqueue`, `stafett-deliver` (ADR 0001) |
 | 2026-12-03 | D6-A, D6-H: the portal dies, the stafett.dev site included. Its code is at `0df3aad` (jb) |
+| 2026-12-03 | D1: Apache-2.0, published as a new public repository from one fresh commit; this repository stays private as the archive (jb) |
+| 2026-12-03 | D2: deployments are counted from a pinned GitHub Discussion plus ghcr pull counts, read weekly (jb) |
+| 2026-12-03 | D3: upgrade pgqueuer to 2.2.x after the cuts (T2.4, T2.5) (jb) |
+| 2026-12-03 | D4: no managed Postgres blocks launch; test one jb already has access to, if any; the docs list the rest as untested (jb) |
+| 2026-12-03 | D5: delete every branch but `main`; done in T0.2 (jb) |
+| 2026-12-03 | D6: the cut list B to V is accepted in full (rows tagged D6-B to D6-V); optional signing and the dedupe key stay (jb) |
+| 2026-12-03 | D7: beyond the core, only in-transaction enqueue as a documented pgqueuer recipe for Python (T5.8); `pgq web` and token auth stay parked (jb) |
+| 2026-12-03 | D8: the gate stays as `product-direction.md` has it: 10 reported deployments, issues from strangers, 500 stars (jb) |
 
 ## 3. Tasks
 
@@ -265,7 +84,7 @@ hand or by a test run; the rest are from reading code.
 | ID | Task | Needs | Done when | Status | Owner | Files |
 |---|---|---|---|---|---|---|
 | T0.1 | `LICENSE` and ADR 0001 rule 9 follow D1; close #14 | D1 | `LICENSE` matches D1; ADR amendment appended | todo | jb, main session | `LICENSE`, ADR 0001 |
-| T0.2 | Delete the old branches | D5 | `git branch -a` shows only `main` | todo | main session | |
+| T0.2 | Delete the old branches | D5 | `git branch -a` shows only `main` | done | main session | |
 
 **Gate:** D1 to D6 answered.
 
@@ -279,7 +98,7 @@ goes on.
 
 | ID | Task | Needs | Done when | Status | Owner | Files |
 |---|---|---|---|---|---|---|
-| T1.1 | Delete the portal and the site (D6-A): `portal/`, `deploy/fly.toml`, the root `docker-compose.yml`, the portal stages of `deploy/Dockerfile`, the portal and Fly jobs in CI, the portal pre-commit hooks. Docs link to each other with relative links and install the chart from a checkout. ADR 0007 amended, ADR 0008 superseded | D6-A | Both images build; CI and pre-commit YAML parse; `helm lint --strict` passes; `rg -i 'portal\|fly' .github deploy docs` finds nothing | done: not committed | main session | |
+| T1.1 | Delete the portal and the site (D6-A): `portal/`, `deploy/fly.toml`, the root `docker-compose.yml`, the portal stages of `deploy/Dockerfile`, the portal and Fly jobs in CI, the portal pre-commit hooks. Docs link to each other with relative links and install the chart from a checkout. ADR 0007 amended, ADR 0008 superseded | D6-A | Both images build; CI and pre-commit YAML parse; `helm lint --strict` passes; `rg -i 'portal\|fly' .github deploy docs` finds nothing | done: ea87399 | main session | |
 | T1.2 | Delete the plain manifest and its drift check (D6-G): `examples/kubernetes/stafett-worker.yaml`, `deploy/helm/check_manifest.py`, the CI step "Chart defaults match the plain manifest", its `.dockerignore` line, the "Plain Kubernetes manifest" section of `docs/deployment.md` | D6-G | `rg -l 'check_manifest\|kubernetes/stafett-worker' .github deploy docs examples .dockerignore` finds nothing | todo | Sonnet | `examples/kubernetes/stafett-worker.yaml`, `deploy/helm/check_manifest.py`, `.github/workflows/ci.yml`, `.dockerignore`, `docs/deployment.md` |
 | T1.3 | Delete `GET /jobs/{id}` and `DELETE /jobs/{id}` (D6-B): the routes and `JobStatusResponse` in `api.py`, the status and cancel SQL (`jobs.py:111-205`), their tests. Getting-started step 3 checks the receiver's log instead. ADR 0004 amended | D6-B | `rg '/jobs\|JobStatusResponse\|cancel_job' worker docs` finds nothing; `uv run pytest tests/test_api_pg.py tests/test_end_to_end_pg.py -q` passes | todo | Sonnet | `src/api.py`, `src/jobs.py`, `src/main.py`, `tests/conftest.py`, `tests/test_api_pg.py`, `tests/test_end_to_end_pg.py`, `docs/api-reference.md`, `docs/getting-started.md`, `docs/how-it-works.md`, `docs/operations.md`, ADR 0004 |
 | T1.4 | Delete `Stafett-Delay-Seconds` (D6-C): the header in `api.py`, its use in `jobs.py`, the tests, the docs. ADR 0004 and ADR 0006 amended | D6-C, T1.3 | `rg -i 'delay-seconds' worker docs` finds nothing; `test_api_pg.py` and `test_end_to_end_pg.py` pass | todo | Sonnet | `src/api.py`, `src/jobs.py`, `tests/test_api_pg.py`, `tests/test_end_to_end_pg.py`, `docs/api-reference.md`, `docs/configuration.md`, ADR 0004, ADR 0006 |
@@ -337,14 +156,14 @@ The quickstart survives a Postgres restart with no manual step.
 
 | ID | Task | Needs | Done when | Status | Owner | Files |
 |---|---|---|---|---|---|---|
-| T3.1 | CI job: install the chart on kind under the `restricted` Pod Security Standard; enqueue, verified delivery, upgrade with `--reset-then-reuse-values`, uninstall. Parked if D6-T holds | phase 2 | The CI job is green | todo | Sonnet | `.github/workflows/ci.yml` |
+| T3.1 | CI job: install the chart on kind under the `restricted` Pod Security Standard; enqueue, verified delivery, upgrade with `--reset-then-reuse-values`, uninstall. Parked if D6-T holds | phase 2 | The CI job is green | dropped: parked until a go (D6-T) | Sonnet | `.github/workflows/ci.yml` |
 | T3.2 | `Chart.yaml` `version` and `appVersion` become 0.1.0, not 0.3.1 and `edge` (nothing was published); `CHANGELOG.md` with a 0.1.0 section | phase 1 | `rg edge deploy/helm/stafett-worker/Chart.yaml` finds nothing; `test -s CHANGELOG.md` | todo | Sonnet | `Chart.yaml`, `CHANGELOG.md` (new) |
 | T3.3 | CI step: the versions in `worker/pyproject.toml`, `stafett_worker.__version__`, and `Chart.yaml` (`version`, `appVersion`) agree | T3.2 | The step's command fails on a planted mismatch and passes without it | todo | Sonnet | `.github/workflows/ci.yml` |
-| T3.4 | Dependabot or Renovate for base images, `uv.lock`, and Actions. Parked if D6-T holds | D1 | First update PR opens | todo | Sonnet | `.github/dependabot.yml` (new) |
+| T3.4 | Dependabot or Renovate for base images, `uv.lock`, and Actions. Parked if D6-T holds | D1 | First update PR opens | dropped: parked until a go (D6-T) | Sonnet | `.github/dependabot.yml` (new) |
 | T3.5 | Base images pinned by digest; `USER 10001`, not `USER app` | T1.13 | `rg -c '@sha256:' deploy/Dockerfile` prints 2 | todo | Sonnet | `deploy/Dockerfile` |
 | T3.6 | CI runs the image with `--read-only --cap-drop ALL` in its smoke steps | T3.5, T3.3 | CI's image job is green | todo | Sonnet | `.github/workflows/ci.yml` |
 | T3.7 | Release workflow draft. On a `v*` tag: check the versions against the tag; build `linux/amd64` and `linux/arm64` with SBOM and provenance; push `ghcr.io/janbjorge/stafett:X.Y.Z` and `latest`; `helm push` to `oci://ghcr.io/janbjorge/charts`; draft a GitHub release from the CHANGELOG section | D1, T3.6 | jb reviewed the draft; `docker buildx build --platform linux/amd64,linux/arm64 -f deploy/Dockerfile .` builds | todo | Sonnet | `.github/workflows/release.yml` (new) |
-| T3.8 | cosign signing and a Trivy gate in the release workflow. Parked if D6-T holds | T3.7 | jb reviewed the draft | todo | Sonnet | `.github/workflows/release.yml` |
+| T3.8 | cosign signing and a Trivy gate in the release workflow. Parked if D6-T holds | T3.7 | jb reviewed the draft | dropped: parked until a go (D6-T) | Sonnet | `.github/workflows/release.yml` |
 
 **Gate:** jb approved the T3.7 draft. T3.1 is green, unless D6-T parked it.
 
@@ -352,7 +171,7 @@ The quickstart survives a Postgres restart with no manual step.
 
 | ID | Task | Needs | Done when | Status | Owner | Files |
 |---|---|---|---|---|---|---|
-| T4.1 | Run setup, enqueue, verified delivery, and a restart on each managed Postgres D4 names, over a direct connection | D4, phase 2 | One line per provider in `docs/deployment.md`: works, or the limit | todo | main session | |
+| T4.1 | Run setup, enqueue, verified delivery, and a restart on a managed Postgres jb already has access to, if any, over a direct connection (D4). It does not block launch | phase 2 | One line per provider in `docs/deployment.md`: works, or the limit | todo | main session | |
 
 ### Phase 5: docs
 
@@ -366,7 +185,8 @@ Docs go to 4 pages (D6-S), one page per commit.
 | T5.4 | `when-not-to-use.md` becomes a README section | T5.3 | `rg --files docs` lists 4 files | todo | Sonnet | `docs/when-not-to-use.md`, `README.md`, `docs/*.md` |
 | T5.5 | Docs say that `pgq requeue` fails while an active job holds the same dedupe key. The dead-job reason query is already in `docs/operations.md:50` | T5.3 | `rg -q 'requeue.*dedupe\|dedupe.*requeue' docs` passes | todo | Sonnet | `docs/operations.md` |
 | T5.6 | Docs use the published coordinates. Today `docs/deployment.md:33` and the chart README install an image that is not published | T6.1 | `rg 'build:' examples/quickstart` finds nothing | todo | Sonnet | `examples/quickstart/docker-compose.yml`, `docs/*.md`, chart `README.md` |
-| T5.7 | If D1 is public: `SECURITY.md` that points to GitHub's private vulnerability reporting | D1 | `test -s SECURITY.md` | todo | Sonnet | `SECURITY.md` (new) |
+| T5.7 | `SECURITY.md` that points to GitHub's private vulnerability reporting | phase 1 | `test -s SECURITY.md` | todo | Sonnet | `SECURITY.md` (new) |
+| T5.8 | In-transaction enqueue recipe (D7): a section of `docs/reference.md` shows a Python app enqueueing a delivery with pgqueuer's `Queries.enqueue` inside its own transaction (schema `stafett`, the v3 envelope, a `uuid7` `msg_id`). ADR 0001 amended: Python apps get transactional enqueue | T2.5, T5.2 | `uv run pytest tests/test_recipe_pg.py -q` passes: the snippet enqueues in a transaction and the deliver role delivers it | todo | Sonnet | `docs/reference.md`, `tests/test_recipe_pg.py` (new), ADR 0001 |
 
 **Gate:** `docs/getting-started.md` runs as written against the published
 image (T6.2).
@@ -377,10 +197,12 @@ Every step here is visible outside. jb approves each one.
 
 | ID | Task | Needs | Done when | Status | Owner | Files |
 |---|---|---|---|---|---|---|
-| T6.1 | Tag `v0.1.0`; publish the image and the chart; set the ghcr packages public | phase 2, phase 3, D7 | `docker pull` of the published image works without login | todo | jb | |
+| T6.1 | Tag `v0.1.0`; publish the image and the chart; set the ghcr packages public | phase 2, phase 3, T5.8, T6.5 | `docker pull` of the published image works without login | todo | jb | |
 | T6.2 | Install from the published artifacts on a clean machine: Compose and kind | T6.1 | Verified delivery on both | todo | main session | |
-| T6.3 | List the chart on Artifact Hub. Parked if D6-T holds | T6.1 | The listing is live | todo | jb | |
-| T6.4 | Announcement drafts: pgqueuer README and docs, Show HN, r/PostgreSQL, r/selfhosted | T6.2 | jb posted them | todo | main session drafts, jb posts | |
+| T6.3 | List the chart on Artifact Hub. Parked if D6-T holds | T6.1 | The listing is live | dropped: parked until a go (D6-T) | jb | |
+| T6.4 | Announcement drafts, leading with in-transaction enqueue (D7): pgqueuer README and docs, Show HN, r/PostgreSQL, r/selfhosted | T6.2 | jb posted them | todo | main session drafts, jb posts | |
+| T6.5 | Move to the new public repository (D1). The main session drafts what is exported (the tree without `notes/`, one fresh commit), where `notes/` lives afterwards, and what CI needs there; jb approves and creates the repository; the main session pushes the first commit | phase 2, phase 3 | The new repository has one commit and its CI is green | todo | main session drafts, jb approves | |
+| T6.6 | Pin a GitHub Discussion, "Running Stafett? Say hello" (D2) | T6.5 | The Discussion is pinned | todo | jb | |
 
 **Gate:** T6.2 passes.
 
@@ -388,7 +210,7 @@ Every step here is visible outside. jb approves each one.
 
 | ID | Task | Needs | Done when | Status | Owner | Files |
 |---|---|---|---|---|---|---|
-| T7.1 | Add one row a week to section 6 | T6.4, D2 | 13 rows | todo | main session | |
+| T7.1 | Add one row a week to section 6 | T6.4, T6.6 | 13 rows | todo | main session | |
 | T7.2 | Go or kill | T7.1, D8 | Decision written in section 2 | todo | jb | |
 
 ### Parked until a go in T7.2
@@ -396,7 +218,8 @@ Every step here is visible outside. jb approves each one.
 Opt-in API authentication (ADR 0004). SQL enqueue. Dashboard and portal
 accounts. License keys, usage reporting, billing. `pgq web` in the image
 (needs pgqueuer's `web` extra). Anything cut in phase 1 that users ask for.
-D7 may move three of these into launch.
+From D6-T: cosign signing and the Trivy gate (T3.8), Dependabot (T3.4),
+Artifact Hub (T6.3), the kind CI test (T3.1), `edge` images on every push.
 
 ## 4. Rules for every worker
 
@@ -519,10 +342,10 @@ One row a week from launch (T7.1). The gate is in `product-direction.md`.
 | 2026-10-26 | Worker image in CI, quickstart Compose, Kubernetes manifest, Helm chart | `5ec80be` to `c8a65d7` |
 | 2026-11-03 | Raw-body enqueue, optional signing, one image per role, chart tested on k3s, site on Fly with docs and `/charts` | `3d0864a`, `8b4228f`, `2930ab5`, `a538df7`, `9c2f427` |
 | 2026-11-04 | Docs corrected against the worker; Postgres 14 or later | `67977a2`, `4ba9140` |
-| 2026-12-03 | Portal and site deleted (T1.1): 85 files removed, both images still build | not committed |
+| 2026-12-03 | Portal and site deleted (T1.1): 85 files removed, both images still build | `ea87399` |
 
 ## 10. Session log
 
 | Date | Session did | Left open |
 |---|---|---|
-| 2026-12-03 | Read notes, ADR 0001, git log, issues, and rekal after four quiet weeks. Rewrote this file as the master plan. Code audit: worker read in full, deploy and portal by two Opus agents, main findings re-checked; cut list D6 and phases 1 and 2 written from it. jb: the portal dies; T1.1 done, not committed. Market review by a sub-agent, written up as D7 and D8. `notes/progress.py` adopted from lazyFPL; readiness now comes from "Needs". Tasks split into one-commit Sonnet rows with a "Files" column | D1 to D5, D6 B to V, D7, D8, Fly and Logfire cleanup |
+| 2026-12-03 | Read notes, ADR 0001, git log, issues, and rekal after four quiet weeks. Rewrote this file as the master plan. Code audit: worker read in full, deploy and portal by two Opus agents, main findings re-checked; cut list D6 and phases 1 and 2 written from it. jb: the portal dies; T1.1 done, not committed. Market review by a sub-agent, written up as D7 and D8. `notes/progress.py` adopted from lazyFPL; readiness now comes from "Needs". Tasks split into one-commit Sonnet rows with a "Files" column jb answered D1 to D8, as recommended except D8 (keep 500 stars). Committed `ea87399` (T1.1) and `d22fd16` (plan). T0.2 done | T0.1, Fly and Logfire cleanup |
