@@ -6,6 +6,7 @@ response leaves. Every other answer means nothing was queued.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
 from typing import Annotated, cast
@@ -28,6 +29,7 @@ MAX_URL_LENGTH = 2048
 MAX_HEADER_COUNT = 50
 MAX_HEADER_VALUE_LENGTH = 4096
 MAX_DEDUPE_KEY_LENGTH = 256
+HEALTH_TIMEOUT_SECONDS = 2
 
 # What the database can throw at a write or a read when it is unreachable or
 # the commit fails. Each one means the job was not queued.
@@ -194,7 +196,16 @@ health_router = APIRouter()
 
 
 @health_router.get("/healthz", include_in_schema=False)
-async def healthz() -> HealthResponse:
+async def healthz(store: StoreDependency) -> HealthResponse:
+    try:
+        async with asyncio.timeout(HEALTH_TIMEOUT_SECONDS):
+            await store.pool.fetchval(
+                """
+                SELECT 1
+                """
+            )
+    except DATABASE_ERRORS as exc:
+        raise HTTPException(status_code=503, detail="database unavailable") from exc
     return HealthResponse(status="ok", version=__version__)
 
 

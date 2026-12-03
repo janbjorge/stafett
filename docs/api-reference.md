@@ -75,6 +75,8 @@ queued. Call enqueue after your commit and retry it until you get `202` or
 {"status": "ok", "version": "0.1.0"}
 ```
 
+It runs a query on the database. If the database cannot be reached within 2 seconds, it answers `503`.
+
 Served by `enqueue` only. `deliver` has no HTTP endpoint.
 
 ## The delivery request

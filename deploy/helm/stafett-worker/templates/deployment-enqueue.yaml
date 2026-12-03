@@ -30,7 +30,7 @@ spec:
           readinessProbe:
             httpGet: {path: /healthz, port: http}
           livenessProbe:
-            httpGet: {path: /healthz, port: http}
+            tcpSocket: {port: 8000}
           securityContext:
             {{- include "stafett-worker.containerSecurityContext" . | nindent 12 }}
           resources:

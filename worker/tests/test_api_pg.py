@@ -160,6 +160,18 @@ async def test_a_live_dedupe_key_answers_409(api: httpx2.AsyncClient, dsn: str) 
     assert len(await committed_rows(dsn)) == 1
 
 
+async def test_healthz_answers_503_when_the_database_is_gone(
+    api: httpx2.AsyncClient, pool: asyncpg.Pool
+) -> None:
+    assert (await api.get("/healthz")).status_code == 200
+
+    await pool.close()
+    response = await api.get("/healthz")
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "database unavailable"}
+
+
 def h(name: str, value: str) -> tuple[bytes, bytes]:
     # Raw bytes, so the client sends what a careless caller would.
     return name.encode(), value.encode()
