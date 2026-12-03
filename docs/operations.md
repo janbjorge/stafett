@@ -62,8 +62,8 @@ URL, headers, and payload, and keep it internal.
                                                       within 5 seconds
 ```
 
-A replay gives the job a fresh retry budget. The receiver sees the same `webhook-id` as before, and the attempt count
-keeps climbing across replays.
+A replay gives the job a fresh retry budget. The receiver sees the same
+`webhook-id` as before, and the attempt count keeps climbing across replays.
 
 A replay can fail with a unique-key error if the job had a
 `Stafett-Dedupe-Key` and a newer job with the same key is queued or in
