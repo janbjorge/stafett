@@ -62,13 +62,13 @@ docker push <registry>/stafett:edge
 
 For a local kind cluster, load it instead: `kind load docker-image <image>`.
 
-It runs as a non-root user (uid 10001) and write nothing to disk, so they
-work with a read-only root filesystem; the chart sets one.
+It runs as a non-root user (uid 10001) and writes nothing to disk, so it
+works with a read-only root filesystem; the chart sets one.
 The command picks the role:
 
 | Command | Does |
 |---|---|
-| `<image> enqueue` | The HTTP API: `POST /enqueue` and the job routes. |
+| `<image> enqueue` | The HTTP API: `POST /enqueue` and `GET /healthz`. |
 | `<image> deliver` | The delivery loop: signs and sends each job, with retries. |
 | `<image> setup` | Installs or upgrades schema `stafett`, then exits. Safe to run again and from several pods at once. |
 

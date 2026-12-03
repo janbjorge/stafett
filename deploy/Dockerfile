@@ -3,7 +3,8 @@
 #
 # Keep the uv and python bases on the same Python and Debian release: the venv
 # built in one runs on the interpreter of the other.
-FROM ghcr.io/astral-sh/uv:0.12.3-python3.14-trixie-slim AS uv
+# A tag bump changes the tag and the digest together.
+FROM ghcr.io/astral-sh/uv:0.12.3-python3.14-trixie-slim@sha256:93035a1ae478ef905cc75b107bfe1fde62cdebf5b1996206dd4e5089a9f0a6d3 AS uv
 
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
@@ -28,7 +29,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # PYTHONSAFEPATH keeps cwd off sys.path, so a writable working directory can
 # never shadow an import. /app stays root-owned: the app user reads its code,
 # never rewrites it. Pair with a read-only root filesystem.
-FROM python:3.14.7-slim-trixie AS base
+FROM python:3.14.7-slim-trixie@sha256:51dafde81dbdb6ebde285137a295cf18a47ca95234fe388a343719cb97305b3d AS base
 
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONPATH=/app/src \
@@ -47,6 +48,6 @@ EXPOSE 8000
 FROM base
 COPY --from=worker-build /app/.venv /app/.venv
 COPY worker/src /app/src
-USER app
+USER 10001
 ENTRYPOINT ["python", "-m", "stafett_worker.main"]
 
