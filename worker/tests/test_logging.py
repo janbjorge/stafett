@@ -27,6 +27,20 @@ def restore_logging() -> Iterator[None]:
     httpx2_logger.setLevel(levels[1])
 
 
+def test_extra_fields_follow_the_message(monkeypatch: pytest.MonkeyPatch) -> None:
+    root = logging.getLogger()
+    monkeypatch.setattr(root, "handlers", [])  # basicConfig is a no-op with handlers
+    monkeypatch.setattr(root, "level", root.level)
+    configure_logging()
+    formatter = root.handlers[0].formatter
+    assert formatter is not None
+    record = logging.LogRecord("t", logging.INFO, "f.py", 1, "attempt", None, None)
+    record.job_id = 42
+    line = formatter.format(record)
+    assert "job_id=42" in line
+    assert line.count("=") == 1
+
+
 @pytest.mark.usefixtures("restore_logging")
 async def test_a_delivery_logs_no_destination_url(
     caplog: pytest.LogCaptureFixture,

@@ -125,8 +125,20 @@ async def run_deliver(settings: WorkerSettings) -> None:
 USAGE = "usage: python -m stafett_worker.main {enqueue,deliver,setup}"
 
 
+_STANDARD_ATTRS = frozenset(logging.makeLogRecord({}).__dict__) | {"message", "asctime"}
+
+
+class _ExtraFormatter(logging.Formatter):
+    def format(self, record: logging.LogRecord) -> str:
+        line = super().format(record)
+        extra = {k: v for k, v in record.__dict__.items() if k not in _STANDARD_ATTRS}
+        return " ".join([line, *(f"{k}={v}" for k, v in extra.items())])
+
+
 def configure_logging() -> None:
-    logging.basicConfig(level=logging.INFO)
+    handler = logging.StreamHandler()
+    handler.setFormatter(_ExtraFormatter(logging.BASIC_FORMAT))
+    logging.basicConfig(level=logging.INFO, handlers=[handler])
     # httpx2 logs every request URL at INFO.
     logging.getLogger("httpx2").setLevel(logging.WARNING)
 
