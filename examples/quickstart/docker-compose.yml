@@ -8,21 +8,10 @@
 # The receiver logs each verified delivery:
 #   docker compose -f examples/quickstart/docker-compose.yml logs receiver
 
-# One image per role, built from this repository: they are not published
-# yet. setup runs in either.
-x-enqueue: &enqueue
-  build:
-    context: ../..
-    dockerfile: deploy/Dockerfile
-    target: enqueue
-  image: stafett-enqueue:quickstart
-
-x-deliver: &deliver
-  build:
-    context: ../..
-    dockerfile: deploy/Dockerfile
-    target: deliver
-  image: stafett-deliver:quickstart
+# One image, built once by setup from this repository (not published yet).
+# The command picks the role.
+x-image: &image
+  image: stafett:quickstart
 
 x-database: &database
   DATABASE_URL: postgresql://stafett:stafett@db:5432/stafett
@@ -47,7 +36,10 @@ services:
 
   # Installs the schema once, and again after each upgrade (ADR 0004).
   setup:
-    <<: *enqueue
+    <<: *image
+    build:
+      context: ../..
+      dockerfile: deploy/Dockerfile
     command: ["setup"]
     environment: *database
     depends_on:
@@ -55,7 +47,8 @@ services:
         condition: service_healthy
 
   enqueue:
-    <<: *enqueue
+    <<: *image
+    command: ["enqueue"]
     environment: *database
     # Loopback only: the API has no auth (ADR 0004).
     ports:
@@ -65,7 +58,8 @@ services:
         condition: service_completed_successfully
 
   deliver:
-    <<: *deliver
+    <<: *image
+    command: ["deliver"]
     # Exits when it loses Postgres; restart reconnects.
     restart: unless-stopped
     environment:
@@ -74,9 +68,9 @@ services:
       setup:
         condition: service_completed_successfully
 
-  # Reuses the deliver image for its Python and the standardwebhooks library.
+  # Reuses the image for its Python and the standardwebhooks library.
   receiver:
-    <<: *deliver
+    <<: *image
     entrypoint: ["python", "/receiver/receiver.py"]
     environment: *secret
     volumes:

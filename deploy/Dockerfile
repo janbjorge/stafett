@@ -1,5 +1,5 @@
 # Build context is the repo root (see examples/quickstart/docker-compose.yml).
-# Two images, one per role: `--target enqueue` and `--target deliver`.
+# One image. The command picks the role: enqueue, deliver, or setup.
 #
 # Keep the uv and python bases on the same Python and Debian release: the venv
 # built in one runs on the interpreter of the other.
@@ -40,18 +40,12 @@ RUN useradd --uid 10001 --user-group --no-create-home --shell /usr/sbin/nologin 
 EXPOSE 8000
 
 
-# One image per role, differing only in CMD, so they share every layer and
-# one tag. No console script since the project is not installed.
-# `docker run <image> setup` installs the schema in either (ADR 0004).
-FROM base AS worker
+# No role CMD: with no command the image prints the usage line and exits
+# non-zero. No console script since the project is not installed.
+# `docker run <image> setup` installs the schema (ADR 0004).
+FROM base
 COPY --from=worker-build /app/.venv /app/.venv
 COPY worker/src /app/src
 USER app
 ENTRYPOINT ["python", "-m", "stafett_worker.main"]
-
-FROM worker AS enqueue
-CMD ["enqueue"]
-
-FROM worker AS deliver
-CMD ["deliver"]
 

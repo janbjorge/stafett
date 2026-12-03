@@ -2,21 +2,8 @@
 
 from __future__ import annotations
 
-from enum import StrEnum
-
 from pydantic import Field, PostgresDsn, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
-
-
-class Role(StrEnum):
-    """The process an image runs, given as its command (decided 2026-11-03).
-
-    No default: enqueue and delivery scale on different signals, so every
-    install runs one image per role.
-    """
-
-    enqueue = "enqueue"
-    deliver = "deliver"
 
 
 class SetupSettings(BaseSettings):

@@ -51,7 +51,7 @@ jobs:
       - name: Pytest
         run: uv run pytest
 
-  # The images the quickstart runs, one per role. Built and smoke-tested
+  # The image the quickstart runs. Built and smoke-tested
   # here; publishing to ghcr is a separate, confirmed step (E6).
   worker-image:
     runs-on: ubuntu-latest
@@ -78,49 +78,35 @@ jobs:
 
       - uses: docker/setup-buildx-action@v3
 
-      # The two targets share every layer, so the second build is a cache hit
-      # up to its CMD.
-      - name: Build enqueue
+      - name: Build
         uses: docker/build-push-action@v6
         with:
           context: .
           file: deploy/Dockerfile
-          target: enqueue
-          tags: stafett-enqueue:ci
+          tags: stafett:ci
           load: true
           cache-from: type=gha,scope=worker
           cache-to: type=gha,scope=worker,mode=max
 
-      - name: Build deliver
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: deploy/Dockerfile
-          target: deliver
-          tags: stafett-deliver:ci
-          load: true
-          cache-from: type=gha,scope=worker
-
       - name: Enqueue refuses to start before setup
         run: |
-          ! docker run --rm --network host -e DATABASE_URL stafett-enqueue:ci
+          ! docker run --rm --network host -e DATABASE_URL stafett:ci enqueue
 
-      - name: Setup installs the schema, from either image
+      - name: Setup installs the schema
         run: |
-          docker run --rm --network host -e DATABASE_URL stafett-enqueue:ci setup
-          docker run --rm --network host -e DATABASE_URL stafett-deliver:ci setup
+          docker run --rm --network host -e DATABASE_URL stafett:ci setup
 
       - name: Enqueue answers /healthz and deliver keeps running
         run: |
           id=$(docker run -d --network host -e DATABASE_URL \
             -e STAFETT_SIGNING_SECRET=whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw \
-            stafett-enqueue:ci)
+            stafett:ci enqueue)
           curl --retry 20 --retry-connrefused --retry-delay 1 -fsS \
             localhost:8000/healthz
           docker stop "$id"
           id=$(docker run -d --network host -e DATABASE_URL \
             -e STAFETT_SIGNING_SECRET=whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw \
-            stafett-deliver:ci)
+            stafett:ci deliver)
           sleep 5
           test "$(docker inspect -f '{{.State.Running}}' "$id")" = true
           docker stop "$id"
