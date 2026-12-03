@@ -110,6 +110,6 @@ More in [Operations](operations.md).
 
 ## Next
 
-- [How it works](how-it-works.md): the architecture and a job's life.
+- [How delivery works](reference.md#how-delivery-works): a job's life, retries, and what is stored.
 - [Deployment](deployment.md): Postgres requirements and the Helm chart.
 - [Reference](reference.md#http-api): every field, status, and header.

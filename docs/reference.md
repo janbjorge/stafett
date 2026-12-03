@@ -268,3 +268,107 @@ it.
 Delivery is at-least-once. A job whose attempt timed out after the
 destination processed it is sent again. Make receivers dedupe on
 `webhook-id`, or, with signing off, on an id header of your own.
+
+## How delivery works
+
+### One job, start to finish
+
+```text
+your service      enqueue         Postgres           deliver       destination
+    │                │               │                  │               │
+    │ POST /enqueue  │               │                  │               │
+    │───────────────►│ validate      │                  │               │
+    │                │ INSERT job    │                  │               │
+    │                │──────────────►│                  │               │
+    │                │ COMMIT        │ NOTIFY           │               │
+    │                │──────────────►│─────────────────►│               │
+    │  202 {id}      │               │                  │               │
+    │◄───────────────│               │ dequeue, lock    │               │
+    │                │               │◄─────────────────│               │
+    │                │               │                  │ POST          │
+    │                │               │                  │──────────────►│
+    │                │               │                  │     2xx       │
+    │                │               │ delete row,      │◄──────────────│
+    │                │               │ log "successful" │               │
+    │                │               │◄─────────────────│               │
+```
+
+1. `enqueue` validates the request, writes the job, and commits. Only then does
+   it answer `202` with the job id.
+2. Postgres `NOTIFY` wakes a `deliver` pod within milliseconds. One that misses
+   the notification finds the job on its next poll, at most 5 seconds later.
+3. `deliver` locks the job, so no other replica takes it, and POSTs the
+   payload. With a signing secret, it adds Standard Webhooks signature
+   headers.
+4. A `2xx` removes the job from the queue and logs it as delivered. Anything
+   else either schedules a retry or moves the job to the dead-letter queue.
+
+### Retries and the dead-letter queue
+
+```text
+         POST /enqueue
+              │
+              ▼
+       ┌──────────────┐
+       │    queued    │
+       └──────┬───────┘
+              │ deliver picks it up
+              ▼
+       ┌──────────────┐  5xx, 429, timeout,   ┌────────────┐
+       │  delivering  │── connect error ─────►│  retrying  │
+       │              │◄──────────────────────│            │
+       └──┬────────┬──┘   backoff elapsed     └────────────┘
+          │        │
+      2xx │        │ 3xx or 4xx, or a retryable
+          │        │ failure on the last attempt
+          ▼        ▼
+    ┌───────────┐ ┌──────┐
+    │ delivered │ │ dead │
+    └───────────┘ └──┬───┘
+                     │
+                     └── pgq requeue <id> (replay) ──► retrying
+```
+
+- Default budget: 5 attempts. Waits between them are 1 s, 2 s, 4 s, 8 s,
+  doubling up to a 5-minute cap. A retry never starts early, but it can start
+  up to 5 seconds late, when `deliver` picks it up on its 5-second poll
+  instead of on time. Waits under 5 seconds, such as the first three
+  defaults, often stretch to about 5 seconds. All of it is configurable
+  ([Configuration](#configuration)).
+- A `dead` job stays in Postgres with its full request, so you can replay it
+  once the destination is fixed. A replay gives it a fresh retry budget. The
+  attempt history keeps climbing across replays.
+
+### Delivery guarantee
+
+Delivery is **at-least-once**, and typically once. If an attempt times out or
+the connection drops after the request went out, Stafett cannot know whether
+the destination processed it, so it retries. Receivers must tolerate repeats:
+dedupe on the `webhook-id` header, which stays the same across every retry
+and replay of one job. With signing off, Stafett adds no id, so send one of
+your own as a `Stafett-Header-<name>` header.
+
+Stafett does not guarantee ordering. Jobs run concurrently across replicas,
+and a retrying job falls behind newer ones.
+
+### What Stafett stores
+
+Everything lives in schema `stafett` in your database, created by pgqueuer's
+own upgrade (`setup`):
+
+| Table | Holds |
+|---|---|
+| `stafett.pgqueuer` | One row per job that is queued, in flight, or dead. Deleted when the job is delivered. |
+| `stafett.pgqueuer_log` | History: enqueue, every attempt with its reason, cancel, replay. Grows until you prune it ([Operations](operations.md)). |
+| `stafett.pgqueuer_statistics` | Per-second counts rolled up from the log. Also grows until pruned. |
+| `stafett.pgqueuer_schedules` | pgqueuer's cron schedules. Stafett does not use it. |
+
+`setup` also creates pgqueuer's status type, and the function and trigger that
+send `NOTIFY` on new jobs.
+
+The signing secret lives only in `deliver`'s environment, never in the
+database. Someone who can read the database still cannot forge a signed
+delivery. Headers you enqueue, tokens included, are stored with the job.
+
+Stafett's NOTIFY channel is `stafett_ch_pgqueuer`, so it does not collide
+with a pgqueuer you already run in the same database.
