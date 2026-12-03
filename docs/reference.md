@@ -171,7 +171,8 @@ signing is on.
 **Enqueue is not part of your transaction.** If your service commits its own
 data and then crashes before calling `POST /enqueue`, the job is never
 queued. Call enqueue after your commit and retry it until you get `202` or
-`409`.
+`409`. A Python app on pgqueuer can enqueue inside its transaction instead:
+see [Enqueue in your own transaction](#enqueue-in-your-own-transaction).
 
 ### Health
 
@@ -268,6 +269,79 @@ it.
 Delivery is at-least-once. A job whose attempt timed out after the
 destination processed it is sent again. Make receivers dedupe on
 `webhook-id`, or, with signing off, on an id header of your own.
+
+## Enqueue in your own transaction
+
+Use this only if your app is Python on pgqueuer and shares Stafett's Postgres.
+The delivery then commits or rolls back with your own writes. Everyone else
+uses `POST /enqueue`.
+
+```python
+import json
+import uuid
+
+import asyncpg
+from pgqueuer import Queries
+from pgqueuer.domain.settings import DBSettings, Durability
+from pgqueuer.domain.types import Channel
+
+# Pinned, so PGQUEUER_* variables cannot redirect the job.
+STAFETT = DBSettings(
+    prefix="",
+    db_schema="stafett",
+    channel=Channel("stafett_ch_pgqueuer"),
+    function="fn_pgqueuer_changed",
+    statistics_table="pgqueuer_statistics",
+    queue_status_type="pgqueuer_status",
+    queue_table="pgqueuer",
+    queue_table_log="pgqueuer_log",
+    trigger="tg_pgqueuer_changed",
+    schedules_table="pgqueuer_schedules",
+    durability=Durability.durable,
+)
+
+
+async def enqueue_delivery(
+    connection: asyncpg.Connection,
+    *,
+    url: str,
+    body: str,
+    headers: dict[str, str] | None = None,
+    dedupe_key: str | None = None,
+) -> int:
+    envelope = {
+        "v": 3,
+        "msg_id": str(uuid.uuid7()),
+        "url": url,
+        "payload": body,
+        "headers": headers or {},
+    }
+    [job_id] = await Queries.from_asyncpg_connection(connection, STAFETT).enqueue(
+        "stafett.deliver",
+        json.dumps(envelope).encode(),
+        dedupe_key=dedupe_key,
+        on_conflict="raise",
+    )
+    return int(job_id)
+```
+
+Call it inside `async with connection.transaction():`, next to your own
+writes. The job joins whatever transaction the connection is in, so a
+rollback removes it.
+
+- `body` is UTF-8 text, sent byte for byte. Put its `content-type` in
+  `headers`; `POST /enqueue` would store it there.
+- `uuid.uuid7()` needs Python 3.14. Older Python can use `uuid.uuid4()`.
+- A `dedupe_key` that is already queued or in flight raises pgqueuer's
+  `DuplicateJobError`.
+- The database role needs the same rights as the role Stafett runs with. See
+  [The database connection](#the-database-connection).
+- Keep a `jsonb` type codec off this connection. pgqueuer passes its headers
+  column as text, and a codec encodes it a second time. The job still
+  delivers, but `pgq failed` cannot read that column.
+
+The envelope format and these settings are part of the contract: a change to
+either comes with a new envelope version that still reads this one.
 
 ## How delivery works
 

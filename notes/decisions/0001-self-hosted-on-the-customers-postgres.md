@@ -115,3 +115,12 @@ platform's job: a Kubernetes egress NetworkPolicy or the host firewall.
 role stays the command, as decided on 2026-11-03 when it replaced
 `STAFETT_ROLE`. A second image only doubled what is built, published, and
 documented.
+
+**Amended 2026-12-04 (D7):** Python apps on pgqueuer may enqueue a delivery
+inside their own transaction, as `docs/reference.md` shows. For that path
+only, this changes what the ADR says about in-transaction enqueue (lines
+24-27, where the SQL enqueue was dropped) and about transactional claims
+(lines 84-87, "We do not claim transactional enqueue"). `POST /enqueue`
+stays non-transactional. The v3 envelope and the `ENGINE` names are now a
+documented format: a change to either needs a new envelope version that still
+reads v3, and `test_recipe_pg.py` keeps docs and code in step.
