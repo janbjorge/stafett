@@ -5,10 +5,10 @@ metadata:
   labels:
     {{- include "stafett-worker.labels" (dict "root" $ "component" "enqueue") | nindent 4 }}
 spec:
-  type: {{ .Values.enqueue.service.type }}
+  type: ClusterIP
   selector:
     {{- include "stafett-worker.selectorLabels" (dict "root" $ "component" "enqueue") | nindent 4 }}
   ports:
     - name: http
-      port: {{ .Values.enqueue.service.port }}
+      port: 8000
       targetPort: http

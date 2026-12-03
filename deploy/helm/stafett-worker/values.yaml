@@ -26,10 +26,7 @@ enqueue:
   resources:
     requests: {cpu: 50m, memory: 128Mi}
     limits: {memory: 256Mi}
-  # No Ingress: the API has no auth (ADR 0004). Keep it in-cluster.
-  service:
-    type: ClusterIP
-    port: 8000
+  # No Ingress or Service knob: the API has no auth (ADR 0004). Keep it in-cluster.
 
 deliver:
   replicas: 1

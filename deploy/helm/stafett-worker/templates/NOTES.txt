@@ -1,6 +1,6 @@
 Enqueue from inside the cluster:
 
-  curl -X POST http://{{ include "stafett-worker.fullname" . }}-enqueue.{{ .Release.Namespace }}:{{ .Values.enqueue.service.port }}/enqueue \
+  curl -X POST http://{{ include "stafett-worker.fullname" . }}-enqueue.{{ .Release.Namespace }}:8000/enqueue \
     -H 'content-type: application/json' \
     -H 'stafett-url: https://example.com/hook' \
     --data-binary '{"hello": "world"}'
