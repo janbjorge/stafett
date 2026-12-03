@@ -4,11 +4,11 @@ Self-hosted webhook delivery on your own Postgres. Your services call
 `POST /enqueue`; Stafett commits the job, then delivers it with retries,
 backoff, and a dead-letter queue.
 
-One release runs two Deployments, one image each:
+One release runs two Deployments from one image. The command picks the role:
 
-- `enqueue` (`<repository>-enqueue`): the HTTP API, behind a ClusterIP
+- `enqueue`: the HTTP API, behind a ClusterIP
   Service on port 8000. It has no auth, so keep it in-cluster.
-- `deliver` (`<repository>-deliver`): sends the HTTP requests.
+- `deliver`: sends the HTTP requests.
 
 Every pod first runs `setup` as an init container, which installs or
 upgrades schema `stafett`.
@@ -33,7 +33,7 @@ helm install stafett-worker ./deploy/helm/stafett-worker -n stafett \
   --set secret.existingSecret=stafett-worker --wait
 ```
 
-The images are not published yet: add
+The image is not published yet: add
 `--set image.repository=<registry>/stafett` for a registry your cluster can
 pull from. The notes printed after install show the in-cluster enqueue URL.
 

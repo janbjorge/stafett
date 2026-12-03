@@ -17,8 +17,9 @@ spec:
       {{- include "stafett-worker.podSpec" (dict "root" $ "role" "enqueue") | nindent 6 }}
       containers:
         - name: enqueue
-          image: {{ include "stafett-worker.image" (dict "root" $ "role" "enqueue") }}
+          image: {{ include "stafett-worker.image" (dict "root" $) }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["enqueue"]
           # No signing secret: only deliver signs.
           env:
             {{- include "stafett-worker.dbEnv" . | nindent 12 }}

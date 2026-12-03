@@ -18,8 +18,9 @@ spec:
       terminationGracePeriodSeconds: {{ .Values.deliver.terminationGracePeriodSeconds }}
       containers:
         - name: deliver
-          image: {{ include "stafett-worker.image" (dict "root" $ "role" "deliver") }}
+          image: {{ include "stafett-worker.image" (dict "root" $) }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["deliver"]
           env:
             {{- include "stafett-worker.dbEnv" . | nindent 12 }}
             - name: STAFETT_SIGNING_SECRET

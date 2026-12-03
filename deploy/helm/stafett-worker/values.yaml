@@ -1,8 +1,8 @@
 image:
-  # One image per role: <repository>-enqueue and <repository>-deliver. Not
-  # published yet: point it at a registry your cluster can pull from.
+  # One image; the command picks the role. Not published yet: point it at a
+  # registry your cluster can pull from.
   repository: ghcr.io/janbjorge/stafett
-  # Both images share it. Defaults to the chart's appVersion.
+  # Defaults to the chart's appVersion.
   tag: ""
   pullPolicy: IfNotPresent
 

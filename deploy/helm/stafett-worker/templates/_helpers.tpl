@@ -10,9 +10,9 @@
 {{- required "secret.existingSecret is required: create a Secret with key DATABASE_URL and pass --set secret.existingSecret=<name>" .Values.secret.existingSecret -}}
 {{- end -}}
 
-{{/* The role's image; call with (dict "root" $ "role" "enqueue"). */}}
+{{/* The one image; the container's args pick the role. */}}
 {{- define "stafett-worker.image" -}}
-{{ .root.Values.image.repository }}-{{ .role }}:{{ .root.Values.image.tag | default .root.Chart.AppVersion }}
+{{ .root.Values.image.repository }}:{{ .root.Values.image.tag | default .root.Chart.AppVersion }}
 {{- end -}}
 
 {{/* Selector labels; call with (dict "root" $ "component" "enqueue"). */}}
@@ -74,7 +74,7 @@ tolerations:
 {{- end }}
 initContainers:
   - name: setup
-    image: {{ include "stafett-worker.image" . }}
+    image: {{ include "stafett-worker.image" (dict "root" $root) }}
     imagePullPolicy: {{ $root.Values.image.pullPolicy }}
     args: ["setup"]
     env:
