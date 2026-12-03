@@ -27,18 +27,18 @@ pre-commit runs it when this file changes.
 ## 1. Session handoff (rewrite at the end of every session)
 
 - **Updated:** 2026-12-03.
-- **Stage:** phase 0 is done: jb answered D1 to D8 on 2026-12-03, and
-  T0.1 and T0.2 are done. The portal is deleted (`ea87399`). Nothing is
-  pushed: four local commits wait for jb's word.
-- **Next action:** phase 1. `uv run notes/progress.py` lists the ready
-  rows; hand each to a Sonnet worker as section 5 says.
+- **Stage:** phase 1. Batch 1 landed: T1.2, T1.3, T1.16, T1.19, T1.22
+  (`30302d4` to `837a643`). T1.6 and T1.17 are with Sonnet workers.
+  Phase 0 is pushed (`20df7f4`); phase 1 commits are local.
+- **Next action:** land T1.6 and T1.17, then the rows `uv run
+  notes/progress.py` lists as ready, as section 5 says.
 - **For jb, outside the repo:** the Fly app `stafett` still serves its last
   deploy of stafett.dev, and nothing updates it now. Stop the app, remove
   the repository secret `FLY_API_TOKEN`, and decide on the domain. The
   ignored file `portal/.logfire/logfire_credentials.json` holds a Logfire
   credential: revoke it or keep it, then delete `portal/` (only ignored
   local files are left there).
-- **In progress:** none.
+- **In progress:** T1.6, T1.17 (Sonnet workers in `.claude/worktrees/`).
 - **Not committed:** none.
 - **Earlier handoff text:** `git show 0df3aad:notes/roadmap.md`. The
   hosted build is frozen at `a576927`.
@@ -98,11 +98,11 @@ goes on.
 | ID | Task | Needs | Done when | Status | Owner | Files |
 |---|---|---|---|---|---|---|
 | T1.1 | Delete the portal and the site (D6-A): `portal/`, `deploy/fly.toml`, the root `docker-compose.yml`, the portal stages of `deploy/Dockerfile`, the portal and Fly jobs in CI, the portal pre-commit hooks. Docs link to each other with relative links and install the chart from a checkout. ADR 0007 amended, ADR 0008 superseded | D6-A | Both images build; CI and pre-commit YAML parse; `helm lint --strict` passes; `rg -i 'portal\|fly' .github deploy docs` finds nothing | done: ea87399 | main session | |
-| T1.2 | Delete the plain manifest and its drift check (D6-G): `examples/kubernetes/stafett-worker.yaml`, `deploy/helm/check_manifest.py`, the CI step "Chart defaults match the plain manifest", its `.dockerignore` line, the "Plain Kubernetes manifest" section of `docs/deployment.md` | D6-G | `rg -l 'check_manifest\|kubernetes/stafett-worker' .github deploy docs examples .dockerignore` finds nothing | todo | Sonnet | `examples/kubernetes/stafett-worker.yaml`, `deploy/helm/check_manifest.py`, `.github/workflows/ci.yml`, `.dockerignore`, `docs/deployment.md` |
-| T1.3 | Delete `GET /jobs/{id}` and `DELETE /jobs/{id}` (D6-B): the routes and `JobStatusResponse` in `api.py`, the status and cancel SQL (`jobs.py:111-205`), their tests. Getting-started step 3 checks the receiver's log instead. ADR 0004 amended | D6-B | `rg '/jobs\|JobStatusResponse\|cancel_job' worker docs` finds nothing; `uv run pytest tests/test_api_pg.py tests/test_end_to_end_pg.py -q` passes | todo | Sonnet | `src/api.py`, `src/jobs.py`, `src/main.py`, `tests/conftest.py`, `tests/test_api_pg.py`, `tests/test_end_to_end_pg.py`, `docs/api-reference.md`, `docs/getting-started.md`, `docs/how-it-works.md`, `docs/operations.md`, ADR 0004 |
+| T1.2 | Delete the plain manifest and its drift check (D6-G): `examples/kubernetes/stafett-worker.yaml`, `deploy/helm/check_manifest.py`, the CI step "Chart defaults match the plain manifest", its `.dockerignore` line, the "Plain Kubernetes manifest" section of `docs/deployment.md` | D6-G | `rg -l 'check_manifest\|kubernetes/stafett-worker' .github deploy docs examples .dockerignore` finds nothing | done: 1e3f952 | Sonnet | `examples/kubernetes/stafett-worker.yaml`, `deploy/helm/check_manifest.py`, `.github/workflows/ci.yml`, `.dockerignore`, `docs/deployment.md` |
+| T1.3 | Delete `GET /jobs/{id}` and `DELETE /jobs/{id}` (D6-B): the routes and `JobStatusResponse` in `api.py`, the status and cancel SQL (`jobs.py:111-205`), their tests. Getting-started step 3 checks the receiver's log instead. ADR 0004 amended | D6-B | `rg '/jobs\|JobStatusResponse\|cancel_job' worker docs` finds nothing; `uv run pytest tests/test_api_pg.py tests/test_end_to_end_pg.py -q` passes | done: 837a643 | Sonnet | `src/api.py`, `src/jobs.py`, `src/main.py`, `tests/conftest.py`, `tests/test_api_pg.py`, `tests/test_end_to_end_pg.py`, `docs/api-reference.md`, `docs/getting-started.md`, `docs/how-it-works.md`, `docs/operations.md`, ADR 0004 |
 | T1.4 | Delete `Stafett-Delay-Seconds` (D6-C): the header in `api.py`, its use in `jobs.py`, the tests, the docs. ADR 0004 and ADR 0006 amended | D6-C, T1.3 | `rg -i 'delay-seconds' worker docs` finds nothing; `test_api_pg.py` and `test_end_to_end_pg.py` pass | todo | Sonnet | `src/api.py`, `src/jobs.py`, `tests/test_api_pg.py`, `tests/test_end_to_end_pg.py`, `docs/api-reference.md`, `docs/configuration.md`, ADR 0004, ADR 0006 |
 | T1.5 | Delete the auth placeholder `current_caller` and `Caller` (`api.py:43-57`) (D6-F) | D6-F, T1.4 | `rg 'current_caller\|class Caller' worker` finds nothing; `test_api_pg.py` passes | todo | Sonnet | `src/api.py` |
-| T1.6 | Delete `STAFETT_BLOCK_PRIVATE_URLS` (D6-D): `url_safety.py`, its call in `delivery.py:42`, the setting, its wiring in `main.py`, the tests. Docs point to an egress NetworkPolicy. ADR 0001 and ADR 0004 amended | D6-D | `rg -i 'private_urls\|url_safety\|assert_public_url' worker docs deploy` finds nothing; `test_delivery.py` passes | todo | Sonnet | `src/url_safety.py`, `src/delivery.py`, `src/settings.py`, `src/main.py`, `tests/test_delivery.py`, `docs/configuration.md`, `docs/troubleshooting.md`, ADR 0001, ADR 0004 |
+| T1.6 | Delete `STAFETT_BLOCK_PRIVATE_URLS` (D6-D): `url_safety.py`, its call in `delivery.py:42`, the setting, its wiring in `main.py`, the tests. Docs point to an egress NetworkPolicy. ADR 0001 and ADR 0004 amended | D6-D | `rg -i 'private_urls\|url_safety\|assert_public_url' worker docs deploy` finds nothing; `test_delivery.py` passes | doing | Sonnet | `src/url_safety.py`, `src/delivery.py`, `src/settings.py`, `src/main.py`, `tests/test_delivery.py`, `docs/configuration.md`, `docs/troubleshooting.md`, ADR 0001, ADR 0004 |
 | T1.7 | Delete `STAFETT_RETRY_INITIAL_DELAY_SECONDS`, `STAFETT_RETRY_BACKOFF_MULTIPLIER`, `STAFETT_HOST`, and the delay-order check (`settings.py:94`). `main.py` keeps today's defaults (1 s, 2.0, `0.0.0.0`) as constants (D6-K) | D6-K, T1.6 | `rg -i 'INITIAL_DELAY\|BACKOFF_MULTIPLIER\|STAFETT_HOST' worker docs deploy examples` finds nothing; `test_end_to_end_pg.py` passes | todo | Sonnet | `src/settings.py`, `src/main.py`, `tests/test_end_to_end_pg.py`, `docs/configuration.md` |
 | T1.8 | Delete `STAFETT_PORT`, `STAFETT_DELIVERY_CONNECT_TIMEOUT_SECONDS`, `STAFETT_RETRY_MAX_DELAY_SECONDS`. `main.py` keeps 8000, 5 s, and 300 s as constants (D6-P) | D6-P, T1.7, T1.2 | `rg -i 'STAFETT_PORT\|CONNECT_TIMEOUT\|RETRY_MAX_DELAY' worker docs deploy examples .github` finds nothing; `test_end_to_end_pg.py` passes | todo | Sonnet | `src/settings.py`, `src/main.py`, `tests/test_end_to_end_pg.py`, `docs/configuration.md`, `values.yaml`, `templates/_helpers.tpl`, `.github/workflows/ci.yml` |
 | T1.9 | Deliver runs without an HTTP server and exits non-zero when its delivery loop ends (D6-E). `deliver` becomes `asyncio.run` of the consumer, with no FastAPI or uvicorn; today its one connection (`main.py:71`) dies with Postgres and the process stays up. `api.py` loses `serve_jobs` and the consumer check in `/healthz`. CI's smoke step checks that deliver keeps running instead of calling `/healthz` | D6-E, T1.5, T1.8 | A Postgres test ends the worker's backend with `pg_terminate_backend` and the deliver coroutine raises; `test_end_to_end_pg.py` passes | todo | Sonnet | `src/main.py`, `src/api.py`, `tests/test_deliver_pg.py` (new), `tests/conftest.py`, `.github/workflows/ci.yml` |
@@ -112,13 +112,13 @@ goes on.
 | T1.13 | One image (D6-O), part 1: `deploy/Dockerfile` has one final target and no role `CMD`; CI builds one image and runs `setup`, `enqueue`, and `deliver` from it; the quickstart builds once and sets `command:`; the `Role` docstring (`settings.py:12`) | D6-O, T1.12 | `rg -e '--target\|AS (enqueue\|deliver)' deploy .github examples` finds nothing; CI's image job is green | todo | Sonnet | `deploy/Dockerfile`, `.github/workflows/ci.yml`, `examples/quickstart/docker-compose.yml`, `src/settings.py` |
 | T1.14 | One image (D6-O), part 2: the chart runs `image.repository` with `args` `enqueue`, `deliver`, and `setup` (the init container); chart version bumped | T1.13 | `helm template x deploy/helm/stafett-worker --set secret.existingSecret=x \| rg 'image: .*stafett-(enqueue\|deliver)'` finds nothing | todo | Sonnet | `templates/_helpers.tpl`, `templates/deployment-enqueue.yaml`, `templates/deployment-deliver.yaml`, `values.yaml`, `Chart.yaml`, chart `README.md` |
 | T1.15 | One image (D6-O), part 3: README, docs, AGENTS.md (lines 24 and 60), and an ADR 0001 amendment | T1.14 | `rg 'stafett-enqueue\|stafett-deliver' README.md AGENTS.md docs deploy examples .github` finds nothing | todo | Sonnet | `README.md`, `AGENTS.md`, `docs/*.md`, ADR 0001 |
-| T1.16 | `uvicorn` without the `standard` extras (D6-J). The re-lock needs the network | D6-J | `rg '^name = "(watchfiles\|websockets\|uvloop\|httptools)"' worker/uv.lock` finds nothing; `test_end_to_end_pg.py` passes | todo | Sonnet | `worker/pyproject.toml`, `worker/uv.lock` |
-| T1.17 | Drop `orjson` (D6-Q): `envelope.py:62` uses `pydantic_core.from_json`, tests use `json`. AGENTS.md style line and ADR 0007 rule 13 amended | D6-Q, T1.16 | `rg -l orjson worker AGENTS.md` finds nothing; `test_envelope.py` and `test_api_pg.py` pass | todo | Sonnet | `worker/pyproject.toml`, `worker/uv.lock`, `src/envelope.py`, `tests/test_envelope.py`, `tests/test_api_pg.py`, `tests/test_end_to_end_pg.py`, `tests/dataplane/test_pgq_tools_pg.py`, `AGENTS.md`, ADR 0007 |
+| T1.16 | `uvicorn` without the `standard` extras (D6-J). The re-lock needs the network | D6-J | `rg '^name = "(watchfiles\|websockets\|httptools\|pyyaml)"' worker/uv.lock` finds nothing (pgqueuer still needs uvloop, pydantic-settings python-dotenv); `test_end_to_end_pg.py` passes | done: ed05e55 | Sonnet | `worker/pyproject.toml`, `worker/uv.lock` |
+| T1.17 | Drop `orjson` (D6-Q): `envelope.py:62` uses `pydantic_core.from_json`, tests use `json`. AGENTS.md style line and ADR 0007 rule 13 amended | D6-Q, T1.16 | `rg -l orjson worker AGENTS.md` finds nothing; `test_envelope.py` and `test_api_pg.py` pass | doing | Sonnet | `worker/pyproject.toml`, `worker/uv.lock`, `src/envelope.py`, `tests/test_envelope.py`, `tests/test_api_pg.py`, `tests/test_end_to_end_pg.py`, `tests/dataplane/test_pgq_tools_pg.py`, `AGENTS.md`, ADR 0007 |
 | T1.18 | Delete pre-launch history text (D6-L): the chart 0.1.x upgrade note (`docs/deployment.md:201`) and the envelope v1/v2 text (`envelope.py:8`) | D6-L, T1.17 | `rg '0\.1\.x\|versions 1 and 2' docs worker` finds nothing | todo | Sonnet | `docs/deployment.md`, `src/envelope.py` |
-| T1.19 | Delete the old-ADR number table in `notes/decisions/README.md` and `notes/README.md` (D6-M) | D6-M | `rg -c '^\| old ' notes` finds nothing; `test ! -e notes/README.md` | todo | Sonnet | `notes/decisions/README.md`, `notes/README.md` |
+| T1.19 | Delete the old-ADR number table in `notes/decisions/README.md` and `notes/README.md` (D6-M) | D6-M | `rg -c '^\| old ' notes` finds nothing; `test ! -e notes/README.md` | done: e1263e7 | Sonnet | `notes/decisions/README.md`, `notes/README.md` |
 | T1.20 | Supersede ADR 0006 (D6-N): its status line, its index row, and the AGENTS.md SQL line it backs | D6-N, T1.3, T1.4, T1.19 | `rg 'ADR 0006' AGENTS.md` finds nothing | todo | main session | ADR 0006, `notes/decisions/README.md`, `AGENTS.md` |
 | T1.21 | Shrink `notes/release-plan.md` to coordinates, tags, and the chart-version rule; delete ADR 0008's file and its index row (D6-U) | D6-U, D6-T, T1.20 | `rg 'cosign\|Blocking decisions' notes/release-plan.md` and `rg 0008 notes/decisions/README.md` find nothing | todo | Sonnet | `notes/release-plan.md`, ADR 0008, `notes/decisions/README.md` |
-| T1.22 | `.gitignore` keeps only what this repository produces (D6-V) | D6-V | `rg 'Django\|Celery\|Spyder' .gitignore` finds nothing | todo | Sonnet | `.gitignore` |
+| T1.22 | `.gitignore` keeps only what this repository produces (D6-V) | D6-V | `rg 'Django\|Celery\|Spyder' .gitignore` finds nothing | done: 30302d4 | Sonnet | `.gitignore` |
 
 **Gate:** CI green. Line counts per area before and after, from `wc -l`,
 in section 9.
@@ -317,8 +317,7 @@ One row a week from launch (T7.1). The gate is in `product-direction.md`.
 | Worker (`enqueue`, `deliver`, `setup`) | `worker/src/stafett_worker/` |
 | Worker tests (`*_pg.py` need Docker) | `worker/tests/`, `worker/tests/dataplane/` |
 | Images | `deploy/Dockerfile` |
-| Helm chart and its drift check | `deploy/helm/stafett-worker/`, `deploy/helm/check_manifest.py` |
-| Plain Kubernetes manifest | `examples/kubernetes/stafett-worker.yaml` |
+| Helm chart | `deploy/helm/stafett-worker/` |
 | Quickstart | `examples/quickstart/` |
 | Progress view of this file | `uv run notes/progress.py` (`--watch` redraws, `--check` finds broken references, `--selftest` tests the parser) |
 | CI | `.github/workflows/ci.yml` |
