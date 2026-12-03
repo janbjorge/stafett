@@ -392,8 +392,8 @@ wheels = [
 
 [[package]]
 name = "pgqueuer"
-version = "1.6.0"
-source = { registry = "https://pypi.org/simple" }
+version = "2.3.0"
+source = { git = "https://github.com/janbjorge/pgqueuer?rev=main#dee4f0e67ae1125a696cb14ef505f0d98c9bdfb9" }
 dependencies = [
     { name = "anyio" },
     { name = "croniter" },
@@ -402,10 +402,6 @@ dependencies = [
     { name = "tabulate" },
     { name = "typer" },
     { name = "uvloop", marker = "sys_platform != 'win32'" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/fd/63/931cef8b78de8715bfdf95b206ec8f931f4fede07dd7b828e04cf806187d/pgqueuer-1.6.0.tar.gz", hash = "sha256:ed1306404f96e25c84c951f434e8b06b091e04e0177af0d5441505a7944f156e", size = 647195, upload-time = "2026-10-11T19:36:32.576Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/dc/a9/e60c0744a69faf80081ce4da9fbbbd10874a5fc3b488dcbdbba7ee18b054/pgqueuer-1.6.0-py3-none-any.whl", hash = "sha256:00aff6194ff73b5ebf674cb31126b8be780e2adb0dda56043632bcfb4d142ee2", size = 177741, upload-time = "2026-10-11T19:36:31.018Z" },
 ]
 
 [[package]]
@@ -658,7 +654,7 @@ requires-dist = [
     { name = "asyncpg", specifier = ">=0.31.0" },
     { name = "fastapi", specifier = ">=0.141" },
     { name = "httpx2", specifier = ">=2.9.1" },
-    { name = "pgqueuer", specifier = ">=1.6" },
+    { name = "pgqueuer", git = "https://github.com/janbjorge/pgqueuer?rev=main" },
     { name = "pydantic-settings", specifier = ">=2.14" },
     { name = "standardwebhooks", specifier = ">=1.1.0" },
     { name = "uvicorn", specifier = ">=0.52" },

@@ -13,7 +13,7 @@ from contextlib import asynccontextmanager
 import asyncpg
 import pytest
 import pytest_asyncio
-from pgqueuer.domain.settings import DBSettings, db_settings
+from pgqueuer.domain.settings import DBSettings
 
 from tests.conftest import dsn_for, pgq
 
@@ -59,13 +59,10 @@ async def stafett_db(empty_db: str) -> str:
 
 @pytest.fixture
 def stafett_settings(monkeypatch: pytest.MonkeyPatch) -> Iterator[DBSettings]:
-    """Point pgqueuer's process-wide settings at schema ``stafett``.
+    """``DBSettings`` read from ``PGQUEUER_*`` env vars set to schema ``stafett``.
 
-    pgqueuer caches ``db_settings()``; clearing it on the way out lets the
-    next test read the restored environment.
+    monkeypatch restores the environment after the test.
     """
     monkeypatch.setenv("PGQUEUER_SCHEMA", SCHEMA)
     monkeypatch.setenv("PGQUEUER_CHANNEL", CHANNEL)
-    db_settings.cache_clear()
-    yield db_settings()
-    db_settings.cache_clear()
+    yield DBSettings()

@@ -12,12 +12,10 @@ from __future__ import annotations
 
 import enum
 from dataclasses import dataclass
-from typing import NewType, cast
+from typing import NewType
 
 import asyncpg
 from pgqueuer import Queries
-from pgqueuer.adapters.drivers.asyncpg import AsyncpgDriver
-from pgqueuer.adapters.persistence import qb
 from pgqueuer.domain.settings import DBSettings
 from pgqueuer.domain.types import Channel
 from pgqueuer.errors import DuplicateJobError
@@ -46,15 +44,7 @@ class DuplicateDedupeKeyError(Exception):
 def engine_queries(
     connection: asyncpg.Connection | asyncpg.pool.PoolConnectionProxy,
 ) -> Queries:
-    # A pool proxy behaves as a Connection at runtime; the driver's type only
-    # names Connection.
-    driver = AsyncpgDriver(cast(asyncpg.Connection, connection))
-    return Queries(
-        driver,
-        qbe=qb.QueryBuilderEnvironment(ENGINE),
-        qbq=qb.QueryQueueBuilder(ENGINE),
-        qbs=qb.QuerySchedulerBuilder(ENGINE),
-    )
+    return Queries.from_asyncpg_connection(connection, ENGINE)
 
 
 @dataclass(frozen=True, slots=True)

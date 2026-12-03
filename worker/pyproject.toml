@@ -60,3 +60,6 @@ src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP"]
+
+[tool.uv.sources]
+pgqueuer = { git = "https://github.com/janbjorge/pgqueuer", rev = "main" }

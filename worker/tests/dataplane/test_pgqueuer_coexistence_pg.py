@@ -7,7 +7,6 @@ import asyncio
 import asyncpg
 from asyncpg.pool import PoolConnectionProxy
 from pgqueuer.adapters.drivers.asyncpg import AsyncpgDriver
-from pgqueuer.adapters.persistence import qb
 from pgqueuer.adapters.persistence.queries import Queries
 from pgqueuer.domain.settings import DBSettings
 from pgqueuer.domain.types import Channel
@@ -19,12 +18,7 @@ OURS = DBSettings(db_schema=SCHEMA, channel=Channel(CHANNEL))
 
 
 def queries_for(driver: AsyncpgDriver, settings: DBSettings) -> Queries:
-    return Queries(
-        driver,
-        qbe=qb.QueryBuilderEnvironment(settings),
-        qbq=qb.QueryQueueBuilder(settings),
-        qbs=qb.QuerySchedulerBuilder(settings),
-    )
+    return Queries(driver, settings)
 
 
 async def test_installs_beside_a_customers_pgqueuer_in_public(empty_db: str) -> None:
