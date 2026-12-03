@@ -44,7 +44,7 @@ and both point at the same Postgres database.
 - **`stafett-enqueue`** serves `POST /enqueue` and `/healthz`. It answers `202` only after the job is committed. It
   never holds the signing secret.
 - **`stafett-deliver`** picks jobs up from Postgres, POSTs them (signed, if it
-  has a signing secret), and records the result. It serves only `/healthz`.
+  has a signing secret), and records the result. It serves no HTTP.
 - **Postgres** is yours. Stafett keeps everything in one schema, `stafett`,
   using [pgqueuer](https://github.com/janbjorge/pgqueuer) as the queue
   engine. There is no other datastore, broker, or cache.

@@ -66,6 +66,8 @@ services:
 
   deliver:
     <<: *deliver
+    # Exits when it loses Postgres; restart reconnects.
+    restart: unless-stopped
     environment:
       <<: [*database, *secret]
     depends_on:

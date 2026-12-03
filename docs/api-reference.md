@@ -75,8 +75,7 @@ queued. Call enqueue after your commit and retry it until you get `202` or
 {"status": "ok", "version": "0.1.0"}
 ```
 
-Served by both images. On `deliver` it answers `503` once the delivery loop has
-stopped, so a liveness probe restarts it.
+Served by `enqueue` only. `deliver` has no HTTP endpoint.
 
 ## The delivery request
 

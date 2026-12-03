@@ -79,7 +79,7 @@ kills the job again on its first attempt.
 | Backlog size and age | `pgq backlog` | It grows for longer than your destinations' slowest normal period. |
 | Dead jobs | `pgq failed` | Any new ones: each is a delivery that did not happen. |
 | Stale jobs | `pgq stale` | Any. A live `deliver` pod re-picks a job 30 s after its pod stopped sending heartbeats, and the destination may see a repeat. Jobs stale for 5 minutes (the default threshold) mean no `deliver` pod is picking them up. |
-| Delivery liveness | `/healthz` on `deliver`, pod restarts | Restarts repeat: check the `deliver` log and the database connection. |
+| Delivery liveness | `deliver` pod restarts (it exits when it loses Postgres) | Restarts repeat: check the `deliver` log and the database connection. |
 | Table health | `pg_stat_user_tables` for `stafett.pgqueuer` | `n_dead_tup` stays high: autovacuum is not keeping up. |
 
 Stafett logs to stderr. It never logs payloads, destination URLs, headers, or

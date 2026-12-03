@@ -30,13 +30,6 @@ spec:
                   # Without the key, deliveries go out unsigned (ADR 0003).
                   optional: true
             {{- include "stafett-worker.extraEnv" .Values.deliver.env | nindent 12 }}
-          # /healthz fails once the delivery loop stops, so the kubelet
-          # restarts a pod that answers HTTP but no longer delivers.
-          ports:
-            - name: http
-              containerPort: 8000
-          livenessProbe:
-            httpGet: {path: /healthz, port: http}
           securityContext:
             {{- include "stafett-worker.containerSecurityContext" . | nindent 12 }}
           resources:

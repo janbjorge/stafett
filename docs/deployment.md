@@ -92,8 +92,8 @@ Each takes one optional command:
  │  Deployment ...-enqueue (N)       Deployment ...-deliver (M)   │
  │  ┌────────────────────────┐       ┌─────────────────────────┐  │
  │  │ init: setup            │       │ init: setup             │  │
- │  │ enqueue :8000          │       │ deliver :8000 /healthz  │  │
- │  │ ready + live: /healthz │       │ live: /healthz          │  │
+ │  │ enqueue :8000          │       │ deliver (no port)       │  │
+ │  │ ready + live: /healthz │       │                         │  │
  │  │ env: DATABASE_URL      │       │ grace period: 60 s      │  │
  │  │                        │       │ env: DATABASE_URL,      │  │
  │  │                        │       │   STAFETT_SIGNING_SECRET│  │
@@ -115,10 +115,9 @@ Each takes one optional command:
 - `deliver`'s 60-second termination grace period gives deliveries in flight
   time to finish on a rollout. An attempt still running when it ends is cut
   off and retried, so the destination may see it twice.
-- A `deliver` pod whose delivery loop stopped answers `503` on `/healthz`, and
-  the kubelet restarts it. The loop stops when the pod loses its database
-  connection, for example on a Postgres restart or failover; delivery resumes
-  after the restart, about 30 seconds later.
+- `deliver` has no port and no probe. It exits when it loses its database
+  connection, for example on a Postgres restart or failover, and the kubelet
+  restarts it. Delivery resumes after the restart.
 - `enqueue`'s `/healthz` does not check the database. During a database
   outage `enqueue` stays Ready and answers `POST /enqueue` with `503`.
 - Both pods meet the `restricted` Pod Security Standard.

@@ -69,18 +69,15 @@ that stopped mid-attempt, or a replay can each send a job again. Dedupe on
 
 ## Jobs stay `queued` and nothing is delivered
 
-`deliver`'s delivery loop stops when it loses its database connection, for
-example when Postgres restarts or fails over. It does not reconnect by itself,
-and it logs the error (`connection is closed`) only when the process exits.
-Its `/healthz` answers `503` meanwhile.
+`deliver` exits when it loses its database connection, for example when
+Postgres restarts or fails over. It does not reconnect by itself. The
+orchestrator restarts it, and delivery resumes.
 
-- **Kubernetes:** the liveness probe restarts `deliver`, and delivery resumes
-  about 30 seconds later.
+- **Kubernetes:** the kubelet restarts `deliver`.
   Frequent restarts mean something cuts the connection: a pooler, a firewall
   idle timeout, or an unstable database.
-- **Docker Compose:** nothing restarts it. Restart `deliver` by hand
-  (`docker compose restart deliver`), or give it a healthcheck on
-  `/healthz` and a restart policy.
+- **Docker Compose:** the quickstart sets `restart: unless-stopped`. In your
+  own Compose file, set a restart policy on `deliver`.
 
 `enqueue` keeps accepting jobs meanwhile, so nothing is lost: they are
 delivered once `deliver` is running again.
