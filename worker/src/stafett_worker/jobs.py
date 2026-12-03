@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import enum
 from dataclasses import dataclass
-from datetime import timedelta
 from typing import NewType, cast
 
 import asyncpg
@@ -66,7 +65,6 @@ class JobStore:
         self,
         envelope: DeliveryEnvelope,
         *,
-        delay: timedelta,
         dedupe_key: str | None,
     ) -> JobId:
         """Write the queue row and its ``queued`` log row, and commit.
@@ -78,7 +76,6 @@ class JobStore:
                 [engine_id] = await engine_queries(connection).enqueue(
                     DELIVERY_ENTRYPOINT,
                     envelope.encode(),
-                    execute_after=delay,
                     dedupe_key=dedupe_key,
                     on_conflict="raise",
                 )

@@ -125,3 +125,7 @@ no cancel, and `pgq` has none either.
 **Amended 2026-12-03 (D6-D):** rule 7 no longer applies to unsafe-destination
 checks. `STAFETT_BLOCK_PRIVATE_URLS` is removed, and the worker checks no
 destination. Egress control is the platform's job.
+
+**Amended 2026-12-03 (D6-C):** The `Stafett-Delay-Seconds` request header is
+removed. It is scheduling, not delivery. `POST /enqueue` always queues the job
+to run now.

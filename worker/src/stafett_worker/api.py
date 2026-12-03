@@ -10,7 +10,6 @@ import asyncio
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
-from datetime import timedelta
 from typing import Annotated, cast
 
 import asyncpg
@@ -66,9 +65,7 @@ Url = Annotated[
 ]
 
 
-OPTION_HEADERS = frozenset(
-    {"stafett-url", "stafett-delay-seconds", "stafett-dedupe-key"}
-)
+OPTION_HEADERS = frozenset({"stafett-url", "stafett-dedupe-key"})
 FORWARD_PREFIX = "stafett-header-"
 
 
@@ -173,14 +170,6 @@ async def enqueue(
     url: Annotated[
         Url, Header(alias="stafett-url", description="Where Stafett POSTs the body.")
     ],
-    delay_seconds: Annotated[
-        int,
-        Header(
-            alias="stafett-delay-seconds",
-            ge=0,
-            description="Seconds to wait before the first attempt.",
-        ),
-    ] = 0,
     dedupe_key: Annotated[
         str | None,
         Header(
@@ -210,11 +199,7 @@ async def enqueue(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     envelope = DeliveryEnvelope.new(url=str(url), payload=payload, headers=headers)
     try:
-        job_id = await store.enqueue(
-            envelope,
-            delay=timedelta(seconds=delay_seconds),
-            dedupe_key=dedupe_key,
-        )
+        job_id = await store.enqueue(envelope, dedupe_key=dedupe_key)
     except DuplicateDedupeKeyError as exc:
         raise HTTPException(
             status_code=409, detail="dedupe key already active"

@@ -34,7 +34,6 @@ curl -X POST http://localhost:8000/enqueue \
 | `Content-Type` | no | Sent as the delivery's `content-type`. Without it, none is sent. |
 | `Stafett-Url` | yes | `http` or `https`, at most 2,048 characters. |
 | `Stafett-Header-<name>` | no | Sent as `<name>`. Up to 50, counting `Content-Type`. Each value at most 4,096 characters. See "Headers" below. |
-| `Stafett-Delay-Seconds` | no | Wait this long before the first attempt. Non-negative integer, default `0`. |
 | `Stafett-Dedupe-Key` | no | 1 to 256 characters. While a job with this key is queued or in flight, another enqueue with it answers `409`. |
 
 Other request headers, such as your client's `user-agent`, are not sent on.
@@ -139,7 +138,7 @@ meanwhile.
 
 **Signing it yourself.** With `deliver`'s signing off, you can send your own
 signature headers. If your scheme includes a timestamp, remember a job can go
-out well after you signed it: a `Stafett-Delay-Seconds`, a backlog, a
+out well after you signed it: a backlog, a
 database outage, retries, or a replay from the dead-letter queue. A receiver
 that rejects old timestamps (Standard Webhooks allows 5 minutes) answers `4xx`, and the job is
 dead. Static credentials, such as a bearer token or an API key, never

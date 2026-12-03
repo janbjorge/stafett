@@ -83,3 +83,7 @@ rules and drops the examples.
   counter is aggregated in process before the flush. A few seconds of skew
   can move an attempt into the neighbouring 5-minute bucket. Totals are
   unaffected.
+
+**Amended 2026-12-03 (D6-C):** The `Stafett-Delay-Seconds` header is removed,
+so `POST /enqueue` no longer passes a delay and sets no `execute_after`. The
+queue default applies.

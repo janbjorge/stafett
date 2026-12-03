@@ -42,7 +42,7 @@ async def committed_rows(dsn: str) -> list[asyncpg.Record]:
     try:
         return await connection.fetch(
             """
-            SELECT id, entrypoint, payload, execute_after - now() AS wait
+            SELECT id, entrypoint, payload
             FROM stafett.pgqueuer
             """
         )
@@ -160,16 +160,6 @@ async def test_a_live_dedupe_key_answers_409(api: httpx2.AsyncClient, dsn: str) 
     assert len(await committed_rows(dsn)) == 1
 
 
-async def test_delay_sets_the_first_attempt(api: httpx2.AsyncClient, dsn: str) -> None:
-    response = await api.post(
-        "/enqueue", headers={"stafett-url": URL, "stafett-delay-seconds": "3600"}
-    )
-
-    assert response.status_code == 202
-    [row] = await committed_rows(dsn)
-    assert 3590 < row["wait"].total_seconds() <= 3600
-
-
 def h(name: str, value: str) -> tuple[bytes, bytes]:
     # Raw bytes, so the client sends what a careless caller would.
     return name.encode(), value.encode()
@@ -238,7 +228,6 @@ ROUTED = h("stafett-url", URL)
             b"",
             id="dedupe-key",
         ),
-        pytest.param([ROUTED, h("stafett-delay-seconds", "-1")], b"", id="delay"),
         pytest.param([ROUTED, h("stafett-priority", "1")], b"", id="unknown-option"),
         pytest.param([ROUTED, ROUTED], b"", id="option-repeated"),
     ],
