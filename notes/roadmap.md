@@ -27,12 +27,14 @@ pre-commit runs it when this file changes.
 ## 1. Session handoff (rewrite at the end of every session)
 
 - **Updated:** 2026-12-03.
-- **Stage:** phases 0 and 1 are done. jb pushed `be0c613`; CI run
-  47173746580 is green on all four jobs, so the phase 1 gate holds. The
-  quickstart was run by hand on `95f77da`: it builds from clean, delivers
-  a verified job, and deliver comes back after a Postgres restart.
-- **Next action:** phase 2. `uv run notes/progress.py` lists the ready
-  rows; T2.1 (destination URLs in the logs) first.
+- **Stage:** phases 0, 1, and 2 are done. Phase 2 (`79272aa` to `f98600d`)
+  is local, not pushed. Gate checked by hand on `f98600d`: the quickstart
+  builds from clean, delivers before and after a Postgres restart (deliver
+  exits on the lost connection and Compose restarts it), logs carry
+  job_id with no destination URL. Stafett runs on pgqueuer main `dee4f0e`.
+- **Next action:** jb approves a push so CI runs on phase 2. Then phase 3
+  and the docs rows of phase 5; `uv run notes/progress.py` lists them.
+  T3.9 needs jb to cut a pgqueuer release.
 - **For jb, outside the repo:** the Fly app `stafett` still serves its last
   deploy of stafett.dev, and nothing updates it now. Stop the app, remove
   the repository secret `FLY_API_TOKEN`, and decide on the domain. The
@@ -63,6 +65,7 @@ Decided:
 | 2026-12-03 | D1: Apache-2.0, published as a new public repository from one fresh commit; this repository stays private as the archive (jb) |
 | 2026-12-03 | D2: deployments are counted from a pinned GitHub Discussion plus ghcr pull counts, read weekly (jb) |
 | 2026-12-03 | D3: upgrade pgqueuer to 2.2.x after the cuts (T2.4, T2.5) (jb) |
+| 2026-12-03 | D3 amended: depend on pgqueuer's main branch (git, pinned in `uv.lock`), not 2.2.x; v0.1.0 needs a released pgqueuer (T3.9) (jb) |
 | 2026-12-03 | D4: no managed Postgres blocks launch; test one jb already has access to, if any; the docs list the rest as untested (jb) |
 | 2026-12-03 | D5: delete every branch but `main`; done in T0.2 (jb) |
 | 2026-12-03 | D6: the cut list B to V is accepted in full (rows tagged D6-B to D6-V); optional signing and the dedupe key stay (jb) |
@@ -131,17 +134,18 @@ Sonnet worker gets an exact target.
 
 | ID | Task | Needs | Done when | Status | Owner | Files |
 |---|---|---|---|---|---|---|
-| T2.1 | **High.** Delivery logs every destination URL: httpx2 logs each request at INFO (`httpx2/_client.py:1927`), and `main()` sets the root logger to INFO (`main.py:125` today; checked). Breaks AGENTS.md "never log destination URLs". Set the `httpx2` logger to WARNING | phase 1 | A test runs one delivery with logging at INFO; no log line holds the URL | todo | Sonnet | `src/main.py`, `tests/test_logging.py` (new) |
-| T2.2 | Log lines keep their `extra={}` fields (job id, reason), which the default format drops | T2.1 | A test: one delivery's log line has the job id | todo | Sonnet | `src/main.py`, `tests/test_logging.py` |
-| T2.3 | A `DATABASE_URL` that fails to parse prints its password in the error (`settings.py:28,36`; checked with a fake value). Likely fix: `hide_input_in_errors=True` on both settings classes | phase 1 | A test: bad URL, no password in the error | todo | Sonnet | `src/settings.py`, `tests/test_settings.py` (new) |
-| T2.4 | Read pgqueuer's changes from 1.6.0 to 2.2.x. Write each breaking change that touches `jobs.py`, `main.py`, `consumer.py`, `schema.py`, or the tests into T2.5's brief, with file and line. Confirm that the connection-failure fixes (#1120, #1169) and `shutdown_on_listener_failure` are in 2.2 | D3, phase 1 | The brief lists each change, or says there is none | todo | main session | |
-| T2.5 | Upgrade pgqueuer 1.6.0 to 2.2.x, following T2.4's list | T2.4 | `worker/uv.lock` has pgqueuer 2.2.x; `uv run pytest tests/dataplane tests/test_end_to_end_pg.py tests/test_cli_pg.py -q` passes | todo | Sonnet | `worker/pyproject.toml`, `worker/uv.lock`, and the files T2.4 names |
-| T2.6 | Deliver exits non-zero when its LISTEN check fails: pgqueuer's `shutdown_on_listener_failure` | T2.5, T1.9 | A Postgres test breaks the listener; the deliver coroutine ends with an error | todo | Sonnet | `src/main.py`, `tests/test_deliver_pg.py` |
-| T2.7 | `ENGINE` (`jobs.py:33`) pins every name and the durability. Today pgqueuer reads them from `PGQUEUER_*` (pgqueuer `domain/settings.py:185,226`): `PGQUEUER_DURABILITY=volatile` makes `setup` install UNLOGGED tables that lose jobs on a crash | T2.5 | A test sets both variables; tables stay logged and named as `schema.py:16` expects | todo | Sonnet | `src/jobs.py`, `tests/test_schema_pg.py` |
-| T2.8 | Delivery does not read the receiver's response body; only the status counts. Today the whole body is read into memory (`delivery.py:55`; `httpx2/_client.py:1830`) | phase 1 | A test with `httpx2.MockTransport`: a large response body is never read | todo | Sonnet | `src/delivery.py`, `tests/test_delivery.py` |
-| T2.9 | An attempt has one total deadline, `STAFETT_DELIVERY_TIMEOUT_SECONDS`. Today the 30 s timeout applies per read, so a slow receiver can hold a slot for a long time | T2.8 | A test: a receiver answers slowly; the attempt fails as retryable at the deadline | todo | Sonnet | `src/delivery.py`, `src/main.py`, `tests/test_delivery.py` |
-| T2.10 | The enqueue role's `/healthz` fails when Postgres is unreachable (`api.py:290` never touches the pool): `SELECT 1` with a short timeout | phase 1 | A Postgres test: database down, `/healthz` not 200 | todo | Sonnet | `src/api.py`, `tests/test_api_pg.py` |
+| T2.1 | **High.** Delivery logs every destination URL: httpx2 logs each request at INFO (`httpx2/_client.py:1927`), and `main()` sets the root logger to INFO (`main.py:125` today; checked). Breaks AGENTS.md "never log destination URLs". Set the `httpx2` logger to WARNING | phase 1 | A test runs one delivery with logging at INFO; no log line holds the URL | done: de534c4 | Sonnet | `src/main.py`, `tests/test_logging.py` (new) |
+| T2.2 | Log lines keep their `extra={}` fields (job id, reason), which the default format drops | T2.1 | A test: one delivery's log line has the job id | done: c014cd8 | Sonnet | `src/main.py`, `tests/test_logging.py` |
+| T2.3 | A `DATABASE_URL` that fails to parse prints its password in the error (`settings.py:28,36`; checked with a fake value). Likely fix: `hide_input_in_errors=True` on both settings classes | phase 1 | A test: bad URL, no password in the error | done: 79272aa | Sonnet | `src/settings.py`, `tests/test_settings.py` (new) |
+| T2.4 | Switch to pgqueuer's main branch in a worktree (D3, amended: bleeding edge), then list each breaking change that touches Stafett, with file and line, from the old and new installed source and the failing tests. Confirm that the connection-failure fixes (#1120, #1169) and `shutdown_on_listener_failure` are there. No fixes | D3, phase 1 | The brief lists each change, or says there is none | done: 3 breaks, all small (pgqueuer main dee4f0e, 2.3.0) | Sonnet | `worker/pyproject.toml`, `worker/uv.lock` |
+| T2.5 | Fix what T2.4 found, so Stafett runs on pgqueuer's main branch (git, pinned in `uv.lock`) | T2.4 | `uv run pytest tests/dataplane tests/test_end_to_end_pg.py tests/test_cli_pg.py tests/test_deliver_pg.py -q` passes on the pinned pgqueuer commit | done: a9551c3 | Sonnet | `worker/pyproject.toml`, `worker/uv.lock`, `src/jobs.py`, `tests/dataplane/conftest.py`, `tests/dataplane/test_pgqueuer_coexistence_pg.py` |
+| T2.6 | Deliver also exits non-zero when its LISTEN health check fails: pass pgqueuer's `shutdown_on_listener_failure=True`. Fix the stale `max_concurrent_tasks` comment in `main.py` (pgqueuer main allows a cap equal to the batch) | T2.5, T1.9 | A Postgres test breaks the listener; the deliver coroutine ends with an error | done: b91e35e | Sonnet | `src/main.py`, `tests/test_deliver_pg.py` |
+| T2.7 | `ENGINE` (`jobs.py:33`) pins every name and the durability. Today pgqueuer reads them from `PGQUEUER_*` (pgqueuer `domain/settings.py:185,226`): `PGQUEUER_DURABILITY=volatile` makes `setup` install UNLOGGED tables that lose jobs on a crash | T2.5 | A test sets both variables; tables stay logged and named as `schema.py:16` expects | done: b7e330a | Sonnet | `src/jobs.py`, `tests/test_cli_pg.py` |
+| T2.8 | Delivery does not read the receiver's response body; only the status counts. Today the whole body is read into memory (`delivery.py:55`; `httpx2/_client.py:1830`) | phase 1 | A test with `httpx2.MockTransport`: a large response body is never read | done: a69e6be | Sonnet | `src/delivery.py`, `tests/test_delivery.py` |
+| T2.9 | An attempt has one total deadline, `STAFETT_DELIVERY_TIMEOUT_SECONDS`. Today the 30 s timeout applies per read, so a slow receiver can hold a slot for a long time | T2.8 | A test: a receiver answers slowly; the attempt fails as retryable at the deadline | done: 4b9466c | Sonnet | `src/delivery.py`, `src/main.py`, `tests/test_delivery.py` |
+| T2.10 | The enqueue role's `/healthz` fails when Postgres is unreachable (`api.py:290` never touches the pool): `SELECT 1` with a short timeout | phase 1 | A Postgres test: database down, `/healthz` not 200 | done: 79df3d6 | Sonnet | `src/api.py`, `tests/test_api_pg.py` |
 | T2.11 | The chart allows only `ClusterIP` for the enqueue Service. `values.schema.json:67` allows `LoadBalancer` for an API with no auth (checked). Drop it if T1.11 is done | phase 1 | `helm template --set enqueue.service.type=LoadBalancer` fails | dropped: T1.11 removed the knob | Sonnet | `values.schema.json` |
+| T2.12 | The image builds with pgqueuer from git: `deploy/Dockerfile`'s build stage installs `git` (the final stage does not). T2.5 broke the build: `uv sync --locked` failed with "Git executable not found". T3.9 removes `git` again | T2.5 | `docker build -f deploy/Dockerfile -t stafett-check .` succeeds and `docker run --rm --entrypoint git stafett-check --version` fails | done: f98600d | Sonnet | `deploy/Dockerfile` |
 
 Low findings, not tasks yet: a numeric `image.tag` renders as a float
 (`values.schema.json:20`); runtime pods hold DDL rights, against ADR 0004
@@ -166,6 +170,7 @@ The quickstart survives a Postgres restart with no manual step.
 | T3.6 | CI runs the image with `--read-only --cap-drop ALL` in its smoke steps | T3.5, T3.3 | CI's image job is green | todo | Sonnet | `.github/workflows/ci.yml` |
 | T3.7 | Release workflow draft. On a `v*` tag: check the versions against the tag; build `linux/amd64` and `linux/arm64` with SBOM and provenance; push `ghcr.io/janbjorge/stafett:X.Y.Z` and `latest`; `helm push` to `oci://ghcr.io/janbjorge/charts`; draft a GitHub release from the CHANGELOG section | D1, T3.6 | jb reviewed the draft; `docker buildx build --platform linux/amd64,linux/arm64 -f deploy/Dockerfile .` builds | todo | Sonnet | `.github/workflows/release.yml` (new) |
 | T3.8 | cosign signing and a Trivy gate in the release workflow. Parked if D6-T holds | T3.7 | jb reviewed the draft | dropped: parked until a go (D6-T) | Sonnet | `.github/workflows/release.yml` |
+| T3.9 | Depend on a released pgqueuer, not its main branch. jb cuts a pgqueuer release with what T2.5 needed | T2.5 | `rg 'git+' worker/pyproject.toml` finds nothing; worker tests for pgqueuer pass | todo | jb, Sonnet | `worker/pyproject.toml`, `worker/uv.lock` |
 
 **Gate:** jb approved the T3.7 draft. T3.1 is green, unless D6-T parked it.
 
@@ -345,9 +350,10 @@ One row a week from launch (T7.1). The gate is in `product-direction.md`.
 | 2026-11-04 | Docs corrected against the worker; Postgres 14 or later | `67977a2`, `4ba9140` |
 | 2026-12-03 | Portal and site deleted (T1.1): 85 files removed, both images still build | `ea87399` |
 | 2026-12-03 | Phase 1, cut to the core: 22 one-commit rows by Sonnet workers. Lines (`git grep -c ''`, `0df3aad` to `df3a991`): worker/src 1,261 to 906, worker/tests 1,717 to 1,699, docs 1,119 to 1,021, deploy 659 to 470, examples 278 to 107, portal 12,015 to 0; all but notes 17,259 to 4,335. Settings 11 to 5; images 2 to 1 | `30302d4` to `df3a991` |
+| 2026-12-03 | Phase 2, fix the core: 10 rows by Sonnet workers, each with a test that fails without its fix (T2.11 dropped, T2.12 added after T2.5 broke the image build). No destination URLs in logs, no password in a settings error, no response body read, one deadline per attempt, `/healthz` checks Postgres, deliver exits on a dead LISTEN, PGQUEUER_* cannot change the schema, pgqueuer main | `79272aa` to `f98600d` |
 
 ## 10. Session log
 
 | Date | Session did | Left open |
 |---|---|---|
-| 2026-12-03 | Read notes, ADR 0001, git log, issues, and rekal after four quiet weeks. Rewrote this file as the master plan. Code audit: worker read in full, deploy and portal by two Opus agents, main findings re-checked; cut list D6 and phases 1 and 2 written from it. jb: the portal dies; T1.1 done, not committed. Market review by a sub-agent, written up as D7 and D8. `notes/progress.py` adopted from lazyFPL; readiness now comes from "Needs". Tasks split into one-commit Sonnet rows with a "Files" column jb answered D1 to D8, as recommended except D8 (keep 500 stars). Committed `ea87399` (T1.1) and `d22fd16` (plan). T0.1 (Apache-2.0) and T0.2 done Phase 1 done by Sonnet workers in worktrees (22 rows); quickstart checked by hand, including a Postgres restart | Push phase 1 for CI; Fly and Logfire cleanup |
+| 2026-12-03 | Read notes, ADR 0001, git log, issues, and rekal after four quiet weeks. Rewrote this file as the master plan. Code audit: worker read in full, deploy and portal by two Opus agents, main findings re-checked; cut list D6 and phases 1 and 2 written from it. jb: the portal dies; T1.1 done, not committed. Market review by a sub-agent, written up as D7 and D8. `notes/progress.py` adopted from lazyFPL; readiness now comes from "Needs". Tasks split into one-commit Sonnet rows with a "Files" column jb answered D1 to D8, as recommended except D8 (keep 500 stars). Committed `ea87399` (T1.1) and `d22fd16` (plan). T0.1 (Apache-2.0) and T0.2 done Phase 1 done by Sonnet workers in worktrees (22 rows); quickstart checked by hand, including a Postgres restart jb pushed phase 1; CI green. Phase 2 done the same way, pgqueuer moved to main (D3 amended); quickstart gate checked by hand | Push phase 2 for CI; T3.9 needs a pgqueuer release; Fly and Logfire cleanup |
