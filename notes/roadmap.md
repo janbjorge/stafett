@@ -31,10 +31,16 @@ pre-commit runs it when this file changes.
   `e12d222`. Phase 3 is local, not pushed: T3.2 `2d505c2`, T3.5
   `dcead21`, T3.3 `7f6a670`, T3.6 `aa72855`, and the T3.7 release
   workflow draft `3ffd679`. Stafett runs on pgqueuer main `dee4f0e`.
+  Phase 5 is done but T5.6, which waits for the published image: the docs
+  are 4 pages (getting-started, deployment, operations, reference),
+  SECURITY.md exists, and the in-transaction recipe (T5.8) is tested
+  against the docs' own code block.
 - **Next action:** jb reviews `.github/workflows/release.yml` (T3.7) and
-  approves a push, so CI confirms T3.6. jb cuts a pgqueuer release (T3.9)
-  and approves the action-version lookup for T3.10. The docs rows of
-  phase 5 can start meanwhile; `uv run notes/progress.py` lists them.
+  approves a push, so CI confirms T3.6. jb cuts a pgqueuer release (T3.9;
+  the recipe uses `Queries.from_asyncpg_connection` from pgqueuer main)
+  and approves the action-version lookup for T3.10. GitHub's private
+  vulnerability reporting must be on in the new repository (T6.5), since
+  SECURITY.md sends reports there.
 - **For jb, outside the repo:** the Fly app `stafett` still serves its last
   deploy of stafett.dev, and nothing updates it now. Stop the app, remove
   the repository secret `FLY_API_TOKEN`, and decide on the domain. The
@@ -185,14 +191,14 @@ Docs go to 4 pages (D6-S), one page per commit.
 
 | ID | Task | Needs | Done when | Status | Owner | Files |
 |---|---|---|---|---|---|---|
-| T5.1 | `docs/reference.md` from `api-reference.md` and `configuration.md`; every link updated (D6-S) | phase 1, D6-S | `rg -l 'api-reference\.md\|configuration\.md' docs README.md deploy examples` finds nothing | todo | Sonnet | `docs/*.md`, `README.md`, chart `README.md` |
-| T5.2 | `how-it-works.md`: retries, the delivery guarantee, and what Stafett stores go into `reference.md`; "The pieces" goes into `README.md`; the file is deleted | T5.1 | `rg -l 'how-it-works' docs README.md deploy` finds nothing | todo | Sonnet | `docs/*.md`, `README.md` |
-| T5.3 | `troubleshooting.md` goes into `operations.md` | T5.2 | `rg -l 'troubleshooting\.md' docs README.md deploy` finds nothing | todo | Sonnet | `docs/*.md`, `README.md` |
-| T5.4 | `when-not-to-use.md` becomes a README section | T5.3 | `rg --files docs` lists 4 files | todo | Sonnet | `docs/when-not-to-use.md`, `README.md`, `docs/*.md` |
-| T5.5 | Docs say that `pgq requeue` fails while an active job holds the same dedupe key. The dead-job reason query is already in `docs/operations.md:50` | T5.3 | `rg -q 'requeue.*dedupe\|dedupe.*requeue' docs` passes | todo | Sonnet | `docs/operations.md` |
+| T5.1 | `docs/reference.md` from `api-reference.md` and `configuration.md`; every link updated (D6-S) | phase 1, D6-S | `rg -l 'api-reference\.md\|configuration\.md' docs README.md deploy examples` finds nothing | done: 3c05d6c | Sonnet | `docs/*.md`, `README.md`, chart `README.md`, `values.yaml` |
+| T5.2 | `how-it-works.md`: retries, the delivery guarantee, and what Stafett stores go into `reference.md`; "The pieces" goes into `README.md`; the file is deleted | T5.1 | `rg -l 'how-it-works' docs README.md deploy` finds nothing | done: 01474b9 | Sonnet | `docs/*.md`, `README.md` |
+| T5.3 | `troubleshooting.md` goes into `operations.md` | T5.2 | `rg -l 'troubleshooting\.md' docs README.md deploy` finds nothing | done: 3dff3f6 | Sonnet | `docs/troubleshooting.md`, `docs/operations.md`, `docs/deployment.md`, `README.md` |
+| T5.4 | `when-not-to-use.md` becomes a README section. Its first bullet (enqueue inside your own transaction) points Python apps on pgqueuer to the T5.8 recipe | T5.3, T5.8 | `rg --files docs` lists 4 files | done: 5b27dab | Sonnet | `docs/when-not-to-use.md`, `README.md` |
+| T5.5 | `docs/operations.md:66-68` already says a replay fails while a newer job with the same dedupe key is queued or in flight. A test backs it: `pgq requeue` fails and the dead job stays replayable, then succeeds once the newer job is done. Rewrap `operations.md:63` | T5.3 | `uv run pytest tests/dataplane/test_pgq_tools_pg.py -q` passes with the new test | done: 99b6684 | Sonnet | `docs/operations.md`, `tests/dataplane/test_pgq_tools_pg.py` |
 | T5.6 | Docs use the published coordinates. Today `docs/deployment.md:33` and the chart README install an image that is not published | T6.1 | `rg 'build:' examples/quickstart` finds nothing | todo | Sonnet | `examples/quickstart/docker-compose.yml`, `docs/*.md`, chart `README.md` |
-| T5.7 | `SECURITY.md` that points to GitHub's private vulnerability reporting | phase 1 | `test -s SECURITY.md` | todo | Sonnet | `SECURITY.md` (new) |
-| T5.8 | In-transaction enqueue recipe (D7): a section of `docs/reference.md` shows a Python app enqueueing a delivery with pgqueuer's `Queries.enqueue` inside its own transaction (schema `stafett`, the v3 envelope, a `uuid7` `msg_id`). ADR 0001 amended: Python apps get transactional enqueue | T2.5, T5.2 | `uv run pytest tests/test_recipe_pg.py -q` passes: the snippet enqueues in a transaction and the deliver role delivers it | todo | Sonnet | `docs/reference.md`, `tests/test_recipe_pg.py` (new), ADR 0001 |
+| T5.7 | `SECURITY.md` that points to GitHub's private vulnerability reporting | phase 1 | `test -s SECURITY.md` | done: a724ad5 | Sonnet | `SECURITY.md` (new) |
+| T5.8 | In-transaction enqueue recipe (D7): a section of `docs/reference.md` shows a Python app enqueueing a delivery with pgqueuer's `Queries.enqueue` inside its own transaction (schema `stafett`, the v3 envelope, a `uuid7` `msg_id`). ADR 0001 amended: Python apps get transactional enqueue | T2.5, T5.2 | `uv run pytest tests/test_recipe_pg.py -q` passes: the snippet enqueues in a transaction and the deliver role delivers it | done: 758539e | Sonnet | `docs/reference.md`, `tests/test_recipe_pg.py` (new), ADR 0001 |
 
 **Gate:** `docs/getting-started.md` runs as written against the published
 image (T6.2).
