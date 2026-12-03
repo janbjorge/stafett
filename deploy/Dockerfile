@@ -12,7 +12,8 @@ ENV UV_COMPILE_BYTECODE=1 \
 WORKDIR /app
 
 # Wheels ship with debug symbols; stripping them saves ~36MB per image.
-RUN apt-get update && apt-get install -y --no-install-recommends binutils
+# git is needed only while pgqueuer comes from git; roadmap T3.9 removes it.
+RUN apt-get update && apt-get install -y --no-install-recommends binutils git
 
 
 # Dependencies only. The project itself is never installed into the venv, so
