@@ -8,7 +8,7 @@ render the chart with `helm template`.
 
 - **Postgres 14 or later**, reachable over a direct connection. pgqueuer, the
   queue engine, is tested on 14 through 18. No transaction pooler; see
-  [Configuration](configuration.md).
+  [Configuration](reference.md#configuration).
 - A database role that can create schema `stafett`, or owns it.
 - Optionally, a signing secret, shared with the receivers that verify
   deliveries. Without one, deliveries go out unsigned.

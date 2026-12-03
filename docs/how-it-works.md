@@ -120,7 +120,7 @@ your service      enqueue         Postgres           deliver       destination
   up to 5 seconds late, when `deliver` picks it up on its 5-second poll
   instead of on time. Waits under 5 seconds, such as the first three
   defaults, often stretch to about 5 seconds. All of it is configurable
-  ([Configuration](configuration.md)).
+  ([Configuration](reference.md#configuration)).
 - A `dead` job stays in Postgres with its full request, so you can replay it
   once the destination is fixed. A replay gives it a fresh retry budget. The
   attempt history keeps climbing across replays.

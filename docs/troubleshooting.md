@@ -15,7 +15,7 @@ kubectl -n stafett logs deploy/stafett-worker-enqueue -c setup
 
 A permission error there means the role in `DATABASE_URL` can neither create
 schema `stafett` nor owns it. See
-[Configuration](configuration.md).
+[Configuration](reference.md#the-database-connection).
 
 ## Jobs are slow to start, or only start every few seconds
 
@@ -92,5 +92,5 @@ the connection's `search_path`, usually schema `public`. See [Operations](operat
 `enqueue` cannot reach Postgres. Right after a database restart or failover,
 the first requests can also answer `503` while `enqueue` replaces its closed
 connections. Nothing was written, with one rare exception
-covered in the [API reference](api-reference.md): retry with a
+covered in the [API reference](reference.md#enqueue): retry with a
 `Stafett-Dedupe-Key`.

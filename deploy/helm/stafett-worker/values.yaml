@@ -19,7 +19,7 @@ secret:
 enqueue:
   replicas: 1
   # Extra environment variables, name: value. Any setting from
-  # docs/configuration.md.
+  # docs/reference.md#configuration.
   env: {}
   # A namespace with a ResourceQuota on CPU limits also needs limits.cpu,
   # here and under deliver and setup.

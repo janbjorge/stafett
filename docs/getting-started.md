@@ -112,4 +112,4 @@ More in [Operations](operations.md).
 
 - [How it works](how-it-works.md): the architecture and a job's life.
 - [Deployment](deployment.md): Postgres requirements and the Helm chart.
-- [API reference](api-reference.md): every field, status, and header.
+- [Reference](reference.md#http-api): every field, status, and header.

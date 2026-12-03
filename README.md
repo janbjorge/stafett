@@ -33,8 +33,7 @@ curl -X POST localhost:8000/enqueue -H 'content-type: application/json' \
 - [Getting started](docs/getting-started.md)
 - [How it works](docs/how-it-works.md)
 - [Deployment](docs/deployment.md): Helm, Kubernetes, Compose
-- [Configuration](docs/configuration.md)
-- [API reference](docs/api-reference.md)
+- [Reference](docs/reference.md): configuration and HTTP API
 - [Operations](docs/operations.md): inspect, replay, housekeeping
 - [Troubleshooting](docs/troubleshooting.md)
 - [When not to use Stafett](docs/when-not-to-use.md)
