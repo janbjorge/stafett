@@ -27,14 +27,14 @@ pre-commit runs it when this file changes.
 ## 1. Session handoff (rewrite at the end of every session)
 
 - **Updated:** 2026-12-03.
-- **Stage:** phases 0, 1, and 2 are done. Phase 2 (`79272aa` to `f98600d`)
-  is local, not pushed. Gate checked by hand on `f98600d`: the quickstart
-  builds from clean, delivers before and after a Postgres restart (deliver
-  exits on the lost connection and Compose restarts it), logs carry
-  job_id with no destination URL. Stafett runs on pgqueuer main `dee4f0e`.
-- **Next action:** jb approves a push so CI runs on phase 2. Then phase 3
-  and the docs rows of phase 5; `uv run notes/progress.py` lists them.
-  T3.9 needs jb to cut a pgqueuer release.
+- **Stage:** phases 0, 1, and 2 are done and pushed; CI is green on
+  `e12d222`. Phase 3 is local, not pushed: T3.2 `2d505c2`, T3.5
+  `dcead21`, T3.3 `7f6a670`, T3.6 `aa72855`, and the T3.7 release
+  workflow draft `3ffd679`. Stafett runs on pgqueuer main `dee4f0e`.
+- **Next action:** jb reviews `.github/workflows/release.yml` (T3.7) and
+  approves a push, so CI confirms T3.6. jb cuts a pgqueuer release (T3.9)
+  and approves the action-version lookup for T3.10. The docs rows of
+  phase 5 can start meanwhile; `uv run notes/progress.py` lists them.
 - **For jb, outside the repo:** the Fly app `stafett` still serves its last
   deploy of stafett.dev, and nothing updates it now. Stop the app, remove
   the repository secret `FLY_API_TOKEN`, and decide on the domain. The
@@ -151,9 +151,7 @@ Low findings, not tasks yet: a numeric `image.tag` renders as a float
 (`values.schema.json:20`); runtime pods hold DDL rights, against ADR 0004
 section 10; the 60 s grace period comment assumes a whole attempt fits in
 30 s (`values.yaml:45`; T2.9 makes that true); enqueue has no preStop
-drain. CI warnings on `be0c613`: `astral-sh/setup-uv@v6` ignores its
-`python-version-file` input (valid: `python-version`, `version-file`), and
-four actions still target the deprecated Node.js 20.
+drain. The CI warnings on `be0c613` became T3.10.
 
 **Gate:** each fix has a test that fails without it and passes with it.
 The quickstart survives a Postgres restart with no manual step.
@@ -163,14 +161,15 @@ The quickstart survives a Postgres restart with no manual step.
 | ID | Task | Needs | Done when | Status | Owner | Files |
 |---|---|---|---|---|---|---|
 | T3.1 | CI job: install the chart on kind under the `restricted` Pod Security Standard; enqueue, verified delivery, upgrade with `--reset-then-reuse-values`, uninstall. Parked if D6-T holds | phase 2 | The CI job is green | dropped: parked until a go (D6-T) | Sonnet | `.github/workflows/ci.yml` |
-| T3.2 | `Chart.yaml` `version` and `appVersion` become 0.1.0, not 0.3.1 and `edge` (nothing was published); `CHANGELOG.md` with a 0.1.0 section | phase 1 | `rg edge deploy/helm/stafett-worker/Chart.yaml` finds nothing; `test -s CHANGELOG.md` | todo | Sonnet | `Chart.yaml`, `CHANGELOG.md` (new) |
-| T3.3 | CI step: the versions in `worker/pyproject.toml`, `stafett_worker.__version__`, and `Chart.yaml` (`version`, `appVersion`) agree | T3.2 | The step's command fails on a planted mismatch and passes without it | todo | Sonnet | `.github/workflows/ci.yml` |
+| T3.2 | `Chart.yaml` `version` and `appVersion` become 0.1.0, not 0.3.1 and `edge` (nothing was published); `CHANGELOG.md` with a 0.1.0 section | phase 1 | `rg edge deploy/helm/stafett-worker/Chart.yaml` finds nothing; `test -s CHANGELOG.md`; `values.schema.json` no longer says "both images" (a T1.14 miss) | done: 2d505c2 | Sonnet | `Chart.yaml`, `values.schema.json`, `CHANGELOG.md` (new) |
+| T3.3 | CI step: the versions in `worker/pyproject.toml`, `stafett_worker.__version__`, and `Chart.yaml` (`version`, `appVersion`) agree | T3.2 | The step's command fails on a planted mismatch and passes without it | done: 7f6a670 | Sonnet | `.github/workflows/ci.yml` |
 | T3.4 | Dependabot or Renovate for base images, `uv.lock`, and Actions. Parked if D6-T holds | D1 | First update PR opens | dropped: parked until a go (D6-T) | Sonnet | `.github/dependabot.yml` (new) |
-| T3.5 | Base images pinned by digest; `USER 10001`, not `USER app` | T1.13 | `rg -c '@sha256:' deploy/Dockerfile` prints 2 | todo | Sonnet | `deploy/Dockerfile` |
-| T3.6 | CI runs the image with `--read-only --cap-drop ALL` in its smoke steps | T3.5, T3.3 | CI's image job is green | todo | Sonnet | `.github/workflows/ci.yml` |
-| T3.7 | Release workflow draft. On a `v*` tag: check the versions against the tag; build `linux/amd64` and `linux/arm64` with SBOM and provenance; push `ghcr.io/janbjorge/stafett:X.Y.Z` and `latest`; `helm push` to `oci://ghcr.io/janbjorge/charts`; draft a GitHub release from the CHANGELOG section | D1, T3.6 | jb reviewed the draft; `docker buildx build --platform linux/amd64,linux/arm64 -f deploy/Dockerfile .` builds | todo | Sonnet | `.github/workflows/release.yml` (new) |
+| T3.5 | Base images pinned by digest; `USER 10001`, not `USER app`. Also the T1.15 grammar slip at `docs/deployment.md:65` | T1.13 | `rg -c '@sha256:' deploy/Dockerfile` prints 2; the image builds and `id` in it prints uid 10001 | done: dcead21 | Sonnet | `deploy/Dockerfile`, `docs/deployment.md` |
+| T3.6 | CI runs the image with `--read-only --cap-drop ALL` in its smoke steps | T3.5, T3.3 | CI's image job is green | done: aa72855; the smoke steps passed locally under these flags, CI confirms on the next push | Sonnet | `.github/workflows/ci.yml` |
+| T3.7 | Release workflow draft. On a `v*` tag: check the versions against the tag; build `linux/amd64` and `linux/arm64` with SBOM and provenance; push `ghcr.io/janbjorge/stafett:X.Y.Z` and `latest`; `helm push` to `oci://ghcr.io/janbjorge/charts`; draft a GitHub release from the CHANGELOG section | D1, T3.6 | jb reviewed the draft; `docker buildx build --platform linux/amd64,linux/arm64 -f deploy/Dockerfile .` builds | blocked: jb reviews the draft at 3ffd679 | Sonnet | `.github/workflows/release.yml` (new) |
 | T3.8 | cosign signing and a Trivy gate in the release workflow. Parked if D6-T holds | T3.7 | jb reviewed the draft | dropped: parked until a go (D6-T) | Sonnet | `.github/workflows/release.yml` |
 | T3.9 | Depend on a released pgqueuer, not its main branch. jb cuts a pgqueuer release with what T2.5 needed | T2.5 | `rg 'git+' worker/pyproject.toml` finds nothing; worker tests for pgqueuer pass | todo | jb, Sonnet | `worker/pyproject.toml`, `worker/uv.lock` |
+| T3.10 | CI warnings: `astral-sh/setup-uv` ignores its `python-version-file` input (uv reads `worker/.python-version` itself); `actions/checkout@v4`, `astral-sh/setup-uv@v6`, `docker/setup-buildx-action@v3`, `docker/build-push-action@v6`, and `azure/setup-helm@v4` target the deprecated Node.js 20. Both workflows move to the current majors; jb approves the version lookup | T3.7 | A CI run shows no "Node.js 20" or "Unexpected input" annotation | todo | Sonnet | `.github/workflows/ci.yml`, `.github/workflows/release.yml` |
 
 **Gate:** jb approved the T3.7 draft. T3.1 is green, unless D6-T parked it.
 
