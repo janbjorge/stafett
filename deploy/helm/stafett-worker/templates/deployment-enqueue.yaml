@@ -13,10 +13,6 @@ spec:
     metadata:
       labels:
         {{- include "stafett-worker.labels" (dict "root" $ "component" "enqueue") | nindent 8 }}
-      {{- if not .Values.secret.existingSecret }}
-      annotations:
-        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
-      {{- end }}
     spec:
       {{- include "stafett-worker.podSpec" (dict "root" $ "role" "enqueue") | nindent 6 }}
       containers:
@@ -25,7 +21,7 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           # No signing secret: only deliver signs.
           env:
-            {{- include "stafett-worker.databaseUrl" . | nindent 12 }}
+            {{- include "stafett-worker.dbEnv" . | nindent 12 }}
             {{- include "stafett-worker.extraEnv" .Values.enqueue.env | nindent 12 }}
           ports:
             - name: http

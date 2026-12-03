@@ -38,18 +38,11 @@
     "secret": {
       "type": "object",
       "additionalProperties": false,
+      "required": ["existingSecret"],
       "properties": {
         "existingSecret": {
           "type": "string",
           "description": "A Secret with key DATABASE_URL, and STAFETT_SIGNING_SECRET to sign."
-        },
-        "databaseUrl": {
-          "type": "string",
-          "description": "Inline alternative to existingSecret. Ends up in the release, base64 only."
-        },
-        "signingSecret": {
-          "type": "string",
-          "description": "Inline alternative to existingSecret. Empty: deliveries go out unsigned."
         }
       }
     },

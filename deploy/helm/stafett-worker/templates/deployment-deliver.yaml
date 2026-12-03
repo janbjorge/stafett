@@ -13,10 +13,6 @@ spec:
     metadata:
       labels:
         {{- include "stafett-worker.labels" (dict "root" $ "component" "deliver") | nindent 8 }}
-      {{- if not .Values.secret.existingSecret }}
-      annotations:
-        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
-      {{- end }}
     spec:
       {{- include "stafett-worker.podSpec" (dict "root" $ "role" "deliver") | nindent 6 }}
       terminationGracePeriodSeconds: {{ .Values.deliver.terminationGracePeriodSeconds }}
@@ -25,7 +21,7 @@ spec:
           image: {{ include "stafett-worker.image" (dict "root" $ "role" "deliver") }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           env:
-            {{- include "stafett-worker.databaseUrl" . | nindent 12 }}
+            {{- include "stafett-worker.dbEnv" . | nindent 12 }}
             - name: STAFETT_SIGNING_SECRET
               valueFrom:
                 secretKeyRef:

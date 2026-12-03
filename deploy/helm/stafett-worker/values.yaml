@@ -9,15 +9,12 @@ image:
 # For a private registry, e.g. [{name: regcred}].
 imagePullSecrets: []
 
-# DATABASE_URL, and STAFETT_SIGNING_SECRET to sign deliveries. Prefer an
-# existing Secret with those keys; inline values end up in the release,
-# base64 only. DATABASE_URL must be a direct connection, not a pooler.
-# Without a signing secret, deliver sends no signature headers.
+# Required. The name of a Secret you create, with key DATABASE_URL, and key
+# STAFETT_SIGNING_SECRET to sign deliveries. DATABASE_URL must be a direct
+# connection, not a pooler. Without a signing secret, deliver sends no
+# signature headers.
 secret:
   existingSecret: ""
-  databaseUrl: ""
-  # Changing an inline secret rolls the pods.
-  signingSecret: ""
 
 enqueue:
   replicas: 1

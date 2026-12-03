@@ -7,7 +7,7 @@
 {{- end -}}
 
 {{- define "stafett-worker.secretName" -}}
-{{- .Values.secret.existingSecret | default (include "stafett-worker.fullname" .) -}}
+{{- required "secret.existingSecret is required: create a Secret with key DATABASE_URL and pass --set secret.existingSecret=<name>" .Values.secret.existingSecret -}}
 {{- end -}}
 
 {{/* The role's image; call with (dict "root" $ "role" "enqueue"). */}}
@@ -36,7 +36,7 @@ capabilities:
   drop: ["ALL"]
 {{- end -}}
 
-{{- define "stafett-worker.databaseUrl" -}}
+{{- define "stafett-worker.dbEnv" -}}
 - name: DATABASE_URL
   valueFrom:
     secretKeyRef:
@@ -49,8 +49,7 @@ The pod spec both roles share, up to the role's own container. Call with
 (dict "root" $ "role" "enqueue"). Every pod runs pgqueuer's upgrade into
 schema "stafett" (ADR 0004) as an init container, so no pod starts on a schema
 older than its image. It is idempotent, and pgqueuer's schema lock serialises
-concurrent runs. Not a pre-install hook: hooks run before the chart's own
-Secret exists.
+concurrent runs.
 */}}
 {{- define "stafett-worker.podSpec" -}}
 {{- $root := .root -}}
@@ -79,7 +78,7 @@ initContainers:
     imagePullPolicy: {{ $root.Values.image.pullPolicy }}
     args: ["setup"]
     env:
-      {{- include "stafett-worker.databaseUrl" $root | nindent 6 }}
+      {{- include "stafett-worker.dbEnv" $root | nindent 6 }}
     securityContext:
       {{- include "stafett-worker.containerSecurityContext" $root | nindent 6 }}
     {{- /* `helm upgrade --reuse-values` from a release older than this value

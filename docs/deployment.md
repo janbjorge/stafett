@@ -227,9 +227,8 @@ its database connection stays down until restarted; see
 helm uninstall stafett-worker -n stafett
 ```
 
-This removes the Deployments, the Service, and a Secret the chart created
-from inline values. It leaves a Secret you created yourself, and schema
-`stafett` with every job in it. To remove the schema as well:
+This removes the Deployments and the Service. It leaves your Secret, and
+schema `stafett` with every job in it. To remove the schema as well:
 
 ```sql
 DROP SCHEMA stafett CASCADE;
