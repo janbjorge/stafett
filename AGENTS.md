@@ -4,9 +4,9 @@ Stafett is a self-hosted webhook delivery worker on the customer's own
 Postgres. Apps call `POST /enqueue` on a container the customer runs; it
 commits the job before answering `202`. A second deployment of the same
 image delivers a signed HTTPS POST with retries, backoff, and a dead-letter
-queue. stafett.dev is the portal: the site, docs, and registration.
-**Status:** pre-alpha. `docs/` and the landing page describe the self-hosted
-worker.
+queue.
+**Status:** pre-alpha. `docs/` describes the self-hosted worker. The portal
+and the stafett.dev site were deleted on 2026-12-03; read them at `0df3aad`.
 
 ## Start here
 
@@ -24,14 +24,10 @@ GitHub Issues is the backlog; close one with `Closes #N` in its commit.
   Two images, one per role (`deploy/Dockerfile` targets): `stafett-enqueue`
   serves the HTTP API, `stafett-deliver` delivers. `<image> setup` installs
   the `stafett` schema with pgqueuer's own upgrade (ADR 0004).
-- `portal/`: stafett.dev, package `stafett`. `domain/` is pure (enforced by
-  `tests/test_architecture.py`); `adapters/` holds persistence, web (Jinja2 +
-  htmx), email, and api; `app.py` is the composition root;
-  `migrations/0001_schema.sql` is edited in place until there are users.
 - `docs/` is public. `notes/` is internal and never published.
 
-Python 3.14, `uv`, mypy strict, PostgreSQL 17. Versions live in each
-package's `pyproject.toml` and `uv.lock`. From `worker/` or `portal/`:
+Python 3.14, `uv`, mypy strict, PostgreSQL 17. Versions live in
+`worker/pyproject.toml` and `worker/uv.lock`. From `worker/`:
 
 ```bash
 uv sync
@@ -40,7 +36,7 @@ uv run ruff check . --fix && uv run ruff format . && uv run mypy .
 ```
 
 `test_*_pg.py` start a `postgres:17` testcontainer and need Docker.
-`uv run pre-commit install` (once per clone) mirrors CI.
+`uv tool install pre-commit && pre-commit install` (once per clone) mirrors CI.
 
 ## Invariants
 
@@ -63,12 +59,9 @@ uv run ruff check . --fix && uv run ruff format . && uv run mypy .
 - **One direct `DATABASE_URL`.** Poolers break LISTEN and are out of scope;
   never add a second DSN. **Two roles, two images:** the role is the image's
   command, never an env var, and never an `all` mode.
-- **Never log** payloads, destination URLs, headers, signing secrets,
-  or login links (ADR 0008).
+- **Never log** payloads, destination URLs, headers, or signing secrets.
 - **SQL** is triple-quoted everywhere; `TEXT`, single-column keys, named
   constraints, Postgres's clock (ADR 0006). All database access is asyncpg.
-- **Portal security follows ADR 0008**; read it before touching login,
-  sessions, CSP, or origins.
 - **Every delivery path has a test:** retry, backoff, signature, DLQ, replay.
 - **Ask before adding surface area** (ADR 0007).
 

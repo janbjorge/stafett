@@ -21,16 +21,15 @@ upgrades schema `stafett`.
 
 ## Install
 
-```bash
-helm repo add stafett https://stafett.dev/charts
-helm repo update
+From the root of a Stafett checkout:
 
+```bash
 kubectl create namespace stafett
 kubectl -n stafett create secret generic stafett-worker \
   --from-literal=DATABASE_URL='postgresql://user:password@host:5432/db' \
   --from-literal=STAFETT_SIGNING_SECRET="whsec_$(openssl rand -base64 24)"
 
-helm install stafett-worker stafett/stafett-worker -n stafett \
+helm install stafett-worker ./deploy/helm/stafett-worker -n stafett \
   --set secret.existingSecret=stafett-worker --wait
 ```
 
@@ -41,17 +40,16 @@ pull from. The notes printed after install show the in-cluster enqueue URL.
 ## Upgrade
 
 ```bash
-helm repo update
-helm upgrade stafett-worker stafett/stafett-worker -n stafett \
+helm upgrade stafett-worker ./deploy/helm/stafett-worker -n stafett \
   --reset-then-reuse-values --wait
 ```
 
 ## Values
 
-`helm show values stafett/stafett-worker` prints every value with its
+`helm show values ./deploy/helm/stafett-worker` prints every value with its
 comments. `values.schema.json` checks them on install and upgrade, so a
 misspelt key fails before anything reaches the cluster.
 
 ## Docs
 
-https://stafett.dev/docs/deployment
+`docs/deployment.md` in the Stafett repository.

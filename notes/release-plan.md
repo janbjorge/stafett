@@ -36,7 +36,7 @@ These come before any push. Both are the user's call.
 |---|---|---|
 | Images | `ghcr.io/janbjorge/stafett-enqueue`, `ghcr.io/janbjorge/stafett-deliver` | `docker pull ghcr.io/janbjorge/stafett-enqueue:0.1.0` |
 | Chart | `oci://ghcr.io/janbjorge/charts/stafett-worker` | `helm install stafett-worker oci://ghcr.io/janbjorge/charts/stafett-worker --version 0.1.0` |
-| Docs | `docs/` in the repo; stafett.dev/docs once the site is deployed | browser |
+| Docs | `docs/` in the repo | browser |
 
 ghcr has no anonymous pull rate limit for public packages, unlike Docker
 Hub, and it shares GitHub's auth, so one workflow token publishes both. Helm
@@ -46,11 +46,7 @@ Add one only if a customer's tooling cannot use OCI.
 
 Artifact Hub can list an OCI chart; register it once the chart is public.
 
-Until then, the site serves a classic chart repository at
-`https://stafett.dev/charts`. The portal image packages
-`deploy/helm/stafett-worker` at build time (the `charts` stage in
-`deploy/Dockerfile`), so each portal deploy republishes the chart. Bump the
-chart `version` on every chart change: Helm caches by version, and a changed
+Bump the chart `version` on every chart change: Helm caches by version, and a changed
 chart under an old version reaches nobody who already pulled it.
 
 ## Versions and tags

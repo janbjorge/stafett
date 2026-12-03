@@ -98,3 +98,7 @@ its own sake.
   add a scoped filter with a reason.
 - Older code comments cite the replaced ADR numbers. Resolve them at
   `a576927` until the code they sit in is cut or rewritten.
+
+**Amended 2026-12-03:** the portal is deleted (jb). Rules 5 and 6, and the
+portal parts of rules 1, 4, and 7, have no code to apply to until a portal
+returns.

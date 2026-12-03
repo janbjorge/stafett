@@ -8,7 +8,7 @@ Compose.
 
 - **Postgres 14 or later**, reachable over a direct connection. pgqueuer, the
   queue engine, is tested on 14 through 18. No transaction pooler; see
-  [Configuration](/docs/configuration).
+  [Configuration](configuration.md).
 - A database role that can create schema `stafett`, or owns it.
 - Optionally, a signing secret, shared with the receivers that verify
   deliveries. Without one, deliveries go out unsigned.
@@ -17,21 +17,23 @@ Compose.
 Stafett needs no inbound access from the internet and never calls
 stafett.dev.
 
-## Downloads
+## Files
+
+Until the first release, everything installs from a checkout of this
+repository.
 
 | What | Where |
 |---|---|
-| Helm chart repository | `https://stafett.dev/charts`, chart `stafett-worker` |
-| Chart values, with comments | [values.yaml](/charts/values.yaml) |
-| Values schema | [values.schema.json](/charts/values.schema.json) |
-| Plain Kubernetes manifest | [install.yaml](/charts/install.yaml) |
+| Helm chart | `deploy/helm/stafett-worker/` |
+| Chart values, with comments | [values.yaml](../deploy/helm/stafett-worker/values.yaml) |
+| Values schema | [values.schema.json](../deploy/helm/stafett-worker/values.schema.json) |
+| Plain Kubernetes manifest | [stafett-worker.yaml](../examples/kubernetes/stafett-worker.yaml) |
 | Images | `stafett-enqueue`, `stafett-deliver`; not published yet, see below |
 
-Install with Helm:
+Install with Helm, from the repository root:
 
 ```bash
-helm repo add stafett https://stafett.dev/charts
-helm install stafett-worker stafett/stafett-worker -n stafett \
+helm install stafett-worker ./deploy/helm/stafett-worker -n stafett \
   --set secret.existingSecret=stafett-worker
 ```
 
@@ -41,7 +43,7 @@ Editors that read a `$schema` comment, such as VS Code with a YAML
 extension, check and complete your own values file against the schema:
 
 ```yaml
-# yaml-language-server: $schema=https://stafett.dev/charts/values.schema.json
+# yaml-language-server: $schema=<checkout>/deploy/helm/stafett-worker/values.schema.json
 enqueue:
   replicas: 2
 ```
@@ -124,25 +126,17 @@ one. Each takes one optional command:
 
 ## Install with Helm
 
-stafett.dev serves the chart as a Helm repository:
-
-```bash
-helm repo add stafett https://stafett.dev/charts
-helm repo update
-```
+The chart is `deploy/helm/stafett-worker` in this repository. Run these
+commands from the repository root.
 
 To read the chart before you install it:
 
 ```bash
-helm show readme stafett/stafett-worker     # what it installs, in short
-helm show values stafett/stafett-worker     # every value, with comments
-helm template stafett-worker stafett/stafett-worker \
+helm show readme ./deploy/helm/stafett-worker     # what it installs, in short
+helm show values ./deploy/helm/stafett-worker     # every value, with comments
+helm template stafett-worker ./deploy/helm/stafett-worker \
   --set secret.existingSecret=stafett-worker  # the exact objects it applies
-helm pull stafett/stafett-worker --untar    # the chart's files
 ```
-
-A browser can read [values.yaml](/charts/values.yaml) and
-[values.schema.json](/charts/values.schema.json) too.
 
 Create the Secret yourself, so the database password and signing secret never
 appear in Helm values or release history:
@@ -154,7 +148,7 @@ kubectl -n stafett create secret generic stafett-worker \
   --from-literal=STAFETT_SIGNING_SECRET="whsec_$(openssl rand -base64 24)"
 # Leave out the STAFETT_SIGNING_SECRET line to deliver unsigned.
 
-helm install stafett-worker stafett/stafett-worker -n stafett \
+helm install stafett-worker ./deploy/helm/stafett-worker -n stafett \
   --set secret.existingSecret=stafett-worker \
   --set image.repository=<registry>/stafett \
   --set image.tag=edge \
@@ -182,9 +176,8 @@ print(u.urlopen(request).read().decode())"
 
 ### Values
 
-The chart's `values.yaml`, with its defaults and comments:
-
-<!-- values.yaml -->
+The chart's [values.yaml](../deploy/helm/stafett-worker/values.yaml) has
+every default, with comments.
 
 `values.schema.json` checks every value on install and upgrade. A misspelt
 key, such as `enqueue.replica`, fails with an error naming it before anything
@@ -193,8 +186,7 @@ reaches the cluster.
 ### Upgrade
 
 ```bash
-helm repo update
-helm upgrade stafett-worker stafett/stafett-worker -n stafett \
+helm upgrade stafett-worker ./deploy/helm/stafett-worker -n stafett \
   --reset-then-reuse-values --set image.tag=<new tag> --wait
 ```
 
@@ -225,12 +217,13 @@ allowed`.
 
 ## Plain Kubernetes manifest
 
-[install.yaml](/charts/install.yaml) holds the same objects the chart
-renders by default, with no templating and with comments. Edit its image
-lines to point at your registry, create the Secret as above, then:
+[stafett-worker.yaml](../examples/kubernetes/stafett-worker.yaml) holds the
+same objects the chart renders by default, with no templating and with
+comments. Edit its image lines to point at your registry, create the Secret
+as above, then:
 
 ```bash
-kubectl -n stafett apply -f install.yaml
+kubectl -n stafett apply -f examples/kubernetes/stafett-worker.yaml
 ```
 
 The file's header has the full steps.
@@ -239,7 +232,7 @@ The file's header has the full steps.
 
 `examples/quickstart/docker-compose.yml` runs Postgres, `setup`, `enqueue`,
 `deliver`, and a signature-verifying receiver. It is the
-[Getting started](/docs/getting-started) stack. For a single host against
+[Getting started](getting-started.md) stack. For a single host against
 your own Postgres, keep its `setup`, `enqueue`, and `deliver` services, point
 `DATABASE_URL` at your database, and generate your own signing secret.
 Publish the `enqueue` port on loopback or a private interface only.
@@ -247,7 +240,7 @@ Publish the `enqueue` port on loopback or a private interface only.
 The example's Stafett services have no healthchecks or restart policies. A
 `deliver` that lost
 its database connection stays down until restarted; see
-[Troubleshooting](/docs/troubleshooting).
+[Troubleshooting](troubleshooting.md).
 
 ## Uninstall
 

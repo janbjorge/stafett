@@ -2,7 +2,7 @@
 
 Run Stafett on your laptop with Docker Compose, send one job, and watch a
 receiver verify its signature. It takes about five minutes. For a cluster,
-continue with [Deployment](/docs/deployment) afterwards.
+continue with [Deployment](deployment.md) afterwards.
 
 You need Docker with Compose and a checkout of the Stafett repository. The
 images are not published yet, so Compose builds them from the checkout.
@@ -112,12 +112,11 @@ docker compose -f examples/quickstart/docker-compose.yml exec deliver sh -c \
   'PGDSN=$DATABASE_URL PGQUEUER_SCHEMA=stafett PGQUEUER_CHANNEL=stafett_ch_pgqueuer pgq requeue <id>'
 ```
 
-More in [Operations](/docs/operations).
+More in [Operations](operations.md).
 
 ## Next
 
-- [How it works](/docs/how-it-works): the architecture and a job's life.
-- [Deployment](/docs/deployment): Postgres requirements, the Helm chart
-  (`helm repo add stafett https://stafett.dev/charts`), and a plain
-  [install.yaml](/charts/install.yaml).
-- [API reference](/docs/api-reference): every field, status, and header.
+- [How it works](how-it-works.md): the architecture and a job's life.
+- [Deployment](deployment.md): Postgres requirements, the Helm chart, and a
+  plain Kubernetes manifest.
+- [API reference](api-reference.md): every field, status, and header.

@@ -19,7 +19,7 @@ its successor.
 | [0005](0005-header-safety.md) | Header control |
 | [0006](0006-postgres-hygiene.md) | Postgres hygiene: the wiki list, single-column keys, Postgres's clock |
 | [0007](0007-code-architecture-and-libraries.md) | Code architecture and libraries |
-| [0008](0008-portal-web-and-auth.md) | Portal web, authentication, and telemetry |
+| [0008](0008-portal-web-and-auth.md) | Portal web, authentication, and telemetry (superseded 2026-12-03: the portal is deleted) |
 
 ## Old numbers (hosted, at `a576927`)
 

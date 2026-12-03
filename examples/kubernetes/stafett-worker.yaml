@@ -1,10 +1,9 @@
 # Stafett on Kubernetes: enqueue and deliver, one Deployment and one image
-# per role, against a Postgres you already run. Served as
-# https://stafett.dev/charts/install.yaml. These are the objects the Helm
-# chart renders with its defaults and release name stafett-worker; CI checks
-# they match, so change both together.
+# per role, against a Postgres you already run. These are the objects the
+# Helm chart renders with its defaults and release name stafett-worker; CI
+# checks they match, so change both together.
 #
-# The images are not published yet. Download this file and edit the four
+# The images are not published yet. Copy this file and edit the four
 # image: lines to point at a registry your cluster can pull from.
 #
 # Create the Secret by hand (a committed Secret manifest is the secret in
@@ -15,8 +14,7 @@
 #   kubectl -n stafett create secret generic stafett-worker \
 #     --from-literal=DATABASE_URL='postgresql://user:password@host:5432/db' \
 #     --from-literal=STAFETT_SIGNING_SECRET="whsec_$(openssl rand -base64 24)"
-#   curl -fsSLO https://stafett.dev/charts/install.yaml   # then edit image:
-#   kubectl -n stafett apply -f install.yaml
+#   kubectl -n stafett apply -f stafett-worker.yaml   # after editing image:
 #
 # Apps in the cluster enqueue at http://stafett-worker-enqueue.stafett:8000/enqueue.
 # No Ingress: the API has no auth (ADR 0004), so keep it in-cluster.

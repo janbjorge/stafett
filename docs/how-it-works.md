@@ -121,7 +121,7 @@ your service      enqueue         Postgres           deliver       destination
   up to 5 seconds late, when `deliver` picks it up on its 5-second poll
   instead of on time. Waits under 5 seconds, such as the first three
   defaults, often stretch to about 5 seconds. All of it is configurable
-  ([Configuration](/docs/configuration)).
+  ([Configuration](configuration.md)).
 - A `dead` job stays in Postgres with its full request, so you can replay it
   once the destination is fixed. A replay gives it a fresh retry budget. The
   attempt count `GET /jobs/{id}` reports keeps climbing across replays.
@@ -146,7 +146,7 @@ own upgrade (`setup`):
 | Table | Holds |
 |---|---|
 | `stafett.pgqueuer` | One row per job that is queued, in flight, or dead. Deleted when the job is delivered. |
-| `stafett.pgqueuer_log` | History: enqueue, every attempt with its reason, cancel, replay. Grows until you prune it ([Operations](/docs/operations)). |
+| `stafett.pgqueuer_log` | History: enqueue, every attempt with its reason, cancel, replay. Grows until you prune it ([Operations](operations.md)). |
 | `stafett.pgqueuer_statistics` | Per-second counts rolled up from the log. Also grows until pruned. |
 | `stafett.pgqueuer_schedules` | pgqueuer's cron schedules. Stafett does not use it. |
 

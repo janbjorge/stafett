@@ -185,7 +185,7 @@ expire this way.
 Each failed attempt records a reason in Postgres:
 `HTTP <code>`, `timeout`, `connect error`, `unsafe url`,
 `unknown envelope version`, or `missing envelope` (a queue row with no
-request, written around `enqueue`). [Operations](/docs/operations) shows how to read
+request, written around `enqueue`). [Operations](operations.md) shows how to read
 it.
 
 Delivery is at-least-once. A job whose attempt timed out after the

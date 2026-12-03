@@ -1,6 +1,5 @@
-# Build context is the repo root (see docker-compose.yml). Three images:
-# `--target enqueue` and `--target deliver` are the self-hosted roles, the
-# default target is the portal.
+# Build context is the repo root (see examples/quickstart/docker-compose.yml).
+# Two images, one per role: `--target enqueue` and `--target deliver`.
 #
 # Keep the uv and python bases on the same Python and Debian release: the venv
 # built in one runs on the interpreter of the other.
@@ -24,25 +23,6 @@ COPY worker/pyproject.toml worker/uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --no-install-project --no-dev && \
     find .venv -name '*.so' -exec strip --strip-unneeded {} +
-
-FROM uv AS portal-build
-COPY portal/pyproject.toml portal/uv.lock portal/README.md ./
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-install-project --no-dev && \
-    find .venv -name '*.so' -exec strip --strip-unneeded {} +
-
-
-# The Helm chart repository the site serves at /charts (adapters/web/charts.py).
-# `helm repo index` without --url writes relative URLs, so no origin is baked in.
-# values.yaml, the schema, and the plain manifest sit next to the package, so a
-# browser can read them.
-FROM alpine/helm:4.3.1 AS charts
-COPY deploy/helm/stafett-worker /src/stafett-worker
-COPY examples/kubernetes/stafett-worker.yaml /charts/install.yaml
-RUN helm package /src/stafett-worker --destination /charts && \
-    helm repo index /charts && \
-    cp /src/stafett-worker/values.yaml /src/stafett-worker/values.schema.json /charts/
-
 
 # PYTHONSAFEPATH keeps cwd off sys.path, so a writable working directory can
 # never shadow an import. /app stays root-owned: the app user reads its code,
@@ -75,20 +55,3 @@ CMD ["enqueue"]
 FROM worker AS deliver
 CMD ["deliver"]
 
-
-FROM base AS portal
-COPY --from=portal-build /app/.venv /app/.venv
-COPY portal/src /app/src
-# schema.py resolves migrations next to src/.
-COPY portal/migrations /app/migrations
-COPY portal/pyproject.toml /app/pyproject.toml
-# The in-app /docs shell renders the repo-root Markdown docs.
-COPY docs/ /app/docs/
-ENV STAFETT_DOCS_DIR=/app/docs
-COPY --from=charts /charts /app/charts
-ENV STAFETT_CHARTS_DIR=/app/charts
-USER app
-# web_app opens Postgres at startup, so it needs STAFETT_DATABASE_URL.
-# --no-control-socket: gunicorn 25.1+ opens a control socket that can shut down
-# the arbiter and wants a writable $HOME, which a read-only root denies.
-CMD ["gunicorn", "stafett.app:web_app", "-k", "uvicorn.workers.UvicornWorker", "-b", "0.0.0.0:8000", "--graceful-timeout", "25", "--no-control-socket"]

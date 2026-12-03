@@ -15,7 +15,7 @@ kubectl -n stafett logs deploy/stafett-worker-enqueue -c setup
 
 A permission error there means the role in `DATABASE_URL` can neither create
 schema `stafett` nor owns it. See
-[Configuration](/docs/configuration).
+[Configuration](configuration.md).
 
 ## Jobs are slow to start, or only start every few seconds
 
@@ -33,7 +33,7 @@ connections are not supported.
 ## A job is `dead`
 
 List dead jobs with `pgq failed`, then read why one failed with the query in
-[Operations](/docs/operations).
+[Operations](operations.md).
 
 | Reason | Means | Do |
 |---|---|---|
@@ -89,12 +89,12 @@ delivered once `deliver` is running again.
 ## `pgq` shows nothing
 
 Set `PGQUEUER_SCHEMA=stafett` and `PGDSN`. Without the schema, `pgq` uses
-the connection's `search_path`, usually schema `public`. See [Operations](/docs/operations).
+the connection's `search_path`, usually schema `public`. See [Operations](operations.md).
 
 ## `POST /enqueue` answers `503`
 
 `enqueue` cannot reach Postgres. Right after a database restart or failover,
 the first requests can also answer `503` while `enqueue` replaces its closed
 connections. Nothing was written, with one rare exception
-covered in the [API reference](/docs/api-reference): retry with a
+covered in the [API reference](api-reference.md): retry with a
 `Stafett-Dedupe-Key`.

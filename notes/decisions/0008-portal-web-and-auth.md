@@ -2,6 +2,9 @@
 
 **Status:** accepted (2026-10-24)
 
+**Superseded 2026-12-03:** the portal and the stafett.dev site are deleted
+(jb). Their code is at `0df3aad`. A future portal starts from this record.
+
 **Replaces (old numbering):** ADR 0018 (server-rendered control plane), ADR 0020 (live
 updates via LISTEN/NOTIFY), ADR 0022 (operator session and API tokens), ADR
 0023 (Inter from Google Fonts), ADR 0025 (self-hosted OpenAPI explorer and

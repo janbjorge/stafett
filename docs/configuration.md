@@ -29,7 +29,7 @@ echo "whsec_$(openssl rand -base64 24)"
 `deliver` logs `signing off` at startup when the secret is unset. Signing is
 per install: every delivery is signed, or none is. With it off you can send
 your own signature headers; see the
-[API reference](/docs/api-reference) for the timestamp caveat.
+[API reference](api-reference.md) for the timestamp caveat.
 
 ## Delivery
 
@@ -111,4 +111,4 @@ pgqueuer's table-name variables, and `QUEUE_TABLE` out of Stafett's
 containers.
 
 The `pgq` operator tool is different: it does read them. See
-[Operations](/docs/operations).
+[Operations](operations.md).
