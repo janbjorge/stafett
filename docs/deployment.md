@@ -212,7 +212,7 @@ Publish the `enqueue` port on loopback or a private interface only.
 The example's Stafett services have no healthchecks or restart policies. A
 `deliver` that lost
 its database connection stays down until restarted; see
-[Troubleshooting](troubleshooting.md).
+[Troubleshooting](operations.md#jobs-stay-queued-and-nothing-is-delivered).
 
 ## Uninstall
 

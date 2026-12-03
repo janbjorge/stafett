@@ -75,8 +75,7 @@ curl -X POST localhost:8000/enqueue -H 'content-type: application/json' \
 - [Getting started](docs/getting-started.md)
 - [Deployment](docs/deployment.md): Helm, Kubernetes, Compose
 - [Reference](docs/reference.md): configuration and HTTP API
-- [Operations](docs/operations.md): inspect, replay, housekeeping
-- [Troubleshooting](docs/troubleshooting.md)
+- [Operations](docs/operations.md): inspect, replay, housekeeping, troubleshooting
 - [When not to use Stafett](docs/when-not-to-use.md)
 
 ## Repo layout
