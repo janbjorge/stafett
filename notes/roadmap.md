@@ -27,13 +27,12 @@ pre-commit runs it when this file changes.
 ## 1. Session handoff (rewrite at the end of every session)
 
 - **Updated:** 2026-12-03.
-- **Stage:** phase 1 is done: all 22 rows landed (`30302d4` to `df3a991`),
-  built by Sonnet workers in worktrees and checked by the main session.
-  The quickstart was run by hand on `95f77da`: it builds from clean,
-  delivers a verified job, and deliver comes back after a Postgres restart.
-  Phase 1 commits are local, not pushed, so CI has not run on them.
-- **Next action:** jb approves a push, so CI runs on phase 1 (the gate).
-  Then phase 2: `uv run notes/progress.py` lists the ready rows.
+- **Stage:** phases 0 and 1 are done. jb pushed `be0c613`; CI run
+  47173746580 is green on all four jobs, so the phase 1 gate holds. The
+  quickstart was run by hand on `95f77da`: it builds from clean, delivers
+  a verified job, and deliver comes back after a Postgres restart.
+- **Next action:** phase 2. `uv run notes/progress.py` lists the ready
+  rows; T2.1 (destination URLs in the logs) first.
 - **For jb, outside the repo:** the Fly app `stafett` still serves its last
   deploy of stafett.dev, and nothing updates it now. Stop the app, remove
   the repository secret `FLY_API_TOKEN`, and decide on the domain. The
@@ -148,7 +147,9 @@ Low findings, not tasks yet: a numeric `image.tag` renders as a float
 (`values.schema.json:20`); runtime pods hold DDL rights, against ADR 0004
 section 10; the 60 s grace period comment assumes a whole attempt fits in
 30 s (`values.yaml:45`; T2.9 makes that true); enqueue has no preStop
-drain.
+drain. CI warnings on `be0c613`: `astral-sh/setup-uv@v6` ignores its
+`python-version-file` input (valid: `python-version`, `version-file`), and
+four actions still target the deprecated Node.js 20.
 
 **Gate:** each fix has a test that fails without it and passes with it.
 The quickstart survives a Postgres restart with no manual step.
