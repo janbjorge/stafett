@@ -1,4 +1,4 @@
-# Mirrors .github/workflows/ci.yml.
+# Mirrors .github/workflows/ci.yml, plus a check of notes/roadmap.md.
 # Tool versions and ruff/mypy/pytest settings come only from each package's
 # pyproject.toml and uv.lock (worker/). This file must not pin rev / args for
 # those tools.
@@ -44,3 +44,10 @@ repos:
         entry: uv run --directory worker pytest
         pass_filenames: false
         files: ^worker/
+
+      - id: roadmap-check
+        name: roadmap needs and checks
+        language: system
+        entry: uv run notes/progress.py --selftest --check
+        pass_filenames: false
+        files: ^notes/(roadmap\.md|progress\.py)$

@@ -1,8 +1,8 @@
 Internal planning. Tracked in git, but not published to the docs site or
 linked from the public README.
 
-- `roadmap.md` — current state: the **Session handoff** block at the top and
-  the MVP gates
+- `roadmap.md` — the master plan: the **Session handoff** block at the top,
+  open decisions, phased tasks with gates, and the validation log
 - `product-direction.md` — current product vision, buyer, MVP boundary, and
   source hierarchy
 - `release-plan.md` — publishing and release decisions
