@@ -125,8 +125,14 @@ async def run_deliver(settings: WorkerSettings) -> None:
 USAGE = "usage: python -m stafett_worker.main {enqueue,deliver,setup}"
 
 
-def main() -> None:
+def configure_logging() -> None:
     logging.basicConfig(level=logging.INFO)
+    # httpx2 logs every request URL at INFO.
+    logging.getLogger("httpx2").setLevel(logging.WARNING)
+
+
+def main() -> None:
+    configure_logging()
     match sys.argv[1:]:
         case ["setup"]:
             asyncio.run(setup(str(SetupSettings().database_url)))  # type: ignore[call-arg]
