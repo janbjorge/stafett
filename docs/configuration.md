@@ -38,15 +38,13 @@ All optional. They apply to `deliver`.
 | Variable | Default | Meaning |
 |---|---|---|
 | `STAFETT_MAX_DELIVERY_ATTEMPTS` | `5` | Attempts before a job is dead. At least 1. |
-| `STAFETT_RETRY_INITIAL_DELAY_SECONDS` | `1.0` | Wait after the first failed attempt. |
-| `STAFETT_RETRY_BACKOFF_MULTIPLIER` | `2.0` | Growth factor for each next wait. Greater than 1. |
-| `STAFETT_RETRY_MAX_DELAY_SECONDS` | `300.0` | Ceiling for one wait. At least the initial delay. |
+| `STAFETT_RETRY_MAX_DELAY_SECONDS` | `300.0` | Ceiling for one wait. |
 | `STAFETT_DELIVERY_TIMEOUT_SECONDS` | `30.0` | Longest wait for each read or write during an attempt. A destination that keeps trickling data can hold an attempt longer. |
 | `STAFETT_DELIVERY_CONNECT_TIMEOUT_SECONDS` | `5.0` | Bound on connecting to the destination. |
 | `STAFETT_CONCURRENCY` | `10` | Deliveries in flight per `deliver` process. At least 2. |
 
 The wait before attempt *n + 1* is
-`initial × multiplier^(n − 1)`, capped at the maximum. With the defaults that
+`1 s × 2^(n − 1)`, capped at the maximum. With the defaults that
 is 1 s, 2 s, 4 s, then 8 s. A retry never runs early, but it can run up to
 5 seconds late, when `deliver` finds it on its 5-second poll instead of
 waking for it. Waits under 5 seconds often stretch to about 5 seconds.
@@ -63,7 +61,6 @@ firewall, and keep the `enqueue` port private.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `STAFETT_HOST` | `0.0.0.0` | Address the HTTP server binds. |
 | `STAFETT_PORT` | `8000` | Port for `enqueue`'s API, and for `deliver`'s `/healthz`. |
 
 Outbound deliveries honour the standard `HTTPS_PROXY`, `HTTP_PROXY`,

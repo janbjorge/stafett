@@ -31,6 +31,10 @@ _log = logging.getLogger(__name__)
 # announces, such as a requeued replay, waits for this poll.
 DEQUEUE_TIMEOUT = timedelta(seconds=5)
 
+RETRY_INITIAL_DELAY = timedelta(seconds=1)
+RETRY_BACKOFF_MULTIPLIER = 2.0
+HOST = "0.0.0.0"
+
 
 def build_deliverer(settings: WorkerSettings, client: httpx2.AsyncClient) -> Deliverer:
     secret = settings.signing_secret
@@ -45,9 +49,9 @@ def build_deliverer(settings: WorkerSettings, client: httpx2.AsyncClient) -> Del
         ),
         policy=RetryPolicy(
             max_attempts=settings.max_delivery_attempts,
-            initial_delay=timedelta(seconds=settings.retry_initial_delay_seconds),
+            initial_delay=RETRY_INITIAL_DELAY,
             max_delay=timedelta(seconds=settings.retry_max_delay_seconds),
-            multiplier=settings.retry_backoff_multiplier,
+            multiplier=RETRY_BACKOFF_MULTIPLIER,
         ),
     )
 
@@ -133,7 +137,7 @@ def main() -> None:
     settings = WorkerSettings()  # type: ignore[call-arg]
     uvicorn.run(
         create_app(Role(role), settings),
-        host=settings.host,
+        host=HOST,
         port=settings.port,
         # Scale with replicas, not uvicorn workers: one consumer per process.
         workers=1,

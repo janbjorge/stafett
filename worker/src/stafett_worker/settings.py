@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Self
 
-from pydantic import Field, PostgresDsn, SecretStr, model_validator
+from pydantic import Field, PostgresDsn, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -42,7 +41,6 @@ class WorkerSettings(BaseSettings):
         default=None, validation_alias="STAFETT_SIGNING_SECRET"
     )
 
-    host: str = Field(default="0.0.0.0", validation_alias="STAFETT_HOST")
     port: int = Field(default=8000, ge=1, le=65535, validation_alias="STAFETT_PORT")
     # Deliveries in flight in this process. pgqueuer dequeues in batches of
     # half the cap, and a batch holds at least one job.
@@ -69,26 +67,8 @@ class WorkerSettings(BaseSettings):
         ge=1,
         validation_alias="STAFETT_MAX_DELIVERY_ATTEMPTS",
     )
-    retry_initial_delay_seconds: float = Field(
-        default=1.0,
-        gt=0,
-        validation_alias="STAFETT_RETRY_INITIAL_DELAY_SECONDS",
-    )
     retry_max_delay_seconds: float = Field(
         default=300.0,
         gt=0,
         validation_alias="STAFETT_RETRY_MAX_DELAY_SECONDS",
     )
-    retry_backoff_multiplier: float = Field(
-        default=2.0,
-        gt=1,
-        validation_alias="STAFETT_RETRY_BACKOFF_MULTIPLIER",
-    )
-
-    @model_validator(mode="after")
-    def _retry_delays_are_ordered(self) -> Self:
-        if self.retry_max_delay_seconds < self.retry_initial_delay_seconds:
-            raise ValueError(
-                "retry max delay must be greater than or equal to initial delay"
-            )
-        return self

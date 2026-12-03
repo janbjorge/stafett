@@ -14,6 +14,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass, field
+from datetime import timedelta
 
 import asyncpg
 import httpx2
@@ -122,7 +123,6 @@ def settings(
     values: dict[str, object] = {
         "DATABASE_URL": dsn,
         "STAFETT_MAX_DELIVERY_ATTEMPTS": MAX_ATTEMPTS,
-        "STAFETT_RETRY_INITIAL_DELAY_SECONDS": retry_delay,
         "STAFETT_RETRY_MAX_DELAY_SECONDS": retry_delay,
         "STAFETT_CONCURRENCY": concurrency,
     }
@@ -299,8 +299,14 @@ async def test_an_unknown_envelope_version_dies_without_a_request(
 
 
 async def test_a_retry_waits_out_its_backoff(
-    api: httpx2.AsyncClient, receiver: tuple[Receiver, str], dsn: str
+    api: httpx2.AsyncClient,
+    receiver: tuple[Receiver, str],
+    dsn: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(
+        "stafett_worker.main.RETRY_INITIAL_DELAY", timedelta(seconds=60)
+    )
     hook, url = receiver
     hook.statuses = [503]
     async with running_worker(dsn, retry_delay=60):
