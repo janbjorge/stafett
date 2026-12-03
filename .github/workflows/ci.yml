@@ -119,6 +119,31 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Versions agree
+        run: |
+          python3 - <<'PY'
+          import re, sys, tomllib
+
+          def grab(path, pattern):
+              m = re.search(pattern, open(path).read(), re.M)
+              return m.group(1) if m else None
+
+          found = {
+              "worker/pyproject.toml": tomllib.load(open("worker/pyproject.toml", "rb"))["project"]["version"],
+              "worker/src/stafett_worker/__init__.py": grab("worker/src/stafett_worker/__init__.py", r'^__version__ = "([^"]+)"'),
+              "deploy/helm/stafett-worker/Chart.yaml version": grab("deploy/helm/stafett-worker/Chart.yaml", r'^version: "?([^"\s]+)"?\s*$'),
+              "deploy/helm/stafett-worker/Chart.yaml appVersion": grab("deploy/helm/stafett-worker/Chart.yaml", r'^appVersion: "?([^"\s]+)"?\s*$'),
+          }
+          v = found["worker/pyproject.toml"]
+          errors = []
+          if len(set(found.values())) != 1:
+              errors.append("versions differ: " + "; ".join(f"{k} = {x}" for k, x in found.items()))
+          if not re.search(r"^## " + re.escape(str(v)) + r"(?:\s|$)", open("CHANGELOG.md").read(), re.M):
+              errors.append(f"CHANGELOG.md has no heading starting with '## {v}'")
+          if errors:
+              sys.exit("\n".join(errors))
+          PY
+
       - uses: azure/setup-helm@v4
 
       - uses: astral-sh/setup-uv@v6
