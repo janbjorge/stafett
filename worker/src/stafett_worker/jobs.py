@@ -16,7 +16,7 @@ from typing import NewType
 
 import asyncpg
 from pgqueuer import Queries
-from pgqueuer.domain.settings import DBSettings
+from pgqueuer.domain.settings import DBSettings, Durability
 from pgqueuer.domain.types import Channel
 from pgqueuer.errors import DuplicateJobError
 
@@ -24,9 +24,22 @@ from stafett_worker.envelope import DeliveryEnvelope
 
 DELIVERY_ENTRYPOINT = "stafett.deliver"
 
-# Set explicitly, never from PGQUEUER_* in the environment: a customer's own
-# pgqueuer may be configured there, and the channel is database-global.
-ENGINE = DBSettings(db_schema="stafett", channel=Channel("stafett_ch_pgqueuer"))
+# Every setting is explicit, never from PGQUEUER_* in the environment: a
+# customer's own pgqueuer may be configured there, and the channel is
+# database-global.
+ENGINE = DBSettings(
+    prefix="",
+    db_schema="stafett",
+    channel=Channel("stafett_ch_pgqueuer"),
+    function="fn_pgqueuer_changed",
+    statistics_table="pgqueuer_statistics",
+    queue_status_type="pgqueuer_status",
+    queue_table="pgqueuer",
+    queue_table_log="pgqueuer_log",
+    trigger="tg_pgqueuer_changed",
+    schedules_table="pgqueuer_schedules",
+    durability=Durability.durable,
+)
 
 JobId = NewType("JobId", int)
 

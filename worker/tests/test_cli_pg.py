@@ -9,6 +9,8 @@ from pathlib import Path
 
 import asyncpg
 
+from stafett_worker.schema import REQUIRED_TABLES
+
 STAFETT_WORKER = Path(sys.executable).parent / "stafett-worker"
 
 
@@ -48,3 +50,28 @@ async def test_the_role_is_the_command_not_the_environment(empty_dsn: str) -> No
 
     assert code != 0
     assert "{enqueue,deliver,setup}" in output
+
+
+async def test_setup_ignores_pgqueuer_environment(empty_dsn: str) -> None:
+    code, output = await run(
+        {
+            "DATABASE_URL": empty_dsn,
+            "PGQUEUER_DURABILITY": "volatile",
+            "PGQUEUER_QUEUE_TABLE": "renamed_queue",
+        },
+        "setup",
+    )
+
+    assert code == 0, output
+    connection = await asyncpg.connect(empty_dsn)
+    try:
+        assert await connection.fetchval(
+            """
+            SELECT relpersistence = 'p' FROM pg_class
+            WHERE oid = to_regclass('stafett.pgqueuer')
+            """
+        )
+        for table in REQUIRED_TABLES:
+            assert await connection.fetchval("SELECT to_regclass($1)", table), table
+    finally:
+        await connection.close()
