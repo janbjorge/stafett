@@ -5,11 +5,18 @@ from __future__ import annotations
 import asyncio
 import signal
 import time
+from datetime import timedelta
 
 import asyncpg
 import pytest
+from pgqueuer.core.qm import QueueManager
+from pgqueuer.domain.errors import FailingListenerError
 
-from stafett_worker.main import DeliveryConnectionLostError, run_deliver
+from stafett_worker.main import (
+    DeliveryConnectionLostError,
+    DeliveryStoppedError,
+    run_deliver,
+)
 from tests.test_end_to_end_pg import settings
 
 
@@ -52,3 +59,26 @@ async def test_sigterm_ends_the_process_cleanly(dsn: str) -> None:
     await deliver_backend(dsn, task)
     signal.raise_signal(signal.SIGTERM)
     await asyncio.wait_for(task, 15)
+
+
+async def test_a_failing_listener_ends_the_process_with_an_error(
+    dsn: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def failing(self: QueueManager, timeout: timedelta = timedelta()) -> None:
+        raise FailingListenerError
+
+    monkeypatch.setattr(QueueManager, "listener_healthy", failing)
+    task = asyncio.create_task(run_deliver(settings(dsn)))
+    with pytest.raises(FailingListenerError):
+        await asyncio.wait_for(task, 15)
+
+
+async def test_a_loop_that_returns_without_a_signal_ends_with_an_error(
+    dsn: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def returns(self: QueueManager, **_: object) -> None:
+        return None
+
+    monkeypatch.setattr(QueueManager, "run", returns)
+    with pytest.raises(DeliveryStoppedError):
+        await asyncio.wait_for(run_deliver(settings(dsn)), 15)

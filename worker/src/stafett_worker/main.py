@@ -77,6 +77,10 @@ class DeliveryConnectionLostError(Exception):
     """The deliver connection to Postgres closed while the worker ran."""
 
 
+class DeliveryStoppedError(Exception):
+    """The deliver loop stopped without a SIGTERM or SIGINT."""
+
+
 async def run_deliver(settings: WorkerSettings) -> None:
     async with AsyncExitStack() as stack:
         connection = await asyncpg.connect(str(settings.database_url))
@@ -99,6 +103,12 @@ async def run_deliver(settings: WorkerSettings) -> None:
         register_delivery(pgqueuer, build_deliverer(settings, client))
 
         lost = False
+        stop_asked = False
+
+        def stop_requested() -> None:
+            nonlocal stop_asked
+            stop_asked = True
+            pgqueuer.shutdown.set()
 
         def connection_lost(_: object) -> None:
             nonlocal lost
@@ -108,19 +118,23 @@ async def run_deliver(settings: WorkerSettings) -> None:
         connection.add_termination_listener(connection_lost)
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGTERM, signal.SIGINT):
-            loop.add_signal_handler(sig, pgqueuer.shutdown.set)
+            loop.add_signal_handler(sig, stop_requested)
             stack.callback(loop.remove_signal_handler, sig)
 
         await pgqueuer.qm.run(
             dequeue_timeout=DEQUEUE_TIMEOUT,
             # Caps this process's picked jobs, so replicas add capacity.
-            # pgqueuer requires the cap to be at least twice the batch.
+            # pgqueuer requires the cap to be at least the batch size.
             max_concurrent_tasks=settings.concurrency,
             batch_size=settings.concurrency // 2,
+            shutdown_on_listener_failure=True,
         )
         if lost:
             _log.error("database connection lost; exiting so the orchestrator restarts")
             raise DeliveryConnectionLostError("database connection lost")
+        if not stop_asked:
+            _log.error("delivery loop stopped without a signal; exiting")
+            raise DeliveryStoppedError("delivery loop stopped")
 
 
 USAGE = "usage: python -m stafett_worker.main {enqueue,deliver,setup}"
