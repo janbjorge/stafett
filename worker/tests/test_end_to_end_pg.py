@@ -1,13 +1,14 @@
 """End to end: ``POST /enqueue``, the real worker, a real receiver (E2).
 
-Both roles start through ``create_app``, the same composition root the
-container runs, against a schema from ``pgq upgrade``. The receiver is a
-real HTTP server on loopback and checks every signature it is sent.
+Both roles start through the composition root the container runs, against a
+schema from ``pgq upgrade``. The receiver is a real HTTP server on loopback and
+checks every signature it is sent.
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import socket
 import time
@@ -26,9 +27,9 @@ from standardwebhooks.webhooks import Webhook
 from starlette.types import Receive, Scope, Send
 
 from stafett_worker.jobs import DELIVERY_ENTRYPOINT, engine_queries
-from stafett_worker.main import create_app
+from stafett_worker.main import create_enqueue_app, run_deliver
 from stafett_worker.schema import SetupRequiredError
-from stafett_worker.settings import Role, WorkerSettings
+from stafett_worker.settings import WorkerSettings
 
 SECRET = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"
 MAX_ATTEMPTS = 2
@@ -131,7 +132,7 @@ def settings(
 
 @pytest_asyncio.fixture
 async def api(dsn: str) -> AsyncIterator[httpx2.AsyncClient]:
-    app = create_app(Role.enqueue, settings(dsn))
+    app = create_enqueue_app(settings(dsn))
     async with (
         app.router.lifespan_context(app),
         httpx2.AsyncClient(
@@ -145,12 +146,15 @@ async def api(dsn: str) -> AsyncIterator[httpx2.AsyncClient]:
 async def running_worker(
     dsn: str, *, concurrency: int = 10, signed: bool = True
 ) -> AsyncIterator[None]:
-    app = create_app(
-        Role.deliver,
-        settings(dsn, concurrency=concurrency, signed=signed),
+    task = asyncio.create_task(
+        run_deliver(settings(dsn, concurrency=concurrency, signed=signed))
     )
-    async with app.router.lifespan_context(app):
+    try:
         yield
+    finally:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
 
 
 @pytest.fixture(autouse=True)
@@ -362,12 +366,14 @@ async def test_concurrency_caps_each_worker_not_the_install(
         await until(lambda: len(hook.deliveries) == 6)
 
 
-@pytest.mark.parametrize("role", list(Role))
-async def test_no_role_starts_before_setup(postgres_container: str, role: Role) -> None:
-    app = create_app(role, settings(postgres_container))
+async def test_no_role_starts_before_setup(postgres_container: str) -> None:
+    config = settings(postgres_container)
+    app = create_enqueue_app(config)
     with pytest.raises(SetupRequiredError, match="with `setup`"):
         async with app.router.lifespan_context(app):
             pass
+    with pytest.raises(SetupRequiredError, match="with `setup`"):
+        await run_deliver(config)
 
 
 async def test_an_unsigned_worker_sends_the_callers_body_and_headers(

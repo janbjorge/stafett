@@ -6,7 +6,6 @@ response leaves. Every other answer means nothing was queued.
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
 from typing import Annotated, cast
@@ -195,24 +194,18 @@ health_router = APIRouter()
 
 
 @health_router.get("/healthz", include_in_schema=False)
-async def healthz(request: Request) -> HealthResponse:
-    consumer: asyncio.Task[None] | None = getattr(request.app.state, "consumer", None)
-    if consumer is not None and consumer.done():
-        raise HTTPException(status_code=503, detail="delivery loop stopped")
+async def healthz() -> HealthResponse:
     return HealthResponse(status="ok", version=__version__)
 
 
 def create_api(
     lifespan: Callable[[FastAPI], AbstractAsyncContextManager[None]] | None = None,
-    *,
-    serve_jobs: bool = True,
 ) -> FastAPI:
     app = FastAPI(
         title="Stafett",
         version=__version__,
         lifespan=lifespan,
     )
-    if serve_jobs:
-        app.include_router(router)
+    app.include_router(router)
     app.include_router(health_router)
     return app

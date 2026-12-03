@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import signal
 import sys
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
@@ -22,7 +23,7 @@ from stafett_worker.delivery import Deliverer
 from stafett_worker.jobs import ENGINE, JobStore, engine_queries
 from stafett_worker.policy import RetryPolicy
 from stafett_worker.schema import require_setup, setup
-from stafett_worker.settings import Role, SetupSettings, WorkerSettings
+from stafett_worker.settings import SetupSettings, WorkerSettings
 from stafett_worker.signing import StandardWebhooksSigner
 
 _log = logging.getLogger(__name__)
@@ -71,58 +72,54 @@ def create_enqueue_app(settings: WorkerSettings) -> FastAPI:
     return create_api(lifespan)
 
 
-def create_deliver_app(settings: WorkerSettings) -> FastAPI:
-    @asynccontextmanager
-    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        async with AsyncExitStack() as stack:
-            connection = await asyncpg.connect(str(settings.database_url))
-            stack.push_async_callback(connection.close)
-            await require_setup(connection)
-            client = await stack.enter_async_context(
-                httpx2.AsyncClient(
-                    timeout=httpx2.Timeout(
-                        settings.delivery_timeout_seconds,
-                        connect=CONNECT_TIMEOUT.total_seconds(),
-                    )
+class DeliveryConnectionLostError(Exception):
+    """The deliver connection to Postgres closed while the worker ran."""
+
+
+async def run_deliver(settings: WorkerSettings) -> None:
+    async with AsyncExitStack() as stack:
+        connection = await asyncpg.connect(str(settings.database_url))
+        stack.push_async_callback(connection.close)
+        await require_setup(connection)
+        client = await stack.enter_async_context(
+            httpx2.AsyncClient(
+                timeout=httpx2.Timeout(
+                    settings.delivery_timeout_seconds,
+                    connect=CONNECT_TIMEOUT.total_seconds(),
                 )
             )
+        )
 
-            pgqueuer = PgQueuer(
-                connection=AsyncpgDriver(connection),
-                channel=ENGINE.channel,
-                queries=engine_queries(connection),
-            )
-            register_delivery(pgqueuer, build_deliverer(settings, client))
+        pgqueuer = PgQueuer(
+            connection=AsyncpgDriver(connection),
+            channel=ENGINE.channel,
+            queries=engine_queries(connection),
+        )
+        register_delivery(pgqueuer, build_deliverer(settings, client))
 
-            consumer = asyncio.create_task(
-                pgqueuer.qm.run(
-                    dequeue_timeout=DEQUEUE_TIMEOUT,
-                    # Caps this process's picked jobs, so replicas add capacity.
-                    # pgqueuer requires the cap to be at least twice the batch.
-                    max_concurrent_tasks=settings.concurrency,
-                    batch_size=settings.concurrency // 2,
-                )
-            )
-            # /healthz reports a dead consumer, so the orchestrator restarts
-            # a process that still answers HTTP but no longer delivers.
-            app.state.consumer = consumer
+        lost = False
 
-            try:
-                yield
-            finally:
-                pgqueuer.shutdown.set()
-                await consumer
+        def connection_lost(_: object) -> None:
+            nonlocal lost
+            lost = True
+            pgqueuer.shutdown.set()
 
-    # Delivery serves only /healthz, for its liveness probe.
-    return create_api(lifespan, serve_jobs=False)
+        connection.add_termination_listener(connection_lost)
+        loop = asyncio.get_running_loop()
+        for sig in (signal.SIGTERM, signal.SIGINT):
+            loop.add_signal_handler(sig, pgqueuer.shutdown.set)
+            stack.callback(loop.remove_signal_handler, sig)
 
-
-def create_app(role: Role, settings: WorkerSettings) -> FastAPI:
-    match role:
-        case Role.enqueue:
-            return create_enqueue_app(settings)
-        case Role.deliver:
-            return create_deliver_app(settings)
+        await pgqueuer.qm.run(
+            dequeue_timeout=DEQUEUE_TIMEOUT,
+            # Caps this process's picked jobs, so replicas add capacity.
+            # pgqueuer requires the cap to be at least twice the batch.
+            max_concurrent_tasks=settings.concurrency,
+            batch_size=settings.concurrency // 2,
+        )
+        if lost:
+            _log.error("database connection lost; exiting so the orchestrator restarts")
+            raise DeliveryConnectionLostError("database connection lost")
 
 
 USAGE = "usage: python -m stafett_worker.main {enqueue,deliver,setup}"
@@ -133,19 +130,18 @@ def main() -> None:
     match sys.argv[1:]:
         case ["setup"]:
             asyncio.run(setup(str(SetupSettings().database_url)))  # type: ignore[call-arg]
-            return
-        case [role] if role in Role:
-            pass
+        case ["enqueue"]:
+            uvicorn.run(
+                create_enqueue_app(WorkerSettings()),  # type: ignore[call-arg]
+                host=HOST,
+                port=PORT,
+                # One connection pool per process: scale with replicas, not workers.
+                workers=1,
+            )
+        case ["deliver"]:
+            asyncio.run(run_deliver(WorkerSettings()))  # type: ignore[call-arg]
         case _:
             sys.exit(USAGE)
-    settings = WorkerSettings()  # type: ignore[call-arg]
-    uvicorn.run(
-        create_app(Role(role), settings),
-        host=HOST,
-        port=PORT,
-        # Scale with replicas, not uvicorn workers: one consumer per process.
-        workers=1,
-    )
 
 
 if __name__ == "__main__":
