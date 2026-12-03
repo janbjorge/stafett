@@ -9,13 +9,13 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class SetupSettings(BaseSettings):
     """``stafett-worker setup`` needs the database and nothing else."""
 
-    model_config = SettingsConfigDict(extra="ignore")
+    model_config = SettingsConfigDict(extra="ignore", hide_input_in_errors=True)
 
     database_url: PostgresDsn = Field(validation_alias="DATABASE_URL")
 
 
 class WorkerSettings(BaseSettings):
-    model_config = SettingsConfigDict(extra="ignore")
+    model_config = SettingsConfigDict(extra="ignore", hide_input_in_errors=True)
 
     # The only database setting, and a direct connection: the worker LISTENs
     # on it, which transaction poolers break. Poolers are out of scope.
