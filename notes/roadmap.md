@@ -27,12 +27,11 @@ pre-commit runs it when this file changes.
 ## 1. Session handoff (rewrite at the end of every session)
 
 - **Updated:** 2026-12-03.
-- **Stage:** phase 0. jb answered D1 to D8 on 2026-12-03; T0.2 is done.
-  The portal is deleted (`ea87399`) and the plan is committed (`d22fd16`).
-  Nothing is pushed.
-- **Next action:** T0.1, the Apache-2.0 `LICENSE`. Then phase 1: `uv run
-  notes/progress.py` lists the ready rows; hand each to a Sonnet worker as
-  section 5 says.
+- **Stage:** phase 0 is done: jb answered D1 to D8 on 2026-12-03, and
+  T0.1 and T0.2 are done. The portal is deleted (`ea87399`). Nothing is
+  pushed: four local commits wait for jb's word.
+- **Next action:** phase 1. `uv run notes/progress.py` lists the ready
+  rows; hand each to a Sonnet worker as section 5 says.
 - **For jb, outside the repo:** the Fly app `stafett` still serves its last
   deploy of stafett.dev, and nothing updates it now. Stop the app, remove
   the repository secret `FLY_API_TOKEN`, and decide on the domain. The
@@ -83,7 +82,7 @@ hand or by a test run; the rest are from reading code.
 
 | ID | Task | Needs | Done when | Status | Owner | Files |
 |---|---|---|---|---|---|---|
-| T0.1 | `LICENSE` and ADR 0001 rule 9 follow D1; close #14 | D1 | `LICENSE` matches D1; ADR amendment appended | todo | jb, main session | `LICENSE`, ADR 0001 |
+| T0.1 | `LICENSE` and ADR 0001 rule 9 follow D1; close #14 | D1 | `LICENSE` matches D1; ADR amendment appended | done | jb, main session | `LICENSE`, ADR 0001 |
 | T0.2 | Delete the old branches | D5 | `git branch -a` shows only `main` | done | main session | |
 
 **Gate:** D1 to D6 answered.
@@ -348,4 +347,4 @@ One row a week from launch (T7.1). The gate is in `product-direction.md`.
 
 | Date | Session did | Left open |
 |---|---|---|
-| 2026-12-03 | Read notes, ADR 0001, git log, issues, and rekal after four quiet weeks. Rewrote this file as the master plan. Code audit: worker read in full, deploy and portal by two Opus agents, main findings re-checked; cut list D6 and phases 1 and 2 written from it. jb: the portal dies; T1.1 done, not committed. Market review by a sub-agent, written up as D7 and D8. `notes/progress.py` adopted from lazyFPL; readiness now comes from "Needs". Tasks split into one-commit Sonnet rows with a "Files" column jb answered D1 to D8, as recommended except D8 (keep 500 stars). Committed `ea87399` (T1.1) and `d22fd16` (plan). T0.2 done | T0.1, Fly and Logfire cleanup |
+| 2026-12-03 | Read notes, ADR 0001, git log, issues, and rekal after four quiet weeks. Rewrote this file as the master plan. Code audit: worker read in full, deploy and portal by two Opus agents, main findings re-checked; cut list D6 and phases 1 and 2 written from it. jb: the portal dies; T1.1 done, not committed. Market review by a sub-agent, written up as D7 and D8. `notes/progress.py` adopted from lazyFPL; readiness now comes from "Needs". Tasks split into one-commit Sonnet rows with a "Files" column jb answered D1 to D8, as recommended except D8 (keep 500 stars). Committed `ea87399` (T1.1) and `d22fd16` (plan). T0.1 (Apache-2.0) and T0.2 done | Push to origin; Fly and Logfire cleanup |

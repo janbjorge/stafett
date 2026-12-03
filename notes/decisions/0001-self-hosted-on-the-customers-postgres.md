@@ -100,3 +100,8 @@ design must preserve rules 2–4.
 - Validation gate before launch, over 90 days after launch: go
   at 10+ reported deployments, issues from strangers, 500+ stars; kill on
   negligible inbound, then fold `stafett.deliver` into pgqueuer.
+
+**Amended 2026-12-03 (D1, jb):** rule 9 is decided. The license is
+Apache-2.0. The code is published in a new public repository that starts
+from one fresh commit, so the hosted-era history stays in this repository,
+which becomes the private archive. `notes/` is not published.
