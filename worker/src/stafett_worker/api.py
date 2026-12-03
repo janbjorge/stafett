@@ -9,7 +9,6 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
-from dataclasses import dataclass
 from typing import Annotated, cast
 
 import asyncpg
@@ -34,23 +33,6 @@ MAX_DEDUPE_KEY_LENGTH = 256
 # What the database can throw at a write or a read when it is unreachable or
 # the commit fails. Each one means the job was not queued.
 DATABASE_ERRORS = (asyncpg.PostgresError, asyncpg.InterfaceError, OSError, TimeoutError)
-
-
-@dataclass(frozen=True, slots=True)
-class Caller:
-    name: str
-
-
-ANONYMOUS = Caller("anonymous")
-
-
-async def current_caller() -> Caller:
-    """Who is calling. No auth in the MVP (ADR 0004).
-
-    Opt-in auth replaces only this dependency; every route already goes
-    through it.
-    """
-    return ANONYMOUS
 
 
 def job_store(request: Request) -> JobStore:
@@ -144,7 +126,7 @@ class HealthResponse(BaseModel):
     version: str
 
 
-router = APIRouter(dependencies=[Depends(current_caller)])
+router = APIRouter()
 
 _UNAVAILABLE = {"description": "The database is unavailable. Nothing was written."}
 
