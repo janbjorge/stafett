@@ -82,6 +82,7 @@ Decided:
 | 2026-12-04 | Actions are pinned to full commit SHAs with the version in a comment (T3.10) (jb) |
 | 2026-12-04 | D1 amended: no new repository for now. The MVP ships from this repository, history included; it goes public before the announcement (T6.5) (jb) |
 | 2026-12-04 | The packages stay private until launch, since a public package cannot go private again. T6.2 runs against them logged in to ghcr; T6.5 makes the packages, the release, and the repository public together (jb) |
+| 2026-12-04 | A published version never changes: fixes ship as a new version, never a re-cut tag. The T5.6 docs ship as 0.2.0 (jb) |
 
 ## 3. Tasks
 
@@ -220,6 +221,7 @@ Every step here is visible outside. jb approves each one.
 | T6.4 | Announcement drafts, leading with in-transaction enqueue (D7): pgqueuer README and docs, Show HN, r/PostgreSQL, r/selfhosted | T6.2, T6.5 | jb posted them | todo | main session drafts, jb posts | |
 | T6.5 | Launch: jb makes both ghcr packages public (a public package cannot go private again), publishes the draft release, and makes this repository public (D1 amended): jb changes its visibility and turns on private vulnerability reporting (SECURITY.md sends reports there) and Discussions (T6.6). Before that, `AGENTS.md:27` and `README.md:109` stop calling `notes/` internal and never published | phase 3 | `docker pull ghcr.io/janbjorge/stafett:0.1.0` works without login; the repository is public; its Security tab offers "Report a vulnerability" | todo | jb, main session | `AGENTS.md`, `README.md` |
 | T6.6 | Pin a GitHub Discussion, "Running Stafett? Say hello" (D2) | T6.5 | The Discussion is pinned | todo | jb | |
+| T6.7 | v0.2.0, so the published chart carries the T5.6 README: every version line moves to 0.2.0 (pyproject, `__version__`, `uv.lock`, Chart `version` and `appVersion`, a CHANGELOG section, the quickstart image tag, the docs' `--version` and version examples). CI's "Versions agree" step also checks the docs and quickstart pins | T6.2 | The step fails on a planted docs mismatch and passes without it; `rg '0\.1\.0'` outside `notes/`, `CHANGELOG.md`, and `uv.lock` finds nothing | todo | Sonnet | `.github/workflows/ci.yml`, `worker/pyproject.toml`, `worker/src/stafett_worker/__init__.py`, `worker/uv.lock`, `deploy/helm/stafett-worker/Chart.yaml`, `CHANGELOG.md`, `docs/deployment.md`, `docs/reference.md`, `deploy/helm/stafett-worker/README.md`, `examples/quickstart/docker-compose.yml` |
 
 **Gate:** T6.2 passes.
 
