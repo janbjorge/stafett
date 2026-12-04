@@ -1,0 +1,508 @@
+/* Stafett site.
+ *
+ * Design tokens and hairline-grid conventions: zero border-radius, no shadows,
+ * --ink for structural borders and --line for internal dividers.
+ *
+ * Inter is loaded as a webfont in index.html because the design leans on its
+ * 850 display weight and nothing here synthesises it. The stack keeps a
+ * locally installed Inter ahead of the webfont and system-ui behind it, so the
+ * page still renders if the font origin is blocked or offline.
+ *
+ * Mono stays on the platform stack: no second face.
+ */
+
+:root {
+  /* Palette lifted from Linear's light theme (linear.app/data): white
+   * surface, cool gray ink, indigo accent. */
+  --ink: #282a30;
+  --paper: #fff;
+  --muted: #6f6e77;
+  --line: #e9e8ea;
+  --signal: #7170ff;
+  --green: #27a644;
+  --amber: #fc7840;
+  --red: #eb5757;
+
+  --font-sans: Inter, "Inter var", system-ui, -apple-system, "Segoe UI",
+    sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+    monospace;
+}
+
+/* Linear's dark theme. theme.js sets data-theme on <html> before first paint:
+ * the OS preference by default, a localStorage override once the visitor has
+ * clicked a [data-theme-toggle] button. Only surfaces change; the accent and
+ * status colors are shared across both themes, as in Linear's own palette. */
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --ink: #f7f8f8;
+  --paper: #08090a;
+  --muted: #8a8f98;
+  --line: #23252a;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  color-scheme: light;
+  /* Reserve the scrollbar's width so the layout does not shift sideways by
+   * ~15px between a short page and a long one. Overlay scrollbars ignore it. */
+  scrollbar-gutter: stable;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--ink);
+}
+
+/* ---------------------------------------------------------------- primitives */
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.eyebrow {
+  font: 600 0.68rem/1 var(--font-sans);
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.eyebrow-dense {
+  font-size: 0.62rem;
+  letter-spacing: 0.14em;
+}
+
+.btn {
+  font: 600 12px/1 var(--font-sans);
+  padding: 10px 16px;
+  border: 1px solid var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+  text-decoration: none;
+  cursor: pointer;
+  border-radius: 0;
+}
+
+.btn.ghost {
+  background: transparent;
+  color: var(--ink);
+}
+
+.btn.small {
+  font-size: 11px;
+  padding: 6px 10px;
+}
+
+.btn:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 1px;
+}
+
+/* -------------------------------------------------------------- public nav */
+
+.site-header {
+  min-height: 56px;
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.brand {
+  font: 850 1.15rem/1 var(--font-sans);
+  letter-spacing: -0.03em;
+  text-decoration: none;
+  color: var(--ink);
+}
+
+.site-nav {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  font: 500 12px/1 var(--font-sans);
+}
+
+.site-nav a {
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.site-nav a:not(.btn) {
+  color: var(--ink);
+}
+
+.site-nav a:not(.btn):hover {
+  text-decoration: underline;
+}
+
+/* Theme toggle. theme.js flips data-theme on click; the glyph is painted here
+ * so no script has to rewrite button text. The button carries an aria-label
+ * because generated content is its only visible text. */
+.theme-icon::after {
+  content: "◐";
+}
+
+/* ----------------------------------------------------------------- landing */
+
+.landing {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 72px 24px 96px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.landing h1 {
+  margin: 0;
+  font: 850 clamp(2.4rem, 6vw, 3.6rem) / 0.95 var(--font-sans);
+  letter-spacing: -0.045em;
+}
+
+/* Section and card headings are h2 and h3 for the outline; .eyebrow supplies
+ * the look, so only the default margins need clearing. */
+.landing h2,
+.landing h3 {
+  margin: 0;
+}
+
+.landing p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.6;
+  max-width: 58ch;
+}
+
+.landing-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.landing-points {
+  display: flex;
+  border-top: 1px solid var(--ink);
+  border-bottom: 1px solid var(--ink);
+  font: 600 11px/1.2 var(--font-sans);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.landing-points span {
+  flex: 1;
+  padding: 11px 12px;
+}
+
+.landing-points span + span {
+  border-left: 1px solid var(--ink);
+}
+
+.landing-example {
+  border: 1px solid var(--ink);
+}
+
+.landing-example-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--ink);
+  font: 600 10px/1 var(--font-sans);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.landing-example-head span:last-child {
+  color: var(--green);
+}
+
+.landing-note {
+  color: var(--muted);
+  font-size: 13px !important;
+}
+
+.landing pre {
+  margin: 0;
+  padding: 16px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.landing-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* Sections below the hero. The rule above each one carries the page's rhythm,
+ * so a section needs no border of its own. */
+.landing-section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  border-top: 1px solid var(--ink);
+  padding-top: 28px;
+  margin-top: 12px;
+}
+
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.steps li {
+  display: flex;
+  gap: 16px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.steps li:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+
+.step-n {
+  font: 850 0.95rem/1.5 var(--font-sans);
+  letter-spacing: -0.02em;
+  color: var(--signal);
+  flex: 0 0 2.2ch;
+}
+
+.cardgrid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  border: 1px solid var(--ink);
+}
+
+.card {
+  padding: 16px 18px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+
+.card:nth-child(2n) {
+  border-right: none;
+}
+
+.card:nth-last-child(-n + 2) {
+  border-bottom: none;
+}
+
+.card p {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.6;
+  max-width: none;
+}
+
+.landing-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: 14px;
+  line-height: 1.7;
+  max-width: 58ch;
+}
+
+.landing-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 12px;
+  border-top: 1px solid var(--ink);
+  padding-top: 16px;
+  margin-top: 12px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.landing-foot a {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* ------------------------------------------------------------------ charts
+ * Inline SVG, so strokes and text follow the theme tokens. Color carries
+ * meaning only: signal is the request path, green delivered, amber retry,
+ * red dead. A wide and a narrow drawing of each chart are both in the page;
+ * the narrow one replaces the wide one on phones so text stays readable. */
+
+.chart-fig {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.chart {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.chart-narrow {
+  display: none;
+}
+
+.chart text {
+  fill: var(--ink);
+  font: 500 13px var(--font-sans);
+}
+
+.chart text.b {
+  font-weight: 700;
+}
+
+.chart text.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.chart text.sub {
+  fill: var(--muted);
+  font-weight: 400;
+  font-size: 12px;
+}
+
+.chart text.cap {
+  fill: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.chart .box {
+  fill: var(--paper);
+  stroke: var(--ink);
+  stroke-width: 1;
+}
+
+.chart .box.once {
+  stroke-dasharray: 4 3;
+}
+
+.chart .net {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.chart .c-sig {
+  --c: var(--signal);
+}
+
+.chart .c-ok {
+  --c: var(--green);
+}
+
+.chart .c-retry {
+  --c: var(--amber);
+}
+
+.chart .c-dead {
+  --c: var(--red);
+}
+
+.chart .c-soft {
+  --c: var(--muted);
+}
+
+.chart .box.c-ok,
+.chart .box.c-retry,
+.chart .box.c-dead {
+  stroke: var(--c);
+}
+
+.chart .line {
+  fill: none;
+  stroke: var(--c);
+  stroke-width: 1.5;
+}
+
+.chart .head {
+  fill: var(--c);
+  stroke: none;
+}
+
+@media (max-width: 560px) {
+  .chart-wide {
+    display: none;
+  }
+
+  .chart-narrow {
+    display: block;
+  }
+}
+
+@media (max-width: 900px) {
+  .site-header {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+    padding: 16px 20px;
+  }
+
+  .site-nav {
+    justify-content: flex-start;
+  }
+
+  .cardgrid {
+    grid-template-columns: 1fr;
+  }
+
+  .landing-points {
+    flex-direction: column;
+  }
+
+  .landing-points span + span {
+    border-top: 1px solid var(--ink);
+    border-left: none;
+  }
+
+  /* One column: no card has a neighbour to its right, and only the last card
+   * sits on the container's own bottom border. */
+  .card,
+  .card:nth-child(2n),
+  .card:nth-last-child(-n + 2) {
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .card:last-child {
+    border-bottom: none;
+  }
+
+  .landing {
+    padding: 48px 20px 64px;
+  }
+}
