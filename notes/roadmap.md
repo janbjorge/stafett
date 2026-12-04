@@ -36,8 +36,9 @@ pre-commit runs it when this file changes.
   pages (getting-started, deployment, operations, reference), SECURITY.md
   exists, and the in-transaction recipe (T5.8) is tested against the
   docs' own code block. CI is green on `bbcd646` (run 47284289128).
-- **Next action:** jb reviews `.github/workflows/release.yml` (T3.7) and
-  approves the action-version lookup for T3.10. GitHub's private
+- **Next action:** jb approves the action-version lookup for T3.10, the
+  last open row of phase 3. Then phase 6: T6.5 moves to the new public
+  repository. GitHub's private
   vulnerability reporting must be on in the new repository (T6.5), since
   SECURITY.md sends reports there.
 - **For jb, outside the repo:** the Fly app `stafett` still serves its last
@@ -77,6 +78,7 @@ Decided:
 | 2026-12-03 | D7: beyond the core, only in-transaction enqueue as a documented pgqueuer recipe for Python (T5.8); `pgq web` and token auth stay parked (jb) |
 | 2026-12-03 | D8: the gate stays as `product-direction.md` has it: 10 reported deployments, issues from strangers, 500 stars (jb) |
 | 2026-12-04 | D3 closed: pgqueuer 2.3.0 is released (tag `v2.3.0` is `dee4f0e`); Stafett depends on it from PyPI (T3.9) (jb) |
+| 2026-12-04 | T3.7: `release.yml` accepted as drafted: `ghcr.io/janbjorge/stafett` and `oci://ghcr.io/janbjorge/charts`; every `v*` tag moves `latest`; image and chart publish before jb publishes the draft release; no CI gate, so tag only a commit with green CI (jb) |
 
 ## 3. Tasks
 
@@ -172,7 +174,7 @@ The quickstart survives a Postgres restart with no manual step.
 | T3.4 | Dependabot or Renovate for base images, `uv.lock`, and Actions. Parked if D6-T holds | D1 | First update PR opens | dropped: parked until a go (D6-T) | Sonnet | `.github/dependabot.yml` (new) |
 | T3.5 | Base images pinned by digest; `USER 10001`, not `USER app`. Also the T1.15 grammar slip at `docs/deployment.md:65` | T1.13 | `rg -c '@sha256:' deploy/Dockerfile` prints 2; the image builds and `id` in it prints uid 10001 | done: dcead21 | Sonnet | `deploy/Dockerfile`, `docs/deployment.md` |
 | T3.6 | CI runs the image with `--read-only --cap-drop ALL` in its smoke steps | T3.5, T3.3 | CI's image job is green | done: aa72855; CI run 47284289128 is green | Sonnet | `.github/workflows/ci.yml` |
-| T3.7 | Release workflow draft. On a `v*` tag: check the versions against the tag; build `linux/amd64` and `linux/arm64` with SBOM and provenance; push `ghcr.io/janbjorge/stafett:X.Y.Z` and `latest`; `helm push` to `oci://ghcr.io/janbjorge/charts`; draft a GitHub release from the CHANGELOG section | D1, T3.6 | jb reviewed the draft; `docker buildx build --platform linux/amd64,linux/arm64 -f deploy/Dockerfile .` builds | blocked: jb reviews the draft at 3ffd679 | Sonnet | `.github/workflows/release.yml` (new) |
+| T3.7 | Release workflow draft. On a `v*` tag: check the versions against the tag; build `linux/amd64` and `linux/arm64` with SBOM and provenance; push `ghcr.io/janbjorge/stafett:X.Y.Z` and `latest`; `helm push` to `oci://ghcr.io/janbjorge/charts`; draft a GitHub release from the CHANGELOG section | D1, T3.6 | jb reviewed the draft; `docker buildx build --platform linux/amd64,linux/arm64 -f deploy/Dockerfile .` builds | done: 3ffd679; jb accepted it as drafted | Sonnet | `.github/workflows/release.yml` (new) |
 | T3.8 | cosign signing and a Trivy gate in the release workflow. Parked if D6-T holds | T3.7 | jb reviewed the draft | dropped: parked until a go (D6-T) | Sonnet | `.github/workflows/release.yml` |
 | T3.9 | Depend on a released pgqueuer, not its main branch. jb cuts a pgqueuer release with what T2.5 needed | T2.5 | `rg 'git+' worker/pyproject.toml` finds nothing; worker tests for pgqueuer pass | done: 2eacf2b; pgqueuer 2.3.0 from PyPI, whose tag is `dee4f0e` | jb, Sonnet | `worker/pyproject.toml`, `worker/uv.lock`, `deploy/Dockerfile` |
 | T3.10 | CI warnings: `astral-sh/setup-uv` ignores its `python-version-file` input (uv reads `worker/.python-version` itself); `actions/checkout@v4`, `astral-sh/setup-uv@v6`, `docker/setup-buildx-action@v3`, `docker/build-push-action@v6`, and `azure/setup-helm@v4` target the deprecated Node.js 20. Both workflows move to the current majors; jb approves the version lookup | T3.7 | A CI run shows no "Node.js 20" or "Unexpected input" annotation | todo | Sonnet | `.github/workflows/ci.yml`, `.github/workflows/release.yml` |
