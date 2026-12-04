@@ -19,20 +19,18 @@ stafett.dev.
 
 ## Files
 
-Until the first release, everything installs from a checkout of this
-repository.
-
 | What | Where |
 |---|---|
-| Helm chart | `deploy/helm/stafett-worker/` |
+| Helm chart | `oci://ghcr.io/janbjorge/charts/stafett-worker` |
 | Chart values, with comments | [values.yaml](../deploy/helm/stafett-worker/values.yaml) |
 | Values schema | [values.schema.json](../deploy/helm/stafett-worker/values.schema.json) |
-| Image | `ghcr.io/janbjorge/stafett`; not published yet, see below |
+| Image | `ghcr.io/janbjorge/stafett` |
 
-Install with Helm, from the repository root:
+Install with Helm:
 
 ```bash
-helm install stafett-worker ./deploy/helm/stafett-worker -n stafett \
+helm install stafett-worker oci://ghcr.io/janbjorge/charts/stafett-worker \
+  --version 0.1.0 -n stafett \
   --set secret.existingSecret=stafett-worker
 ```
 
@@ -52,15 +50,9 @@ enqueue:
 Stafett is one image, `ghcr.io/janbjorge/stafett`. Its command picks the
 role.
 
-To build it yourself, run this from the repository root and push the result
-to a registry your cluster can pull from:
-
-```bash
-docker build -f deploy/Dockerfile -t <registry>/stafett:edge .
-docker push <registry>/stafett:edge
-```
-
-For a local kind cluster, load it instead: `kind load docker-image <image>`.
+The chart's default tag is its release version. To pull from your own
+registry instead, mirror the image there and add
+`--set image.repository=<registry>/stafett`.
 
 It runs as a non-root user (uid 10001) and writes nothing to disk, so it
 works with a read-only root filesystem; the chart sets one.
@@ -118,15 +110,15 @@ The command picks the role:
 
 ## Install with Helm
 
-The chart is `deploy/helm/stafett-worker` in this repository. Run these
-commands from the repository root.
+The chart is `oci://ghcr.io/janbjorge/charts/stafett-worker`.
 
 To read the chart before you install it:
 
 ```bash
-helm show readme ./deploy/helm/stafett-worker     # what it installs, in short
-helm show values ./deploy/helm/stafett-worker     # every value, with comments
-helm template stafett-worker ./deploy/helm/stafett-worker \
+helm show readme oci://ghcr.io/janbjorge/charts/stafett-worker --version 0.1.0   # what it installs, in short
+helm show values oci://ghcr.io/janbjorge/charts/stafett-worker --version 0.1.0   # every value, with comments
+helm template stafett-worker oci://ghcr.io/janbjorge/charts/stafett-worker \
+  --version 0.1.0 \
   --set secret.existingSecret=stafett-worker  # the exact objects it applies
 ```
 
@@ -140,10 +132,9 @@ kubectl -n stafett create secret generic stafett-worker \
   --from-literal=STAFETT_SIGNING_SECRET="whsec_$(openssl rand -base64 24)"
 # Leave out the STAFETT_SIGNING_SECRET line to deliver unsigned.
 
-helm install stafett-worker ./deploy/helm/stafett-worker -n stafett \
+helm install stafett-worker oci://ghcr.io/janbjorge/charts/stafett-worker \
+  --version 0.1.0 -n stafett \
   --set secret.existingSecret=stafett-worker \
-  --set image.repository=<registry>/stafett \
-  --set image.tag=edge \
   --wait
 ```
 
@@ -177,8 +168,9 @@ reaches the cluster.
 ### Upgrade
 
 ```bash
-helm upgrade stafett-worker ./deploy/helm/stafett-worker -n stafett \
-  --reset-then-reuse-values --set image.tag=<new tag> --wait
+helm upgrade stafett-worker oci://ghcr.io/janbjorge/charts/stafett-worker \
+  --version <new version> -n stafett \
+  --reset-then-reuse-values --wait
 ```
 
 `--reset-then-reuse-values` (Helm 3.14 or later) keeps your overrides and

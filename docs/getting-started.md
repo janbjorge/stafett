@@ -4,15 +4,15 @@ Run Stafett on your laptop with Docker Compose, send one job, and watch a
 receiver verify its signature. It takes about five minutes. For a cluster,
 continue with [Deployment](deployment.md) afterwards.
 
-You need Docker with Compose and a checkout of the Stafett repository. The
-image is not published yet, so Compose builds it from the checkout.
+You need Docker with Compose and a checkout of the Stafett repository, for
+the Compose file and `receiver.py`. Nothing is built: Compose pulls the image.
 
 ## 1. Start the stack
 
 From the repository root:
 
 ```bash
-docker compose -f examples/quickstart/docker-compose.yml up --build
+docker compose -f examples/quickstart/docker-compose.yml up
 ```
 
 This starts five containers:
@@ -105,6 +105,8 @@ docker compose -f examples/quickstart/docker-compose.yml exec deliver sh -c \
 docker compose -f examples/quickstart/docker-compose.yml exec deliver sh -c \
   'PGDSN=$DATABASE_URL PGQUEUER_SCHEMA=stafett PGQUEUER_CHANNEL=stafett_ch_pgqueuer pgq requeue <id>'
 ```
+
+Its `Attempts` column counts retries, so this job shows 4.
 
 More in [Operations](operations.md).
 

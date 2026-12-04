@@ -1,17 +1,16 @@
 # Stafett on your laptop: Postgres, enqueue, deliver, and a receiver that
 # verifies signatures. From the repository root:
 #
-#   docker compose -f examples/quickstart/docker-compose.yml up --build
+#   docker compose -f examples/quickstart/docker-compose.yml up
 #   curl -X POST localhost:8000/enqueue -H 'content-type: application/json' \
 #     -H 'stafett-url: http://receiver:9000/' --data-binary '{"hello": "world"}'
 #
 # The receiver logs each verified delivery:
 #   docker compose -f examples/quickstart/docker-compose.yml logs receiver
 
-# One image, built once by setup from this repository (not published yet).
-# The command picks the role.
+# One published image for every service. The command picks the role.
 x-image: &image
-  image: stafett:quickstart
+  image: ghcr.io/janbjorge/stafett:0.1.0
 
 x-database: &database
   DATABASE_URL: postgresql://stafett:stafett@db:5432/stafett
@@ -37,9 +36,6 @@ services:
   # Installs the schema once, and again after each upgrade (ADR 0004).
   setup:
     <<: *image
-    build:
-      context: ../..
-      dockerfile: deploy/Dockerfile
     command: ["setup"]
     environment: *database
     depends_on:

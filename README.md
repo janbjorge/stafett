@@ -65,7 +65,7 @@ and how fast destinations answer. A `deliver` pod that crashes never takes
 ## Try it
 
 ```bash
-docker compose -f examples/quickstart/docker-compose.yml up --build
+docker compose -f examples/quickstart/docker-compose.yml up
 curl -X POST localhost:8000/enqueue -H 'content-type: application/json' \
   -H 'stafett-url: http://receiver:9000/' --data-binary '{"hello": "world"}'
 ```

@@ -1,6 +1,5 @@
 image:
-  # One image; the command picks the role. Not published yet: point it at a
-  # registry your cluster can pull from.
+  # One image; the command picks the role.
   repository: ghcr.io/janbjorge/stafett
   # Defaults to the chart's appVersion.
   tag: ""

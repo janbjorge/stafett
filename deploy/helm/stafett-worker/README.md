@@ -21,34 +21,35 @@ upgrades schema `stafett`.
 
 ## Install
 
-From the root of a Stafett checkout:
-
 ```bash
 kubectl create namespace stafett
 kubectl -n stafett create secret generic stafett-worker \
   --from-literal=DATABASE_URL='postgresql://user:password@host:5432/db' \
   --from-literal=STAFETT_SIGNING_SECRET="whsec_$(openssl rand -base64 24)"
 
-helm install stafett-worker ./deploy/helm/stafett-worker -n stafett \
+helm install stafett-worker oci://ghcr.io/janbjorge/charts/stafett-worker \
+  --version 0.1.0 -n stafett \
   --set secret.existingSecret=stafett-worker --wait
 ```
 
-The image is not published yet: add
-`--set image.repository=<registry>/stafett` for a registry your cluster can
-pull from. The notes printed after install show the in-cluster enqueue URL.
+The notes printed after install show the in-cluster enqueue URL.
 
 ## Upgrade
 
+A new release is a new chart version. Pass it as `--version`:
+
 ```bash
-helm upgrade stafett-worker ./deploy/helm/stafett-worker -n stafett \
+helm upgrade stafett-worker oci://ghcr.io/janbjorge/charts/stafett-worker \
+  --version <new version> -n stafett \
   --reset-then-reuse-values --wait
 ```
 
 ## Values
 
-`helm show values ./deploy/helm/stafett-worker` prints every value with its
-comments. `values.schema.json` checks them on install and upgrade, so a
-misspelt key fails before anything reaches the cluster.
+`helm show values oci://ghcr.io/janbjorge/charts/stafett-worker --version 0.1.0`
+prints every value with its comments. `values.schema.json` checks them on
+install and upgrade, so a misspelt key fails before anything reaches the
+cluster.
 
 ## Docs
 
