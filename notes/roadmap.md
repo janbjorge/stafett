@@ -36,9 +36,11 @@ pre-commit runs it when this file changes.
   pages (getting-started, deployment, operations, reference), SECURITY.md
   exists, and the in-transaction recipe (T5.8) is tested against the
   docs' own code block. CI is green on `bbcd646` (run 47284289128).
-- **Next action:** T6.1. The tag `v0.1.0` is pushed and the release
-  workflow published the image and the chart (run 47297022652). jb sets
-  both ghcr packages public and publishes the draft release. Then T5.6 and
+- **Next action:** jb decides whether to re-cut `v0.1.0`: the published
+  chart still carries the old README and values comment, which say the
+  image is not published. T6.2 on kind needs jb's OK to install kind;
+  never use the AKS contexts in kubeconfig. Going public is T6.5, at
+  launch. Then T5.6 and
   T6.2. No new repository for now (D1 amended): T6.5 is now this
   repository going public, before the announcement (T6.4).
 - **For jb, outside the repo:** the Fly app `stafett` still serves its last
@@ -81,6 +83,7 @@ Decided:
 | 2026-12-04 | T3.7: `release.yml` accepted as drafted: `ghcr.io/janbjorge/stafett` and `oci://ghcr.io/janbjorge/charts`; every `v*` tag moves `latest`; image and chart publish before jb publishes the draft release; no CI gate, so tag only a commit with green CI (jb) |
 | 2026-12-04 | Actions are pinned to full commit SHAs with the version in a comment (T3.10) (jb) |
 | 2026-12-04 | D1 amended: no new repository for now. The MVP ships from this repository, history included; it goes public before the announcement (T6.5) (jb) |
+| 2026-12-04 | The packages stay private until launch, since a public package cannot go private again. T6.2 runs against them logged in to ghcr; T6.5 makes the packages, the release, and the repository public together (jb) |
 
 ## 3. Tasks
 
@@ -200,7 +203,7 @@ Docs go to 4 pages (D6-S), one page per commit.
 | T5.3 | `troubleshooting.md` goes into `operations.md` | T5.2 | `rg -l 'troubleshooting\.md' docs README.md deploy` finds nothing | done: 3dff3f6 | Sonnet | `docs/troubleshooting.md`, `docs/operations.md`, `docs/deployment.md`, `README.md` |
 | T5.4 | `when-not-to-use.md` becomes a README section. Its first bullet (enqueue inside your own transaction) points Python apps on pgqueuer to the T5.8 recipe | T5.3, T5.8 | `rg --files docs` lists 4 files | done: 5b27dab | Sonnet | `docs/when-not-to-use.md`, `README.md` |
 | T5.5 | `docs/operations.md:66-68` already says a replay fails while a newer job with the same dedupe key is queued or in flight. A test backs it: `pgq requeue` fails and the dead job stays replayable, then succeeds once the newer job is done. Rewrap `operations.md:63` | T5.3 | `uv run pytest tests/dataplane/test_pgq_tools_pg.py -q` passes with the new test | done: 99b6684 | Sonnet | `docs/operations.md`, `tests/dataplane/test_pgq_tools_pg.py` |
-| T5.6 | Docs use the published coordinates. Today `docs/deployment.md:33` and the chart README install an image that is not published | T6.1 | `rg 'build:' examples/quickstart` finds nothing | todo | Sonnet | `examples/quickstart/docker-compose.yml`, `docs/*.md`, chart `README.md` |
+| T5.6 | Docs use the published coordinates. Today `docs/deployment.md:33` and the chart README install an image that is not published | T6.1 | `rg 'build:' examples/quickstart` finds nothing | done: dbbcd71 | Sonnet | `examples/quickstart/docker-compose.yml`, `docs/*.md`, chart `README.md` |
 | T5.7 | `SECURITY.md` that points to GitHub's private vulnerability reporting | phase 1 | `test -s SECURITY.md` | done: a724ad5 | Sonnet | `SECURITY.md` (new) |
 | T5.8 | In-transaction enqueue recipe (D7): a section of `docs/reference.md` shows a Python app enqueueing a delivery with pgqueuer's `Queries.enqueue` inside its own transaction (schema `stafett`, the v3 envelope, a `uuid7` `msg_id`). ADR 0001 amended: Python apps get transactional enqueue | T2.5, T5.2 | `uv run pytest tests/test_recipe_pg.py -q` passes: the snippet enqueues in a transaction and the deliver role delivers it | done: 758539e | Sonnet | `docs/reference.md`, `tests/test_recipe_pg.py` (new), ADR 0001 |
 
@@ -213,11 +216,11 @@ Every step here is visible outside. jb approves each one.
 
 | ID | Task | Needs | Done when | Status | Owner | Files |
 |---|---|---|---|---|---|---|
-| T6.1 | Tag `v0.1.0`; publish the image and the chart; set the ghcr packages public | phase 2, phase 3, T5.8 | `docker pull` of the published image works without login | blocked: release run 47297022652 published `v0.1.0` and drafted the release; jb sets both ghcr packages public and publishes the draft | jb | |
-| T6.2 | Install from the published artifacts on a clean machine: Compose and kind | T6.1 | Verified delivery on both | todo | main session | |
+| T6.1 | Tag `v0.1.0`; publish the image and the chart, still private | phase 2, phase 3, T5.8 | `docker manifest inspect ghcr.io/janbjorge/stafett:0.1.0` and `helm show chart oci://ghcr.io/janbjorge/charts/stafett-worker --version 0.1.0` work after `docker login ghcr.io` | done: tag `v0.1.0` on 1edd116, release run 47297022652; the image has amd64 and arm64 | jb | |
+| T6.2 | Install from the published artifacts on a clean machine: Compose and kind | T6.1 | Verified delivery on both | doing: Compose verified with the private `v0.1.0` image (arm64): 202, a verified delivery, a dead job, and a replay; kind waits for jb's OK to install kind | main session | |
 | T6.3 | List the chart on Artifact Hub. Parked if D6-T holds | T6.1 | The listing is live | dropped: parked until a go (D6-T) | jb | |
 | T6.4 | Announcement drafts, leading with in-transaction enqueue (D7): pgqueuer README and docs, Show HN, r/PostgreSQL, r/selfhosted | T6.2, T6.5 | jb posted them | todo | main session drafts, jb posts | |
-| T6.5 | This repository goes public (D1 amended): jb changes its visibility and turns on private vulnerability reporting (SECURITY.md sends reports there) and Discussions (T6.6). Before that, `AGENTS.md:27` and `README.md:109` stop calling `notes/` internal and never published | phase 3 | The repository is public; its Security tab offers "Report a vulnerability" | todo | jb, main session | `AGENTS.md`, `README.md` |
+| T6.5 | Launch: jb makes both ghcr packages public (a public package cannot go private again), publishes the draft release, and makes this repository public (D1 amended): jb changes its visibility and turns on private vulnerability reporting (SECURITY.md sends reports there) and Discussions (T6.6). Before that, `AGENTS.md:27` and `README.md:109` stop calling `notes/` internal and never published | phase 3 | `docker pull ghcr.io/janbjorge/stafett:0.1.0` works without login; the repository is public; its Security tab offers "Report a vulnerability" | todo | jb, main session | `AGENTS.md`, `README.md` |
 | T6.6 | Pin a GitHub Discussion, "Running Stafett? Say hello" (D2) | T6.5 | The Discussion is pinned | todo | jb | |
 
 **Gate:** T6.2 passes.
