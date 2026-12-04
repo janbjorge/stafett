@@ -502,9 +502,7 @@ a:focus-visible {
 }
 
 /* ------------------------------------------------------------------ charts
- * Inline SVG, so strokes and text follow the theme tokens. Color carries
- * meaning only: signal is the request path, green delivered, amber retry,
- * red dead. A wide and a narrow drawing of each chart are both in the page;
+ * Inline SVG, so strokes and text follow the theme tokens. Color carries meaning only, and each chart has a legend: signal is one job's path, grey setup and bookkeeping, green delivered, amber retry, red dead. A wide and a narrow drawing of each chart are both in the page;
  * the narrow one replaces the wide one on phones so text stays readable. */
 
 .chart-fig {
@@ -562,10 +560,23 @@ a:focus-visible {
   stroke-dasharray: 4 3;
 }
 
+.chart text.lab {
+  font-weight: 400;
+  font-size: 12px;
+}
+
+.chart text.mono.b {
+  font-size: 13px;
+}
+
 .chart .net {
   fill: none;
   stroke: var(--line);
   stroke-width: 1;
+}
+
+.chart .c-ink {
+  --c: var(--ink);
 }
 
 .chart .c-sig {
@@ -594,15 +605,22 @@ a:focus-visible {
   stroke: var(--c);
 }
 
+.chart text.lc {
+  fill: var(--c);
+}
+
+.chart .sw {
+  fill: var(--c);
+}
+
 .chart .line {
   fill: none;
   stroke: var(--c);
   stroke-width: 1.5;
 }
 
-.chart .head {
+.chart marker path {
   fill: var(--c);
-  stroke: none;
 }
 
 @media (max-width: 560px) {

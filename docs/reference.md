@@ -326,7 +326,7 @@ your service      enqueue         Postgres           deliver       destination
     │ delivered │ │ dead │
     └───────────┘ └──┬───┘
                      │
-                     └── pgq requeue <id> (replay) ──► retrying
+                     └── pgq requeue <id> (replay) ──► queued
 ```
 
 - Default budget: 5 attempts. Waits between them are 1 s, 2 s, 4 s, 8 s,
