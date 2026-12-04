@@ -36,9 +36,9 @@ pre-commit runs it when this file changes.
   pages (getting-started, deployment, operations, reference), SECURITY.md
   exists, and the in-transaction recipe (T5.8) is tested against the
   docs' own code block. CI is green on `bbcd646` (run 47284289128).
-- **Next action:** T6.1. The CHANGELOG heading gets the release date,
-  jb pushes the tag `v0.1.0`, the release workflow publishes the image
-  and the chart, and jb sets both ghcr packages public. Then T5.6 and
+- **Next action:** T6.1. The tag `v0.1.0` is pushed and the release
+  workflow published the image and the chart (run 47297022652). jb sets
+  both ghcr packages public and publishes the draft release. Then T5.6 and
   T6.2. No new repository for now (D1 amended): T6.5 is now this
   repository going public, before the announcement (T6.4).
 - **For jb, outside the repo:** the Fly app `stafett` still serves its last
@@ -213,7 +213,7 @@ Every step here is visible outside. jb approves each one.
 
 | ID | Task | Needs | Done when | Status | Owner | Files |
 |---|---|---|---|---|---|---|
-| T6.1 | Tag `v0.1.0`; publish the image and the chart; set the ghcr packages public | phase 2, phase 3, T5.8 | `docker pull` of the published image works without login | todo | jb | |
+| T6.1 | Tag `v0.1.0`; publish the image and the chart; set the ghcr packages public | phase 2, phase 3, T5.8 | `docker pull` of the published image works without login | blocked: release run 47297022652 published `v0.1.0` and drafted the release; jb sets both ghcr packages public and publishes the draft | jb | |
 | T6.2 | Install from the published artifacts on a clean machine: Compose and kind | T6.1 | Verified delivery on both | todo | main session | |
 | T6.3 | List the chart on Artifact Hub. Parked if D6-T holds | T6.1 | The listing is live | dropped: parked until a go (D6-T) | jb | |
 | T6.4 | Announcement drafts, leading with in-transaction enqueue (D7): pgqueuer README and docs, Show HN, r/PostgreSQL, r/selfhosted | T6.2, T6.5 | jb posted them | todo | main session drafts, jb posts | |
