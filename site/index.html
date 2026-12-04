@@ -145,12 +145,10 @@
     <h2 class="eyebrow">What you get</h2>
     <div class="cardgrid">
       <div class="card">
-        <h3 class="eyebrow eyebrow-dense">Enqueue in your transaction</h3>
+        <h3 class="eyebrow eyebrow-dense">Jobs in your database</h3>
         <p>
-          A Python app on pgqueuer that shares Stafett's Postgres can enqueue
-          inside its own transaction. The delivery then commits or rolls back
-          with your writes. Everyone else uses
-          <span class="mono">POST /enqueue</span>.
+          Everything lives in schema <span class="mono">stafett</span> in your
+          own Postgres, created by the <span class="mono">setup</span> command.
         </p>
       </div>
       <div class="card">
@@ -227,7 +225,7 @@ webhook-signature: v1,&lt;base64 HMAC-SHA256&gt;
     <h2 class="eyebrow">When not to use Stafett</h2>
     <p>Stafett is a webhook queue on your own Postgres. It is the wrong tool when you need:</p>
     <ul class="landing-list">
-      <li>enqueue inside your own transaction from a non-Python app, since
+      <li>enqueue inside your own transaction, since
         <span class="mono">POST /enqueue</span> is a separate call after your
         commit and a crash between the two loses the job;</li>
       <li>ordering, since jobs run concurrently and retries fall behind newer jobs;</li>

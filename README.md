@@ -76,9 +76,7 @@ Stafett is a webhook queue on your own Postgres. It is the wrong tool when:
 
 - **You need enqueue inside your own transaction.** `POST /enqueue` is a
   separate call after your commit, so a crash between the two loses the job.
-  An outbox table in your own schema is the safer pattern there. Python apps
-  on pgqueuer can enqueue inside their own transaction: see
-  [Enqueue in your own transaction](docs/reference.md#enqueue-in-your-own-transaction).
+  An outbox table in your own schema is the safer pattern there.
 - **You need ordering.** Jobs run concurrently and retries fall behind newer
   jobs.
 - **You need exactly-once.** Delivery is at-least-once; receivers must dedupe

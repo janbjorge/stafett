@@ -124,3 +124,5 @@ only, this changes what the ADR says about in-transaction enqueue (lines
 stays non-transactional. The v3 envelope and the `ENGINE` names are now a
 documented format: a change to either needs a new envelope version that still
 reads v3, and `test_recipe_pg.py` keeps docs and code in step.
+
+**Amended 2026-12-04 (D7 withdrawn):** Stafett is the abstraction over pgqueuer, so the docs no longer show how to enqueue with pgqueuer inside a transaction. The v3 envelope and the engine names are internal again, and `test_recipe_pg.py` is gone. The in-transaction lines above (24-27, 84-87) hold again without exception.
