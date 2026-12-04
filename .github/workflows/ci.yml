@@ -117,6 +117,20 @@ jobs:
           test "$(docker inspect -f '{{.State.Running}}' "$id")" = true
           docker stop "$id"
 
+  # Docs are rendered into the site; a broken docs anchor fails here.
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Build
+        run: uv run --no-project --with markdown==3.11.4 python site/build.py
+
   helm-chart:
     runs-on: ubuntu-latest
     defaults:

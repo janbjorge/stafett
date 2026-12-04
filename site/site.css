@@ -350,6 +350,157 @@ a:focus-visible {
   color: var(--ink);
 }
 
+/* -------------------------------------------------------------------- docs
+ * Rendered from docs/*.md by site/build.py; the markup carries no classes. */
+
+.docs-page {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 72ch);
+  column-gap: 64px;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 72px 24px 96px;
+}
+
+.docs-nav {
+  align-self: start;
+  border-right: 1px solid var(--line);
+  display: grid;
+  gap: 2px;
+  padding: 4px 24px 4px 0;
+  font-size: 13px;
+}
+
+.docs-nav-title {
+  margin: 0 0 12px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.docs-nav a {
+  color: var(--muted);
+  text-decoration: none;
+  padding: 7px 0;
+}
+
+.docs-nav a[aria-current="page"] {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.prose {
+  font-size: 14px;
+  line-height: 1.7;
+  min-width: 0;
+}
+
+.prose h1,
+.prose h2,
+.prose h3,
+.prose h4 {
+  letter-spacing: -0.02em;
+  margin: 1.8em 0 0.5em;
+  line-height: 1.2;
+}
+
+.prose h1 {
+  margin-top: 0;
+  font: 850 clamp(2rem, 5vw, 2.8rem) / 1 var(--font-sans);
+  letter-spacing: -0.045em;
+}
+
+.prose h2 {
+  border-top: 1px solid var(--ink);
+  padding-top: 24px;
+  font-size: 1.35rem;
+}
+
+.prose h3 {
+  font-size: 1.05rem;
+}
+
+.prose h4 {
+  font-size: 0.95rem;
+}
+
+.prose p,
+.prose ul,
+.prose ol {
+  margin: 0 0 1em;
+}
+
+.prose li {
+  margin: 0.25em 0;
+}
+
+.prose blockquote {
+  margin: 1.2em 0;
+  padding: 2px 16px;
+  border-left: 2px solid var(--signal);
+  color: var(--muted);
+}
+
+.prose hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 2em 0;
+}
+
+.prose pre {
+  border: 1px solid var(--line);
+  padding: 14px;
+  margin: 1.2em 0;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.prose code {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+.prose :not(pre) > code {
+  border: 1px solid var(--line);
+  padding: 1px 4px;
+}
+
+.prose pre code {
+  font-size: inherit;
+}
+
+.prose table {
+  display: block;
+  overflow-x: auto;
+  margin: 1.2em 0;
+}
+
+.prose th,
+.prose td {
+  padding: 8px 12px;
+  line-height: 1.5;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+
+.prose th {
+  text-align: left;
+  border-bottom-color: var(--ink);
+  white-space: nowrap;
+}
+
+.prose td {
+  font-size: 13px;
+}
+
+.prose a {
+  color: var(--ink);
+}
+
 /* ------------------------------------------------------------------ charts
  * Inline SVG, so strokes and text follow the theme tokens. Color carries
  * meaning only: signal is the request path, green delivered, amber retry,
@@ -504,5 +655,28 @@ a:focus-visible {
 
   .landing {
     padding: 48px 20px 64px;
+  }
+
+  .docs-page {
+    display: block;
+    padding: 48px 20px 64px;
+  }
+
+  .docs-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    margin-bottom: 40px;
+    padding: 0 0 16px;
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .docs-nav-title {
+    flex-basis: 100%;
+  }
+
+  .docs-nav a {
+    padding: 3px 0;
   }
 }

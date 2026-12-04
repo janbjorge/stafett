@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}} · Stafett</title>
+<!-- Synchronous on purpose: it must set data-theme on <html> before first paint. -->
+<script src="../theme.js"></script>
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;850&amp;display=swap">
+<link rel="stylesheet" href="../site.css">
+</head>
+<body>
+<header class="site-header">
+  <a class="brand" href="../index.html">STAFETT</a>
+  <nav class="site-nav" aria-label="Public navigation">
+    <a href="getting-started.html">Docs</a>
+    <a href="https://github.com/janbjorge/stafett">GitHub</a>
+    <button class="btn small ghost theme-icon" type="button" data-theme-toggle
+            aria-label="Switch color theme"></button>
+  </nav>
+</header>
+<div class="docs-page">
+  <nav class="docs-nav" aria-label="Documentation">
+    <div class="docs-nav-title">Docs</div>
+{{nav}}
+  </nav>
+  <main class="prose">
+{{content}}
+  </main>
+</div>
+</body>
+</html>
