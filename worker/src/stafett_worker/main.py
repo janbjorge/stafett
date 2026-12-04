@@ -14,8 +14,9 @@ import asyncpg
 import httpx2
 import uvicorn
 from fastapi import FastAPI
-from pgqueuer import PgQueuer
+from pgqueuer import AsyncpgPoolDriver, PgQueuer, Queries
 from pgqueuer.adapters.drivers.asyncpg import AsyncpgDriver
+from pgqueuer.metrics.fastapi import create_metrics_router
 
 from stafett_worker.api import create_api
 from stafett_worker.consumer import register_delivery
@@ -68,6 +69,10 @@ def create_enqueue_app(settings: WorkerSettings) -> FastAPI:
         async with asyncpg.create_pool(str(settings.database_url), min_size=1) as pool:
             await require_setup(pool)
             app.state.store = JobStore(pool)
+            queries = Queries(AsyncpgPoolDriver(pool), ENGINE)
+            app.state.pgq_queries = queries
+            # The router keeps the repository, so it exists only once the pool does.
+            app.include_router(create_metrics_router(queries), include_in_schema=False)
             yield
 
     return create_api(lifespan)

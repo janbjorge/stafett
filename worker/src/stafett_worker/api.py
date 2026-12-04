@@ -2,6 +2,9 @@
 
 ``202`` means committed: the job is in the customer's database before the
 response leaves. Every other answer means nothing was queued.
+
+pgqueuer's dashboard is mounted at ``/dashboard``, out of the schema and
+without auth, so the port stays off the public internet.
 """
 
 from __future__ import annotations
@@ -13,6 +16,7 @@ from typing import Annotated, cast
 
 import asyncpg
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Request
+from pgqueuer.web import create_web_router
 from pydantic import AnyHttpUrl, BaseModel, UrlConstraints
 
 from stafett_worker import __version__
@@ -219,4 +223,9 @@ def create_api(
     )
     app.include_router(router)
     app.include_router(health_router)
+    app.include_router(
+        create_web_router(include_sse=False),
+        prefix="/dashboard",
+        include_in_schema=False,
+    )
     return app

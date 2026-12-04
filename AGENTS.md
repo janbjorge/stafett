@@ -47,10 +47,13 @@ uv run ruff check . --fix && uv run ruff format . && uv run mypy .
 - **A dead delivery raises** with `on_failure="hold"`, so pgqueuer parks it
   in the DLQ for replay. Returning normally means success.
 - **pgqueuer owns queue state (ADR 0004).** No Stafett job table or column.
-  Replay, cancel, and inspection are `pgq` tools. Replay resets the retry
-  budget; attempts shown come from `pgqueuer_log` and only climb.
+  Inspect, replay, and cancel are pgqueuer's dashboard (below), not `pgq`.
+  Replay resets the retry budget; attempts shown come from `pgqueuer_log`
+  and only climb.
 - **The HTTP API is the contract (ADR 0004).** `202` only after the commit.
-  No auth in the MVP; keep the port off the public internet.
+  The enqueue app also serves pgqueuer's dashboard at `/dashboard` and
+  Prometheus metrics at `/metrics`; the docs teach these, not `pgq`. No auth
+  on any of it in the MVP; keep the port off the public internet.
 - **The customer's infrastructure is theirs (ADR 0001).** The worker never
  calls stafett.dev. License keys and usage reporting are deferred; if they
  return, they never block enqueue or delivery.

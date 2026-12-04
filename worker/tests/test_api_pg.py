@@ -23,6 +23,8 @@ from stafett_worker.api import (
     create_api,
 )
 from stafett_worker.jobs import DELIVERY_ENTRYPOINT, JobStore
+from stafett_worker.main import create_enqueue_app
+from stafett_worker.settings import WorkerSettings
 
 URL = "https://hooks.example.com/orders"
 
@@ -254,3 +256,25 @@ async def test_each_limit_answers_422_and_writes_nothing(
 
     assert response.status_code == 422
     assert await committed_rows(dsn) == []
+
+
+async def test_the_enqueue_app_serves_dashboard_and_metrics(dsn: str) -> None:
+    app = create_enqueue_app(WorkerSettings.model_validate({"DATABASE_URL": dsn}))
+    async with (
+        app.router.lifespan_context(app),
+        httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app), base_url="http://worker"
+        ) as client,
+    ):
+        await client.post("/enqueue", content=b"{}", headers={"stafett-url": URL})
+        dashboard = await client.get("/dashboard/")
+        metrics = await client.get("/metrics")
+        schema = await client.get("/openapi.json")
+
+    assert dashboard.status_code == 200
+    assert dashboard.headers["content-type"].startswith("text/html")
+    assert metrics.status_code == 200
+    assert 'pgqueuer_queue_count{aggregation="sum",entrypoint="stafett.deliver"' in (
+        metrics.text
+    )
+    assert set(schema.json()["paths"]) == {"/enqueue"}

@@ -129,3 +129,5 @@ destination. Egress control is the platform's job.
 **Amended 2026-12-03 (D6-C):** The `Stafett-Delay-Seconds` request header is
 removed. It is scheduling, not delivery. `POST /enqueue` always queues the job
 to run now.
+
+**Amended 2026-12-04:** The enqueue app mounts pgqueuer's dashboard router at `/dashboard` and its metrics router at `/metrics`, without auth for now (jb). Inspection, replay, and cancel are the dashboard's; the docs no longer teach `pgq`. The OpenAPI schema stays `POST /enqueue` and `/healthz`.
