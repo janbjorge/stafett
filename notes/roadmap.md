@@ -36,8 +36,8 @@ pre-commit runs it when this file changes.
   pages (getting-started, deployment, operations, reference), SECURITY.md
   exists, and the in-transaction recipe (T5.8) is tested against the
   docs' own code block. CI is green on `bbcd646` (run 47284289128).
-- **Next action:** jb approves a push, so CI confirms T3.10, the last
-  row of phase 3. Then phase 6: T6.5 moves to the new public repository. GitHub's private
+- **Next action:** phase 3 is done. Phase 6: the main session drafts
+  T6.5, the move to the new public repository, for jb to approve. GitHub's private
   vulnerability reporting must be on in the new repository (T6.5), since
   SECURITY.md sends reports there.
 - **For jb, outside the repo:** the Fly app `stafett` still serves its last
@@ -177,7 +177,7 @@ The quickstart survives a Postgres restart with no manual step.
 | T3.7 | Release workflow draft. On a `v*` tag: check the versions against the tag; build `linux/amd64` and `linux/arm64` with SBOM and provenance; push `ghcr.io/janbjorge/stafett:X.Y.Z` and `latest`; `helm push` to `oci://ghcr.io/janbjorge/charts`; draft a GitHub release from the CHANGELOG section | D1, T3.6 | jb reviewed the draft; `docker buildx build --platform linux/amd64,linux/arm64 -f deploy/Dockerfile .` builds | done: 3ffd679; jb accepted it as drafted | Sonnet | `.github/workflows/release.yml` (new) |
 | T3.8 | cosign signing and a Trivy gate in the release workflow. Parked if D6-T holds | T3.7 | jb reviewed the draft | dropped: parked until a go (D6-T) | Sonnet | `.github/workflows/release.yml` |
 | T3.9 | Depend on a released pgqueuer, not its main branch. jb cuts a pgqueuer release with what T2.5 needed | T2.5 | `rg 'git+' worker/pyproject.toml` finds nothing; worker tests for pgqueuer pass | done: 2eacf2b; pgqueuer 2.3.0 from PyPI, whose tag is `dee4f0e` | jb, Sonnet | `worker/pyproject.toml`, `worker/uv.lock`, `deploy/Dockerfile` |
-| T3.10 | CI warnings: `astral-sh/setup-uv` ignores its `python-version-file` input (uv reads `worker/.python-version` itself); `actions/checkout@v4`, `astral-sh/setup-uv@v6`, `docker/setup-buildx-action@v3`, `docker/build-push-action@v6`, and `azure/setup-helm@v4` target the deprecated Node.js 20. Both workflows move to the current majors; jb approves the version lookup | T3.7 | A CI run shows no "Node.js 20" or "Unexpected input" annotation | done: 61dcc10; actionlint is clean, CI confirms on the next push | Sonnet | `.github/workflows/ci.yml`, `.github/workflows/release.yml` |
+| T3.10 | CI warnings: `astral-sh/setup-uv` ignores its `python-version-file` input (uv reads `worker/.python-version` itself); `actions/checkout@v4`, `astral-sh/setup-uv@v6`, `docker/setup-buildx-action@v3`, `docker/build-push-action@v6`, and `azure/setup-helm@v4` target the deprecated Node.js 20. Both workflows move to the current majors; jb approves the version lookup | T3.7 | A CI run shows no "Node.js 20" or "Unexpected input" annotation | done: 61dcc10; CI run 47287194183 is green with no annotation | Sonnet | `.github/workflows/ci.yml`, `.github/workflows/release.yml` |
 
 **Gate:** jb approved the T3.7 draft. T3.1 is green, unless D6-T parked it.
 
