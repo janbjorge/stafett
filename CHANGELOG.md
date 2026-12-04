@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-04)
 
 - First release of Stafett: self-hosted webhook delivery on your own Postgres.
 - One image, `ghcr.io/janbjorge/stafett`. Its command picks the role: `enqueue` serves the HTTP API, `deliver` sends the deliveries, `setup` installs schema `stafett`.
@@ -11,3 +11,4 @@
 - Five settings: `DATABASE_URL`, `STAFETT_SIGNING_SECRET`, `STAFETT_MAX_DELIVERY_ATTEMPTS`, `STAFETT_DELIVERY_TIMEOUT_SECONDS`, `STAFETT_CONCURRENCY`.
 - Helm chart `stafett-worker` 0.1.0.
 - Docker Compose quickstart in `examples/quickstart`.
+- Python apps on pgqueuer can enqueue a delivery inside their own transaction: see "Enqueue in your own transaction" in `docs/reference.md`.
