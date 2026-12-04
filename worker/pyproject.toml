@@ -1,6 +1,6 @@
 [project]
 name = "stafett-worker"
-version = "0.1.0"
+version = "0.2.0"
 description = "Self-hosted webhook delivery on your own Postgres."
 requires-python = ">=3.14"
 dependencies = [

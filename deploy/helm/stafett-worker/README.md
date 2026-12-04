@@ -28,7 +28,7 @@ kubectl -n stafett create secret generic stafett-worker \
   --from-literal=STAFETT_SIGNING_SECRET="whsec_$(openssl rand -base64 24)"
 
 helm install stafett-worker oci://ghcr.io/janbjorge/charts/stafett-worker \
-  --version 0.1.0 -n stafett \
+  --version 0.2.0 -n stafett \
   --set secret.existingSecret=stafett-worker --wait
 ```
 
@@ -46,7 +46,7 @@ helm upgrade stafett-worker oci://ghcr.io/janbjorge/charts/stafett-worker \
 
 ## Values
 
-`helm show values oci://ghcr.io/janbjorge/charts/stafett-worker --version 0.1.0`
+`helm show values oci://ghcr.io/janbjorge/charts/stafett-worker --version 0.2.0`
 prints every value with its comments. `values.schema.json` checks them on
 install and upgrade, so a misspelt key fails before anything reaches the
 cluster.

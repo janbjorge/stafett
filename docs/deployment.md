@@ -30,7 +30,7 @@ Install with Helm:
 
 ```bash
 helm install stafett-worker oci://ghcr.io/janbjorge/charts/stafett-worker \
-  --version 0.1.0 -n stafett \
+  --version 0.2.0 -n stafett \
   --set secret.existingSecret=stafett-worker
 ```
 
@@ -115,10 +115,10 @@ The chart is `oci://ghcr.io/janbjorge/charts/stafett-worker`.
 To read the chart before you install it:
 
 ```bash
-helm show readme oci://ghcr.io/janbjorge/charts/stafett-worker --version 0.1.0   # what it installs, in short
-helm show values oci://ghcr.io/janbjorge/charts/stafett-worker --version 0.1.0   # every value, with comments
+helm show readme oci://ghcr.io/janbjorge/charts/stafett-worker --version 0.2.0   # what it installs, in short
+helm show values oci://ghcr.io/janbjorge/charts/stafett-worker --version 0.2.0   # every value, with comments
 helm template stafett-worker oci://ghcr.io/janbjorge/charts/stafett-worker \
-  --version 0.1.0 \
+  --version 0.2.0 \
   --set secret.existingSecret=stafett-worker  # the exact objects it applies
 ```
 
@@ -133,7 +133,7 @@ kubectl -n stafett create secret generic stafett-worker \
 # Leave out the STAFETT_SIGNING_SECRET line to deliver unsigned.
 
 helm install stafett-worker oci://ghcr.io/janbjorge/charts/stafett-worker \
-  --version 0.1.0 -n stafett \
+  --version 0.2.0 -n stafett \
   --set secret.existingSecret=stafett-worker \
   --wait
 ```

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0 (2026-12-04)
+
+- The chart's README and the docs install and upgrade from `oci://ghcr.io/janbjorge/charts/stafett-worker`. The 0.1.0 chart's README still said the image was not published.
+- The quickstart pulls `ghcr.io/janbjorge/stafett` instead of building it.
+- No change to the worker or the chart templates.
+
 ## 0.1.0 (2026-12-04)
 
 - First release of Stafett: self-hosted webhook delivery on your own Postgres.
