@@ -101,9 +101,6 @@ not work with them changed. Keep `PGQUEUER_PREFIX`, `PGQUEUER_DURABILITY`,
 pgqueuer's table-name variables, and `QUEUE_TABLE` out of Stafett's
 containers.
 
-The `pgq` operator tool is different: it does read them. See
-[Operations](operations.md).
-
 ## HTTP API
 
 The image run with the `enqueue` command serves this HTTP API on port 8000. In Kubernetes
@@ -184,6 +181,25 @@ queued. Call enqueue after your commit and retry it until you get `202` or
 It runs a query on the database. If the database cannot be reached within 2 seconds, it answers `503`.
 
 Served by `enqueue` only. `deliver` has no HTTP endpoint.
+
+### Dashboard
+
+`GET /dashboard/`
+
+pgqueuer's browser dashboard for schema `stafett`: overview, entrypoints,
+jobs, one job, failures, workers, schedules, and system pages. It can
+requeue dead jobs and cancel queued ones. It is not in
+`/openapi.json`. It has no auth and shows every job's URL, headers, and
+payload, so keep the port internal. See [Operations](operations.md#the-dashboard).
+
+### Metrics
+
+`GET /metrics`
+
+Prometheus text from pgqueuer: `pgqueuer_queue_count` (jobs in the queue
+table) and `pgqueuer_logs_count` (log entries of the last 5 minutes), each
+labelled by `entrypoint` and `status`. It is not in `/openapi.json` and has no
+auth.
 
 ### The delivery request
 
@@ -326,7 +342,7 @@ your service      enqueue         Postgres           deliver       destination
     │ delivered │ │ dead │
     └───────────┘ └──┬───┘
                      │
-                     └── pgq requeue <id> (replay) ──► queued
+                     └── Requeue in /dashboard (replay) ──► queued
 ```
 
 - Default budget: 5 attempts. Waits between them are 1 s, 2 s, 4 s, 8 s,

@@ -6,3 +6,4 @@ Enqueue from inside the cluster:
     --data-binary '{"hello": "world"}'
 
 The enqueue API has no auth: keep it off the public internet.
+The dashboard has no auth either: kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "stafett-worker.fullname" . }}-enqueue 8000:8000, then open http://localhost:8000/dashboard/

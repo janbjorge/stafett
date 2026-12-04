@@ -1,73 +1,60 @@
 # Operations
 
 Stafett keeps no state of its own beyond pgqueuer's tables in schema
-`stafett`. Inspecting, replaying, and cleaning up jobs uses pgqueuer's `pgq`
-command, which ships in the Stafett image.
+`stafett`. You inspect and replay jobs in the dashboard that the `enqueue`
+container serves.
 
-## Running `pgq`
+## The dashboard
 
-`pgq` reads its connection and schema from the environment. Inside a Stafett
-container:
+`enqueue` serves a dashboard at `/dashboard/` on port 8000, and Prometheus
+metrics at `/metrics`. They read schema `stafett` only.
 
-```bash
-kubectl -n stafett exec deploy/stafett-worker-deliver -- sh -c \
-  'PGDSN=$DATABASE_URL PGQUEUER_SCHEMA=stafett PGQUEUER_CHANNEL=stafett_ch_pgqueuer pgq <command>'
-```
+- **Quickstart:** open <http://localhost:8000/dashboard/>.
+- **Kubernetes:** forward the port, then open the same URL:
 
-With Docker Compose, swap the first line for
-`docker compose exec deliver sh -c`. The examples below show only
-`pgq <command>`.
+  ```bash
+  kubectl -n stafett port-forward svc/stafett-worker-enqueue 8000:8000
+  ```
 
-Always set `PGQUEUER_SCHEMA=stafett`. Without it `pgq` uses the
-connection's `search_path`, usually schema `public`, which is empty or holds a
-different pgqueuer install.
+The dashboard has no auth. It shows every job's URL, headers, and payload,
+and it can replay and cancel jobs. Keep port 8000 internal.
 
 ## Common tasks
 
-| Task | Command |
+| Task | Where |
 |---|---|
-| List dead jobs (25 by default; `-n` for more) | `pgq failed` |
-| The same, as JSON | `pgq failed --json` |
-| Why a job failed | the SQL below |
-| Replay dead jobs | `pgq requeue <id> [<id> …]` |
-| How many jobs wait, and how old the oldest is | `pgq backlog` |
-| Jobs stuck in `delivering` | `pgq stale` |
-| Worker processes holding jobs | `pgq workers` |
-| Live terminal dashboard | `pgq dashboard` |
+| How many jobs wait, and how old the oldest is | Overview: `queued`, `oldest queued`, and "Backlog by entrypoint". `/metrics`: `pgqueuer_queue_count` with `status="queued"`. |
+| List dead jobs | Failures: "Held failed jobs". The Overview card `held failed` counts them. |
+| Why a job failed | Failures: the "Exception log", or a job's page under Exception. The reason is the exception message, such as `HTTP 404` or `connect error`. |
+| Replay dead jobs | Failures: select them, then "Requeue selected". A dead job's own page has "Requeue job". |
+| Look at one job (status, attempts, payload, headers, history) | Jobs, or `/dashboard/jobs/<id>`. The jump box in the header takes a job id. |
+| Cancel a queued job | The job's page: "Cancel job". |
+| Jobs stuck in `delivering` | Workers: "Stale jobs". |
+| Worker processes holding jobs | Workers: "Active workers". |
+| Delivery counts and failure rate | Entrypoints, for the last 1, 6, or 24 hours. |
+| Size of the Stafett tables | System. |
 
-Run `pgq <command> --help` for the options.
-
-`pgq failed` shows pgqueuer's own attempt counter, which counts retries in the
-current cycle and resets on replay.
-
-Each failed attempt records its reason, such as `HTTP 404` or `connect
-error`, in pgqueuer's log. `pgq failed` does not show it; query it:
-
-```sql
-SELECT created, status, traceback->>'exception_message' AS reason
-FROM stafett.pgqueuer_log
-WHERE job_id = 1234 AND traceback IS NOT NULL
-ORDER BY id;
-```
-
-`pgq web`, pgqueuer's browser dashboard, is not in the image: it needs
-pgqueuer's `web` extra. If you install it elsewhere, set both
-`PGQUEUER_WEB_USER` and `PGQUEUER_WEB_PASSWORD`, because it shows every job's
-URL, headers, and payload, and keep it internal.
+The job's page shows a job that is still in the queue table. A delivered job
+leaves it, and only its history remains.
 
 ## Replay
 
+Open <http://localhost:8000/dashboard/failures>, select the dead jobs, and
+choose "Requeue selected". The dashboard asks you to confirm.
+
 ```text
-  [ dead ] ── pgq requeue <id> ──► [ retrying ] ──► deliver picks it up
-                                                      within 5 seconds
+  [ dead ] ── Requeue in /dashboard ──► [ queued ] ──► deliver picks it up
+                                                       within 5 seconds
 ```
 
 A replay gives the job a fresh retry budget. The receiver sees the same
-`webhook-id` as before, and the attempt count keeps climbing across replays.
+`webhook-id` as before.
 
 A replay can fail with a unique-key error if the job had a
 `Stafett-Dedupe-Key` and a newer job with the same key is queued or in
-flight.
+flight. The requeue then fails with `500 Internal Server Error` and the job
+stays dead. The dashboard shows no friendlier message. Requeue it again once
+the newer job is done.
 
 Fix the cause first: replaying into a destination that still answers `404`
 kills the job again on its first attempt.
@@ -76,11 +63,15 @@ kills the job again on its first attempt.
 
 | Signal | Where | Worry when |
 |---|---|---|
-| Backlog size and age | `pgq backlog` | It grows for longer than your destinations' slowest normal period. |
-| Dead jobs | `pgq failed` | Any new ones: each is a delivery that did not happen. |
-| Stale jobs | `pgq stale` | Any. A live `deliver` pod re-picks a job 30 s after its pod stopped sending heartbeats, and the destination may see a repeat. Jobs stale for 5 minutes (the default threshold) mean no `deliver` pod is picking them up. |
+| Backlog size and age | Overview: `queued`, `oldest queued`. `/metrics`: `pgqueuer_queue_count{status="queued"}` | It grows for longer than your destinations' slowest normal period. |
+| Dead jobs | Overview: `held failed` and `failed (1h)`. Failures. `/metrics`: `pgqueuer_queue_count{status="failed"}` | Any new ones: each is a delivery that did not happen. |
+| Stale jobs | Workers: "Stale jobs" | Any. A live `deliver` pod re-picks a job 30 s after its pod stopped sending heartbeats, and the destination may see a repeat. Jobs stale for 5 minutes (the default threshold) mean no `deliver` pod is picking them up. |
 | Delivery liveness | `deliver` pod restarts (it exits when it loses Postgres) | Restarts repeat: check the `deliver` log and the database connection. |
-| Table health | `pg_stat_user_tables` for `stafett.pgqueuer` | `n_dead_tup` stays high: autovacuum is not keeping up. |
+| Table health | System, or `pg_stat_user_tables` for `stafett.pgqueuer` | `n_dead_tup` stays high: autovacuum is not keeping up. |
+
+`/metrics` is Prometheus text. `pgqueuer_queue_count` counts jobs in the queue
+table by `entrypoint` and `status`, and `pgqueuer_logs_count` counts log
+entries of the last 5 minutes by the same labels. Stafett's entrypoint is `stafett.deliver`.
 
 Stafett logs to stderr. It never logs payloads, destination URLs, headers, or
 the signing secret. A `deliver` pod whose delivery loop stopped logs the
@@ -167,8 +158,8 @@ connections are not supported.
 
 ### A job is `dead`
 
-List dead jobs with `pgq failed`, then read why one failed with the query in
-[Common tasks](#common-tasks).
+Open the dashboard's Failures page to list dead jobs. Read why one failed in
+its "Exception log", or on the job's page. See [Common tasks](#common-tasks).
 
 | Reason | Means | Do |
 |---|---|---|
@@ -216,10 +207,6 @@ orchestrator restarts it, and delivery resumes.
 
 `enqueue` keeps accepting jobs meanwhile, so nothing is lost: they are
 delivered once `deliver` is running again.
-
-### `pgq` shows nothing
-
-Set `PGQUEUER_SCHEMA=stafett` and `PGDSN`. See [Running `pgq`](#running-pgq).
 
 ### `POST /enqueue` answers `503`
 

@@ -57,7 +57,7 @@ docker compose -f examples/quickstart/docker-compose.yml logs receiver
 receiver-1  | verified 019a4b7c-6c4a-7b32-9f21-2c0a5e4d9b11: {'hello': 'world'}
 ```
 
-To inspect jobs in the queue, use `pgq` (step 5 and [Operations](operations.md)).
+To inspect jobs in the queue, open the dashboard at <http://localhost:8000/dashboard/> (step 5 and [Operations](operations.md)).
 
 ## 4. Verify signatures in your own receiver
 
@@ -94,19 +94,10 @@ curl -X POST localhost:8000/enqueue \
   --data-binary '{}'
 ```
 
-After five attempts (about 20 seconds) the job is dead. List
-dead jobs and replay one with pgqueuer's `pgq` tool, which ships in the
-image:
-
-```bash
-docker compose -f examples/quickstart/docker-compose.yml exec deliver sh -c \
-  'PGDSN=$DATABASE_URL PGQUEUER_SCHEMA=stafett PGQUEUER_CHANNEL=stafett_ch_pgqueuer pgq failed'
-
-docker compose -f examples/quickstart/docker-compose.yml exec deliver sh -c \
-  'PGDSN=$DATABASE_URL PGQUEUER_SCHEMA=stafett PGQUEUER_CHANNEL=stafett_ch_pgqueuer pgq requeue <id>'
-```
-
-Its `Attempts` column counts retries, so this job shows 4.
+After five attempts (about 20 seconds) the job is dead. Open
+<http://localhost:8000/dashboard/failures>, select the job, and choose
+"Requeue selected". The job goes back to the queue. The dashboard has no auth
+and shows every job's URL, headers, and payload, so keep port 8000 internal.
 
 More in [Operations](operations.md).
 
