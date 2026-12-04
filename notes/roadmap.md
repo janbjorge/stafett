@@ -36,9 +36,9 @@ pre-commit runs it when this file changes.
   pages (getting-started, deployment, operations, reference), SECURITY.md
   exists, and the in-transaction recipe (T5.8) is tested against the
   docs' own code block. CI is green on `bbcd646` (run 47284289128).
-- **Next action:** jb picks the next version. The published 0.1.0 chart
-  still carries the README from before T5.6, so the fix ships as a new
-  version, not a re-cut. Going public is T6.5, at launch. Then T5.6 and
+- **Next action:** tag `v0.2.0` (T6.7 is on main), so the release
+  workflow publishes the 0.2.0 image and chart, still private. Going
+  public is T6.5, at launch. Then T5.6 and
   T6.2. No new repository for now (D1 amended): T6.5 is now this
   repository going public, before the announcement (T6.4).
 - **For jb, outside the repo:** the Fly app `stafett` still serves its last
@@ -221,7 +221,7 @@ Every step here is visible outside. jb approves each one.
 | T6.4 | Announcement drafts, leading with in-transaction enqueue (D7): pgqueuer README and docs, Show HN, r/PostgreSQL, r/selfhosted | T6.2, T6.5 | jb posted them | todo | main session drafts, jb posts | |
 | T6.5 | Launch: jb makes both ghcr packages public (a public package cannot go private again), publishes the draft release, and makes this repository public (D1 amended): jb changes its visibility and turns on private vulnerability reporting (SECURITY.md sends reports there) and Discussions (T6.6). Before that, `AGENTS.md:27` and `README.md:109` stop calling `notes/` internal and never published | phase 3 | `docker pull ghcr.io/janbjorge/stafett:0.1.0` works without login; the repository is public; its Security tab offers "Report a vulnerability" | todo | jb, main session | `AGENTS.md`, `README.md` |
 | T6.6 | Pin a GitHub Discussion, "Running Stafett? Say hello" (D2) | T6.5 | The Discussion is pinned | todo | jb | |
-| T6.7 | v0.2.0, so the published chart carries the T5.6 README: every version line moves to 0.2.0 (pyproject, `__version__`, `uv.lock`, Chart `version` and `appVersion`, a CHANGELOG section, the quickstart image tag, the docs' `--version` and version examples). CI's "Versions agree" step also checks the docs and quickstart pins | T6.2 | The step fails on a planted docs mismatch and passes without it; `rg '0\.1\.0'` outside `notes/`, `CHANGELOG.md`, and `uv.lock` finds nothing | todo | Sonnet | `.github/workflows/ci.yml`, `worker/pyproject.toml`, `worker/src/stafett_worker/__init__.py`, `worker/uv.lock`, `deploy/helm/stafett-worker/Chart.yaml`, `CHANGELOG.md`, `docs/deployment.md`, `docs/reference.md`, `deploy/helm/stafett-worker/README.md`, `examples/quickstart/docker-compose.yml` |
+| T6.7 | v0.2.0, so the published chart carries the T5.6 README: every version line moves to 0.2.0 (pyproject, `__version__`, `uv.lock`, Chart `version` and `appVersion`, a CHANGELOG section, the quickstart image tag, the docs' `--version` and version examples). CI's "Versions agree" step also checks the docs and quickstart pins | T6.2 | The step fails on a planted docs mismatch and passes without it; `rg '0\.1\.0'` outside `notes/`, `CHANGELOG.md`, and `uv.lock` finds nothing | done: c613cbf | Sonnet | `.github/workflows/ci.yml`, `worker/pyproject.toml`, `worker/src/stafett_worker/__init__.py`, `worker/uv.lock`, `deploy/helm/stafett-worker/Chart.yaml`, `CHANGELOG.md`, `docs/deployment.md`, `docs/reference.md`, `deploy/helm/stafett-worker/README.md`, `examples/quickstart/docker-compose.yml` |
 
 **Gate:** T6.2 passes.
 
