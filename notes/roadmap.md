@@ -26,19 +26,18 @@ pre-commit runs it when this file changes.
 
 ## 1. Session handoff (rewrite at the end of every session)
 
-- **Updated:** 2026-12-03.
-- **Stage:** phases 0, 1, and 2 are done and pushed; CI is green on
-  `e12d222`. Phase 3 is local, not pushed: T3.2 `2d505c2`, T3.5
-  `dcead21`, T3.3 `7f6a670`, T3.6 `aa72855`, and the T3.7 release
-  workflow draft `3ffd679`. Stafett runs on pgqueuer main `dee4f0e`.
-  Phase 5 is done but T5.6, which waits for the published image: the docs
-  are 4 pages (getting-started, deployment, operations, reference),
-  SECURITY.md exists, and the in-transaction recipe (T5.8) is tested
-  against the docs' own code block.
+- **Updated:** 2026-12-04.
+- **Stage:** phases 0, 1, and 2 are done. Phase 3 has T3.2 `2d505c2`,
+  T3.3 `7f6a670`, T3.5 `dcead21`, T3.6 `aa72855`, the T3.7 release
+  workflow draft `3ffd679`, and T3.9 `2eacf2b`: Stafett depends on
+  pgqueuer 2.3.0 from PyPI (its tag is `dee4f0e`, the commit Stafett
+  ran before), and the image build no longer installs git. Phase 5 is
+  done but T5.6, which waits for the published image: the docs are 4
+  pages (getting-started, deployment, operations, reference), SECURITY.md
+  exists, and the in-transaction recipe (T5.8) is tested against the
+  docs' own code block. CI is green on `bbcd646` (run 47284289128).
 - **Next action:** jb reviews `.github/workflows/release.yml` (T3.7) and
-  approves a push, so CI confirms T3.6. jb cuts a pgqueuer release (T3.9;
-  the recipe uses `Queries.from_asyncpg_connection` from pgqueuer main)
-  and approves the action-version lookup for T3.10. GitHub's private
+  approves the action-version lookup for T3.10. GitHub's private
   vulnerability reporting must be on in the new repository (T6.5), since
   SECURITY.md sends reports there.
 - **For jb, outside the repo:** the Fly app `stafett` still serves its last
@@ -77,6 +76,7 @@ Decided:
 | 2026-12-03 | D6: the cut list B to V is accepted in full (rows tagged D6-B to D6-V); optional signing and the dedupe key stay (jb) |
 | 2026-12-03 | D7: beyond the core, only in-transaction enqueue as a documented pgqueuer recipe for Python (T5.8); `pgq web` and token auth stay parked (jb) |
 | 2026-12-03 | D8: the gate stays as `product-direction.md` has it: 10 reported deployments, issues from strangers, 500 stars (jb) |
+| 2026-12-04 | D3 closed: pgqueuer 2.3.0 is released (tag `v2.3.0` is `dee4f0e`); Stafett depends on it from PyPI (T3.9) (jb) |
 
 ## 3. Tasks
 
@@ -171,10 +171,10 @@ The quickstart survives a Postgres restart with no manual step.
 | T3.3 | CI step: the versions in `worker/pyproject.toml`, `stafett_worker.__version__`, and `Chart.yaml` (`version`, `appVersion`) agree | T3.2 | The step's command fails on a planted mismatch and passes without it | done: 7f6a670 | Sonnet | `.github/workflows/ci.yml` |
 | T3.4 | Dependabot or Renovate for base images, `uv.lock`, and Actions. Parked if D6-T holds | D1 | First update PR opens | dropped: parked until a go (D6-T) | Sonnet | `.github/dependabot.yml` (new) |
 | T3.5 | Base images pinned by digest; `USER 10001`, not `USER app`. Also the T1.15 grammar slip at `docs/deployment.md:65` | T1.13 | `rg -c '@sha256:' deploy/Dockerfile` prints 2; the image builds and `id` in it prints uid 10001 | done: dcead21 | Sonnet | `deploy/Dockerfile`, `docs/deployment.md` |
-| T3.6 | CI runs the image with `--read-only --cap-drop ALL` in its smoke steps | T3.5, T3.3 | CI's image job is green | done: aa72855; the smoke steps passed locally under these flags, CI confirms on the next push | Sonnet | `.github/workflows/ci.yml` |
+| T3.6 | CI runs the image with `--read-only --cap-drop ALL` in its smoke steps | T3.5, T3.3 | CI's image job is green | done: aa72855; CI run 47284289128 is green | Sonnet | `.github/workflows/ci.yml` |
 | T3.7 | Release workflow draft. On a `v*` tag: check the versions against the tag; build `linux/amd64` and `linux/arm64` with SBOM and provenance; push `ghcr.io/janbjorge/stafett:X.Y.Z` and `latest`; `helm push` to `oci://ghcr.io/janbjorge/charts`; draft a GitHub release from the CHANGELOG section | D1, T3.6 | jb reviewed the draft; `docker buildx build --platform linux/amd64,linux/arm64 -f deploy/Dockerfile .` builds | blocked: jb reviews the draft at 3ffd679 | Sonnet | `.github/workflows/release.yml` (new) |
 | T3.8 | cosign signing and a Trivy gate in the release workflow. Parked if D6-T holds | T3.7 | jb reviewed the draft | dropped: parked until a go (D6-T) | Sonnet | `.github/workflows/release.yml` |
-| T3.9 | Depend on a released pgqueuer, not its main branch. jb cuts a pgqueuer release with what T2.5 needed | T2.5 | `rg 'git+' worker/pyproject.toml` finds nothing; worker tests for pgqueuer pass | todo | jb, Sonnet | `worker/pyproject.toml`, `worker/uv.lock` |
+| T3.9 | Depend on a released pgqueuer, not its main branch. jb cuts a pgqueuer release with what T2.5 needed | T2.5 | `rg 'git+' worker/pyproject.toml` finds nothing; worker tests for pgqueuer pass | done: 2eacf2b; pgqueuer 2.3.0 from PyPI, whose tag is `dee4f0e` | jb, Sonnet | `worker/pyproject.toml`, `worker/uv.lock`, `deploy/Dockerfile` |
 | T3.10 | CI warnings: `astral-sh/setup-uv` ignores its `python-version-file` input (uv reads `worker/.python-version` itself); `actions/checkout@v4`, `astral-sh/setup-uv@v6`, `docker/setup-buildx-action@v3`, `docker/build-push-action@v6`, and `azure/setup-helm@v4` target the deprecated Node.js 20. Both workflows move to the current majors; jb approves the version lookup | T3.7 | A CI run shows no "Node.js 20" or "Unexpected input" annotation | todo | Sonnet | `.github/workflows/ci.yml`, `.github/workflows/release.yml` |
 
 **Gate:** jb approved the T3.7 draft. T3.1 is green, unless D6-T parked it.
@@ -362,3 +362,4 @@ One row a week from launch (T7.1). The gate is in `product-direction.md`.
 | Date | Session did | Left open |
 |---|---|---|
 | 2026-12-03 | Read notes, ADR 0001, git log, issues, and rekal after four quiet weeks. Rewrote this file as the master plan. Code audit: worker read in full, deploy and portal by two Opus agents, main findings re-checked; cut list D6 and phases 1 and 2 written from it. jb: the portal dies; T1.1 done, not committed. Market review by a sub-agent, written up as D7 and D8. `notes/progress.py` adopted from lazyFPL; readiness now comes from "Needs". Tasks split into one-commit Sonnet rows with a "Files" column jb answered D1 to D8, as recommended except D8 (keep 500 stars). Committed `ea87399` (T1.1) and `d22fd16` (plan). T0.1 (Apache-2.0) and T0.2 done Phase 1 done by Sonnet workers in worktrees (22 rows); quickstart checked by hand, including a Postgres restart jb pushed phase 1; CI green. Phase 2 done the same way, pgqueuer moved to main (D3 amended); quickstart gate checked by hand | Push phase 2 for CI; T3.9 needs a pgqueuer release; Fly and Logfire cleanup |
+| 2026-12-03 to 2026-12-04 | Phase 3 (T3.2, T3.3, T3.5, T3.6, T3.7 draft) and phase 5 (all but T5.6) by Sonnet workers in worktrees; docs cut to 4 pages. Pushed through `bbcd646` on jb's word; CI green. pgqueuer 2.3.0 turned out to be on PyPI: T3.9 moved to it | jb reviews release.yml (T3.7); T3.10 lookup; T6.5 |
