@@ -33,11 +33,10 @@ pre-commit runs it when this file changes.
   serves pgqueuer's dashboard at `/dashboard` and metrics at `/metrics`,
   runs on pgqueuer 2.3.1, and `setup` applies the autovacuum settings.
   The site and the docs build; Pages goes live at launch. T6.13, the
-  redrawn charts, waits for jb's look. T4.1 is ready and does not block
-  launch.
+  redrawn charts, waits for jb's look. T4.1 is dropped (D4 amended).
 - **Next action:** launch is deferred (jb, 2026-12-04): T6.5, T6.9,
-  T6.13, and with them T6.4, T6.6, and phase 7 wait for jb's go. The only
-  ready row is T4.1, on a managed Postgres jb names. When launch resumes:
+  T6.13, and with them T6.4, T6.6, and phase 7 wait for jb's go. No row
+  is ready. When launch resumes:
   the main session fixes `AGENTS.md:27` and `README.md:109`, then jb
   deletes the `v0.1.0` and `v0.2.0` draft releases, makes both ghcr
   packages public, publishes `v0.3.0`, and makes this repository public.
@@ -89,6 +88,7 @@ Decided:
 | 2026-12-04 | Lean on Stafett's own surface; add to it when needed. The `enqueue` app mounts pgqueuer's dashboard router at `/dashboard` and its metrics router at `/metrics`, without auth for now; the docs stop teaching `pgq`. Cancel arrives with the dashboard (T6.14, T6.15) (jb) |
 | 2026-12-04 | No management container: `setup`, already the init container, also applies pgqueuer's autovacuum settings; log pruning stays SQL in the docs (T6.16) (jb) |
 | 2026-12-04 | Launch deferred: T6.5 (and with it T6.4, T6.6, T6.9) and jb's look at the T6.13 charts wait for jb's go. The 0.3.0 image and chart stay private (jb) |
+| 2026-12-04 | D4 amended: Stafett never sets up or tests a Postgres instance for its users; they run their own. The docs ask only for a direct connection. T4.1 dropped (jb) |
 
 ## 3. Tasks
 
@@ -195,7 +195,7 @@ The quickstart survives a Postgres restart with no manual step.
 
 | ID | Task | Needs | Done when | Status | Owner | Files |
 |---|---|---|---|---|---|---|
-| T4.1 | Run setup, enqueue, verified delivery, and a restart on a managed Postgres jb already has access to, if any, over a direct connection (D4). It does not block launch | phase 2 | One line per provider in `docs/deployment.md`: works, or the limit | todo | main session | |
+| T4.1 | Run setup, enqueue, verified delivery, and a restart on a managed Postgres jb already has access to, if any, over a direct connection (D4). It does not block launch | phase 2 | One line per provider in `docs/deployment.md`: works, or the limit | dropped: users run their own Postgres; Stafett needs only a direct connection (D4 amended) | main session | |
 
 ### Phase 5: docs
 
