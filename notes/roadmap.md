@@ -36,11 +36,9 @@ pre-commit runs it when this file changes.
   pages (getting-started, deployment, operations, reference), SECURITY.md
   exists, and the in-transaction recipe (T5.8) is tested against the
   docs' own code block. CI is green on `bbcd646` (run 47284289128).
-- **Next action:** jb decides whether to re-cut `v0.1.0`: the published
-  chart still carries the old README and values comment, which say the
-  image is not published. T6.2 on kind needs jb's OK to install kind;
-  never use the AKS contexts in kubeconfig. Going public is T6.5, at
-  launch. Then T5.6 and
+- **Next action:** jb picks the next version. The published 0.1.0 chart
+  still carries the README from before T5.6, so the fix ships as a new
+  version, not a re-cut. Going public is T6.5, at launch. Then T5.6 and
   T6.2. No new repository for now (D1 amended): T6.5 is now this
   repository going public, before the announcement (T6.4).
 - **For jb, outside the repo:** the Fly app `stafett` still serves its last
@@ -217,7 +215,7 @@ Every step here is visible outside. jb approves each one.
 | ID | Task | Needs | Done when | Status | Owner | Files |
 |---|---|---|---|---|---|---|
 | T6.1 | Tag `v0.1.0`; publish the image and the chart, still private | phase 2, phase 3, T5.8 | `docker manifest inspect ghcr.io/janbjorge/stafett:0.1.0` and `helm show chart oci://ghcr.io/janbjorge/charts/stafett-worker --version 0.1.0` work after `docker login ghcr.io` | done: tag `v0.1.0` on 1edd116, release run 47297022652; the image has amd64 and arm64 | jb | |
-| T6.2 | Install from the published artifacts on a clean machine: Compose and kind | T6.1 | Verified delivery on both | doing: Compose verified with the private `v0.1.0` image (arm64): 202, a verified delivery, a dead job, and a replay; kind waits for jb's OK to install kind | main session | |
+| T6.2 | Install from the published artifacts on a clean machine: Compose and kind | T6.1 | Verified delivery on both | done: Compose with the private `v0.1.0` image: 202, a verified delivery, a dead job, a replay. kind: the chart installed from OCI as documented into a namespace that enforces `restricted`, a verified delivery, then `helm upgrade --reset-then-reuse-values`. The private image was side-loaded (`docker save --platform linux/arm64` + `kind load image-archive`) | main session | |
 | T6.3 | List the chart on Artifact Hub. Parked if D6-T holds | T6.1 | The listing is live | dropped: parked until a go (D6-T) | jb | |
 | T6.4 | Announcement drafts, leading with in-transaction enqueue (D7): pgqueuer README and docs, Show HN, r/PostgreSQL, r/selfhosted | T6.2, T6.5 | jb posted them | todo | main session drafts, jb posts | |
 | T6.5 | Launch: jb makes both ghcr packages public (a public package cannot go private again), publishes the draft release, and makes this repository public (D1 amended): jb changes its visibility and turns on private vulnerability reporting (SECURITY.md sends reports there) and Discussions (T6.6). Before that, `AGENTS.md:27` and `README.md:109` stop calling `notes/` internal and never published | phase 3 | `docker pull ghcr.io/janbjorge/stafett:0.1.0` works without login; the repository is public; its Security tab offers "Report a vulnerability" | todo | jb, main session | `AGENTS.md`, `README.md` |
