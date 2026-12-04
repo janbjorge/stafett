@@ -36,10 +36,11 @@ pre-commit runs it when this file changes.
   pages (getting-started, deployment, operations, reference), SECURITY.md
   exists, and the in-transaction recipe (T5.8) is tested against the
   docs' own code block. CI is green on `bbcd646` (run 47284289128).
-- **Next action:** phase 3 is done. Phase 6: the main session drafts
-  T6.5, the move to the new public repository, for jb to approve. GitHub's private
-  vulnerability reporting must be on in the new repository (T6.5), since
-  SECURITY.md sends reports there.
+- **Next action:** T6.1. The CHANGELOG heading gets the release date,
+  jb pushes the tag `v0.1.0`, the release workflow publishes the image
+  and the chart, and jb sets both ghcr packages public. Then T5.6 and
+  T6.2. No new repository for now (D1 amended): T6.5 is now this
+  repository going public, before the announcement (T6.4).
 - **For jb, outside the repo:** the Fly app `stafett` still serves its last
   deploy of stafett.dev, and nothing updates it now. Stop the app, remove
   the repository secret `FLY_API_TOKEN`, and decide on the domain. The
@@ -79,6 +80,7 @@ Decided:
 | 2026-12-04 | D3 closed: pgqueuer 2.3.0 is released (tag `v2.3.0` is `dee4f0e`); Stafett depends on it from PyPI (T3.9) (jb) |
 | 2026-12-04 | T3.7: `release.yml` accepted as drafted: `ghcr.io/janbjorge/stafett` and `oci://ghcr.io/janbjorge/charts`; every `v*` tag moves `latest`; image and chart publish before jb publishes the draft release; no CI gate, so tag only a commit with green CI (jb) |
 | 2026-12-04 | Actions are pinned to full commit SHAs with the version in a comment (T3.10) (jb) |
+| 2026-12-04 | D1 amended: no new repository for now. The MVP ships from this repository, history included; it goes public before the announcement (T6.5) (jb) |
 
 ## 3. Tasks
 
@@ -211,11 +213,11 @@ Every step here is visible outside. jb approves each one.
 
 | ID | Task | Needs | Done when | Status | Owner | Files |
 |---|---|---|---|---|---|---|
-| T6.1 | Tag `v0.1.0`; publish the image and the chart; set the ghcr packages public | phase 2, phase 3, T5.8, T6.5 | `docker pull` of the published image works without login | todo | jb | |
+| T6.1 | Tag `v0.1.0`; publish the image and the chart; set the ghcr packages public | phase 2, phase 3, T5.8 | `docker pull` of the published image works without login | todo | jb | |
 | T6.2 | Install from the published artifacts on a clean machine: Compose and kind | T6.1 | Verified delivery on both | todo | main session | |
 | T6.3 | List the chart on Artifact Hub. Parked if D6-T holds | T6.1 | The listing is live | dropped: parked until a go (D6-T) | jb | |
-| T6.4 | Announcement drafts, leading with in-transaction enqueue (D7): pgqueuer README and docs, Show HN, r/PostgreSQL, r/selfhosted | T6.2 | jb posted them | todo | main session drafts, jb posts | |
-| T6.5 | Move to the new public repository (D1). The main session drafts what is exported (the tree without `notes/`, one fresh commit), where `notes/` lives afterwards, and what CI needs there; jb approves and creates the repository; the main session pushes the first commit | phase 2, phase 3 | The new repository has one commit and its CI is green | todo | main session drafts, jb approves | |
+| T6.4 | Announcement drafts, leading with in-transaction enqueue (D7): pgqueuer README and docs, Show HN, r/PostgreSQL, r/selfhosted | T6.2, T6.5 | jb posted them | todo | main session drafts, jb posts | |
+| T6.5 | This repository goes public (D1 amended): jb changes its visibility and turns on private vulnerability reporting (SECURITY.md sends reports there) and Discussions (T6.6). Before that, `AGENTS.md:27` and `README.md:109` stop calling `notes/` internal and never published | phase 3 | The repository is public; its Security tab offers "Report a vulnerability" | todo | jb, main session | `AGENTS.md`, `README.md` |
 | T6.6 | Pin a GitHub Discussion, "Running Stafett? Say hello" (D2) | T6.5 | The Discussion is pinned | todo | jb | |
 
 **Gate:** T6.2 passes.
