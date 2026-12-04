@@ -52,9 +52,9 @@ A replay gives the job a fresh retry budget. The receiver sees the same
 
 A replay can fail with a unique-key error if the job had a
 `Stafett-Dedupe-Key` and a newer job with the same key is queued or in
-flight. The requeue then fails with `500 Internal Server Error` and the job
-stays dead. The dashboard shows no friendlier message. Requeue it again once
-the newer job is done.
+flight. The dashboard refuses the requeue with `409` and "Requeue refused: a
+newer job holds the dedupe key of a selected job.", and the job stays dead.
+Requeue it again once the newer job is done.
 
 Fix the cause first: replaying into a destination that still answers `404`
 kills the job again on its first attempt.

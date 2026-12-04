@@ -482,7 +482,7 @@ wheels = [
 
 [[package]]
 name = "pgqueuer"
-version = "2.3.0"
+version = "2.3.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
@@ -493,9 +493,9 @@ dependencies = [
     { name = "typer" },
     { name = "uvloop", marker = "sys_platform != 'win32'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/4a/19/aeeb9968e54af7ba38bbdb65fe4c8bca260f572d1a5cf17e94b1ff10b998/pgqueuer-2.3.0.tar.gz", hash = "sha256:e55d3646608beade2ac157d0d10f04135c1d459737eac6d20c825aaf472ffc84", size = 683946, upload-time = "2026-12-03T18:19:55.254Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/98/90/3b080a3bb00a38d5e900b92236b9580a9525067fda5b85a38817198a1f1f/pgqueuer-2.3.1.tar.gz", hash = "sha256:4eb080512035675743ae2be9b29b445373136467e98771c6713e50467e9e15f6", size = 686175, upload-time = "2026-12-04T12:06:10.932Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/3f/a1/4c658522cd39ba9472f8d1225d3e65354102fa3d3d152dedbd84450088c5/pgqueuer-2.3.0-py3-none-any.whl", hash = "sha256:7b46fe0469bf259fe5c3183ee74df1f12e68eb06564c1bf9e721069a181d6599", size = 191564, upload-time = "2026-12-03T18:19:53.477Z" },
+    { url = "https://files.pythonhosted.org/packages/22/64/d8ff674a66e3ce7a58d40903a05d5a01bfe884e56d9453ebf2b706b5589d/pgqueuer-2.3.1-py3-none-any.whl", hash = "sha256:1f902a4e76abeb46ecc20dc418c737ca93cc5fdc67d58ad037076fb5252e8dc6", size = 191692, upload-time = "2026-12-04T12:06:09.362Z" },
 ]
 
 [package.optional-dependencies]
@@ -765,7 +765,7 @@ requires-dist = [
     { name = "asyncpg", specifier = ">=0.31.0" },
     { name = "fastapi", specifier = ">=0.141" },
     { name = "httpx2", specifier = ">=2.9.1" },
-    { name = "pgqueuer", extras = ["web"], specifier = ">=2.3.0" },
+    { name = "pgqueuer", extras = ["web"], specifier = ">=2.3.1" },
     { name = "pydantic-settings", specifier = ">=2.14" },
     { name = "standardwebhooks", specifier = ">=1.1.0" },
     { name = "uvicorn", specifier = ">=0.52" },
