@@ -1,17 +1,15 @@
 /* Color-scheme boot and toggle.
  *
  * Loaded synchronously from the <head> so data-theme lands on <html> before
- * first paint; a deferred or inline script would flash white for dark-mode
- * visitors. The default follows the OS preference and tracks it live;
- * clicking a [data-theme-toggle] button stores an override in localStorage,
- * and that override wins on every later visit.
+ * first paint; a deferred or inline script would flash the wrong theme for
+ * dark-theme visitors. The default is light, whatever the OS prefers;
+ * clicking a [data-theme-toggle] button stores the choice in localStorage,
+ * and that choice wins on every later visit.
  *
  * The click handler is delegated to document because this script runs before
  * <body> exists.
  */
 (function () {
-  var media = window.matchMedia("(prefers-color-scheme: dark)");
-
   function stored() {
     try {
       var v = localStorage.getItem("theme");
@@ -22,16 +20,12 @@
   }
 
   function apply() {
-    var theme = stored() || (media.matches ? "dark" : "light");
+    var theme = stored() || "light";
     document.documentElement.setAttribute("data-theme", theme);
     return theme;
   }
 
   apply();
-
-  media.addEventListener("change", function () {
-    if (!stored()) apply();
-  });
 
   document.addEventListener("click", function (ev) {
     var btn = ev.target.closest("[data-theme-toggle]");
@@ -42,7 +36,7 @@
       localStorage.setItem("theme", next);
     } catch (e) {
       /* Storage blocked (private mode): the flip above still holds for
-       * this page; the next load falls back to the OS preference. */
+       * this page; the next load falls back to light. */
     }
   });
 })();

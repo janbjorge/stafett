@@ -30,8 +30,8 @@
 }
 
 /* Linear's dark theme. theme.js sets data-theme on <html> before first paint:
- * the OS preference by default, a localStorage override once the visitor has
- * clicked a [data-theme-toggle] button. Only surfaces change; the accent and
+ * light by default, and the choice made with a [data-theme-toggle] button is
+ * stored in localStorage. Only surfaces change; the accent and
  * status colors are shared across both themes, as in Linear's own palette. */
 [data-theme="dark"] {
   color-scheme: dark;
