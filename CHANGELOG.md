@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 (2026-12-04)
+
+- `enqueue` serves pgqueuer's dashboard at `/dashboard/`: inspect jobs, see why a job failed, replay dead jobs, and cancel queued ones. It has no auth, so keep port 8000 internal.
+- `enqueue` serves Prometheus metrics at `/metrics`.
+- `setup` also applies pgqueuer's autovacuum settings to the queue tables.
+- The docs use the dashboard instead of the `pgq` CLI, and no longer show how to enqueue with pgqueuer inside a transaction.
+
 ## 0.2.0 (2026-12-04)
 
 - The chart's README and the docs install and upgrade from `oci://ghcr.io/janbjorge/charts/stafett-worker`. The 0.1.0 chart's README still said the image was not published.

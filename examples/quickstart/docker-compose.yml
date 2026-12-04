@@ -10,7 +10,7 @@
 
 # One published image for every service. The command picks the role.
 x-image: &image
-  image: ghcr.io/janbjorge/stafett:0.2.0
+  image: ghcr.io/janbjorge/stafett:0.3.0
 
 x-database: &database
   DATABASE_URL: postgresql://stafett:stafett@db:5432/stafett

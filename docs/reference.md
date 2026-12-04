@@ -175,7 +175,7 @@ queued. Call enqueue after your commit and retry it until you get `202` or
 `GET /healthz`
 
 ```json
-{"status": "ok", "version": "0.2.0"}
+{"status": "ok", "version": "0.3.0"}
 ```
 
 It runs a query on the database. If the database cannot be reached within 2 seconds, it answers `503`.
@@ -212,7 +212,7 @@ With signing on (`STAFETT_SIGNING_SECRET` set):
 ```http
 POST <url>
 content-type: application/json
-user-agent: Stafett/0.2.0 (+https://stafett.dev)
+user-agent: Stafett/0.3.0 (+https://stafett.dev)
 <your headers>
 webhook-id: 019a4b7c-6c4a-7b32-9f21-2c0a5e4d9b11
 webhook-timestamp: 1793350800
