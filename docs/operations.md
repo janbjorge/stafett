@@ -79,13 +79,8 @@ error only when the process exits.
 
 ## Postgres housekeeping
 
-The queue table churns: every delivered job is a deleted row. pgqueuer applies
-autovacuum settings tuned for its tables:
-
-```bash
-pgq autovac              # apply them to schema stafett
-pgq autovac --rollback   # back to Postgres defaults
-```
+The queue table churns: every delivered job is a deleted row. `setup` applies
+pgqueuer's autovacuum settings to the queue tables, on every run.
 
 Two tables grow without bound, and Stafett never deletes from them:
 

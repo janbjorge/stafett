@@ -28,3 +28,18 @@ async def test_setup_installs_what_pgq_upgrade_would_and_reruns(
     code, output = await pgq(empty_dsn, "upgrade", "--plan")
     assert code == 0, output
     assert "already up to date" in output
+
+
+async def test_setup_applies_autovacuum_settings(empty_dsn: str) -> None:
+    await setup(empty_dsn)
+    connection = await asyncpg.connect(empty_dsn)
+    try:
+        options = await connection.fetchval(
+            """
+            SELECT reloptions FROM pg_class WHERE oid = 'stafett.pgqueuer'::regclass
+            """
+        )
+    finally:
+        await connection.close()
+    assert "autovacuum_vacuum_scale_factor=0.01" in options
+    assert "fillfactor=70" in options

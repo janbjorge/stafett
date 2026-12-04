@@ -30,7 +30,9 @@ async def setup(dsn: str) -> None:
     # One connection: pgqueuer's schema lock is session-scoped.
     connection = await asyncpg.connect(dsn)
     try:
-        await engine_queries(connection).apply_upgrade()
+        queries = engine_queries(connection)
+        await queries.apply_upgrade()
+        await queries.optimize_autovacuum()
     finally:
         await connection.close()
 
