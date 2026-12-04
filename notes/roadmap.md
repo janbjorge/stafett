@@ -27,20 +27,20 @@ pre-commit runs it when this file changes.
 ## 1. Session handoff (rewrite at the end of every session)
 
 - **Updated:** 2026-12-04.
-- **Stage:** phases 0, 1, and 2 are done. Phase 3 has T3.2 `2d505c2`,
-  T3.3 `7f6a670`, T3.5 `dcead21`, T3.6 `aa72855`, the T3.7 release
-  workflow draft `3ffd679`, and T3.9 `2eacf2b`: Stafett depends on
-  pgqueuer 2.3.0 from PyPI (its tag is `dee4f0e`, the commit Stafett
-  ran before), and the image build no longer installs git. Phase 5 is
-  done but T5.6, which waits for the published image: the docs are 4
-  pages (getting-started, deployment, operations, reference), SECURITY.md
-  exists, and the in-transaction recipe (T5.8) is tested against the
-  docs' own code block. CI is green on `bbcd646` (run 47284289128).
+- **Stage:** phases 0 to 3 and 5 are done. Phase 6 waits on jb's
+  launch: `v0.3.0` is tagged on `38f0e45` and release run 47339765254
+  published the image (amd64, arm64) and the chart, still private. 0.3.0
+  serves pgqueuer's dashboard at `/dashboard` and metrics at `/metrics`,
+  runs on pgqueuer 2.3.1, and `setup` applies the autovacuum settings.
+  The site and the docs build; Pages goes live at launch. T6.13, the
+  redrawn charts, waits for jb's look. T4.1 is ready and does not block
+  launch.
 - **Next action:** T6.5, launch, when jb is ready. Before it, the main
   session fixes `AGENTS.md:27` and `README.md:109` (they call `notes/`
-  never published). jb deletes the `v0.1.0` draft release, makes both
-  ghcr packages public, publishes the `v0.2.0` release, and makes this
-  repository public. Then T6.4, the announcement drafts.
+  never published). jb deletes the `v0.1.0` and `v0.2.0` draft releases,
+  makes both ghcr packages public, publishes the `v0.3.0` release, and
+  makes this repository public. Then T6.9 (Pages, DNS, the Fly app) and
+  T6.4, the announcement drafts.
 - **For jb, outside the repo:** the Fly app `stafett` still serves its last
   deploy of stafett.dev, and nothing updates it now. Stop the app, remove
   the repository secret `FLY_API_TOKEN`, and decide on the domain. The
@@ -224,7 +224,7 @@ Every step here is visible outside. jb approves each one.
 | T6.2 | Install from the published artifacts on a clean machine: Compose and kind | T6.1 | Verified delivery on both | done: Compose with the private `v0.1.0` image: 202, a verified delivery, a dead job, a replay. kind: the chart installed from OCI as documented into a namespace that enforces `restricted`, a verified delivery, then `helm upgrade --reset-then-reuse-values`. The private image was side-loaded (`docker save --platform linux/arm64` + `kind load image-archive`) | main session | |
 | T6.3 | List the chart on Artifact Hub. Parked if D6-T holds | T6.1 | The listing is live | dropped: parked until a go (D6-T) | jb | |
 | T6.4 | Announcement drafts (no pgqueuer recipe, D7 amended): pgqueuer README and docs, Show HN, r/PostgreSQL, r/selfhosted | T6.2, T6.5, T6.9, T6.10 | jb posted them | todo | main session drafts, jb posts | |
-| T6.5 | Launch: jb makes both ghcr packages public (a public package cannot go private again), publishes the draft release, and makes this repository public (D1 amended): jb changes its visibility and turns on private vulnerability reporting (SECURITY.md sends reports there) and Discussions (T6.6). Before that, `AGENTS.md:27` and `README.md:109` stop calling `notes/` internal and never published | phase 3 | `docker pull ghcr.io/janbjorge/stafett:0.1.0` works without login; the repository is public; its Security tab offers "Report a vulnerability" | todo | jb, main session | `AGENTS.md`, `README.md` |
+| T6.5 | Launch: jb makes both ghcr packages public (a public package cannot go private again), publishes the draft release, and makes this repository public (D1 amended): jb changes its visibility and turns on private vulnerability reporting (SECURITY.md sends reports there) and Discussions (T6.6). Before that, `AGENTS.md:27` and `README.md:109` stop calling `notes/` internal and never published | phase 3 | `docker pull ghcr.io/janbjorge/stafett:0.3.0` works without login; the repository is public; its Security tab offers "Report a vulnerability" | todo | jb, main session | `AGENTS.md`, `README.md` |
 | T6.6 | Pin a GitHub Discussion, "Running Stafett? Say hello" (D2) | T6.5 | The Discussion is pinned | todo | jb | |
 | T6.7 | v0.2.0, so the published chart carries the T5.6 README: every version line moves to 0.2.0 (pyproject, `__version__`, `uv.lock`, Chart `version` and `appVersion`, a CHANGELOG section, the quickstart image tag, the docs' `--version` and version examples). CI's "Versions agree" step also checks the docs and quickstart pins | T6.2 | The step fails on a planted docs mismatch and passes without it; `rg '0\.1\.0'` outside `notes/`, `CHANGELOG.md`, and `uv.lock` finds nothing | done: c613cbf; tag `v0.2.0`, release run 47310489035; the published chart's README installs from OCI | Sonnet | `.github/workflows/ci.yml`, `worker/pyproject.toml`, `worker/src/stafett_worker/__init__.py`, `worker/uv.lock`, `deploy/helm/stafett-worker/Chart.yaml`, `CHANGELOG.md`, `docs/deployment.md`, `docs/reference.md`, `deploy/helm/stafett-worker/README.md`, `examples/quickstart/docker-compose.yml` |
 | T6.8 | One static page for stafett.dev in the portal's original theme (`0df3aad`: `site.css`, `theme.js`, `landing.html`): what Stafett is, how delivery works, the quickstart, when not to use it, and a section for destination operators who see the `Stafett/x.y` User-Agent. Every claim comes from README.md or docs/. No build, no htmx | T6.2 | jb approved the rendered page | done: 514b937; jb reviews it with the docs under T6.10 | Sonnet | `site/index.html`, `site/site.css`, `site/theme.js`, `site/favicon.svg` |
@@ -236,7 +236,7 @@ Every step here is visible outside. jb approves each one.
 | T6.14 | Mount pgqueuer's dashboard router (`pgqueuer.web.create_web_router`, `include_sse=False`) at `/dashboard` and its Prometheus router (`pgqueuer.metrics.fastapi.create_metrics_router`) at `/metrics` in the `enqueue` app, on `app.state.pgq_queries` pinned to `ENGINE`. No auth (jb). The dashboard stays out of the OpenAPI schema. ADR 0004 and AGENTS.md amended | T6.13 | Tests: `/dashboard/` and `/metrics` answer `200` against Postgres, and `/openapi.json` lists neither; the image builds | done: 43de275 | Sonnet | `worker/pyproject.toml`, `worker/uv.lock`, `worker/src/stafett_worker/main.py`, `worker/src/stafett_worker/api.py`, `worker/tests/test_api_pg.py`, `AGENTS.md`, `notes/decisions/0004-pgqueuer-owns-queue-state-and-the-http-contract.md` |
 | T6.15 | The docs and the site teach Stafett's own surface: `/dashboard` and `/metrics` replace every `pgq` command (list dead jobs, why a job failed, replay, backlog, workers) | T6.14 | `rg -n '\\bpgq\\b' docs site README.md` finds only what jb keeps; the site build passes | done: 6896901; only the two pgq autovac lines remain, for jb | Sonnet | `docs/operations.md`, `docs/getting-started.md`, `docs/reference.md`, `docs/deployment.md`, `README.md`, `site/index.html`, `deploy/helm/stafett-worker/templates/NOTES.txt`, `deploy/helm/stafett-worker/README.md` |
 | T6.16 | `setup` also applies pgqueuer's autovacuum settings (`optimize_autovacuum()`), so the docs drop `pgq autovac`. Log pruning stays the SQL in the docs (jb: keep it simple) | T6.15 | A test shows the settings on `stafett.pgqueuer` after `setup`; `rg '\\bpgq\\b' docs site README.md` finds nothing | done: 80cabc0 | Sonnet | `worker/src/stafett_worker/schema.py`, `worker/tests/test_schema_pg.py`, `docs/operations.md` |
-| T6.17 | v0.3.0: every version line moves to 0.3.0, with a CHANGELOG section for the dashboard, metrics, and setup's autovacuum settings; jb tags `v0.3.0` after CI is green | T6.16 | CI's "Versions agree" passes on 0.3.0; `rg '0\\.2\\.0'` outside `notes/`, `CHANGELOG.md`, and `uv.lock` finds nothing | blocked: main has 0.3.0 with pgqueuer 2.3.1; jb tags `v0.3.0` | Sonnet | `worker/pyproject.toml`, `worker/src/stafett_worker/__init__.py`, `worker/uv.lock`, `deploy/helm/stafett-worker/Chart.yaml`, `CHANGELOG.md`, `docs/deployment.md`, `docs/reference.md`, `deploy/helm/stafett-worker/README.md`, `examples/quickstart/docker-compose.yml` |
+| T6.17 | v0.3.0: every version line moves to 0.3.0, with a CHANGELOG section for the dashboard, metrics, and setup's autovacuum settings; jb tags `v0.3.0` after CI is green | T6.16 | CI's "Versions agree" passes on 0.3.0; `rg '0\\.2\\.0'` outside `notes/`, `CHANGELOG.md`, and `uv.lock` finds nothing | done: tag `v0.3.0` on 38f0e45, release run 47339765254; the image has amd64 and arm64 | Sonnet | `worker/pyproject.toml`, `worker/src/stafett_worker/__init__.py`, `worker/uv.lock`, `deploy/helm/stafett-worker/Chart.yaml`, `CHANGELOG.md`, `docs/deployment.md`, `docs/reference.md`, `deploy/helm/stafett-worker/README.md`, `examples/quickstart/docker-compose.yml` |
 | T6.18 | Raise the pin to `pgqueuer[web]>=2.3.1` once pgqueuer releases PR #1248 (the dashboard's requeue answers `409` on an active dedupe key instead of `500`); the operations doc's replay paragraph and `test_pgq_tools_pg.py` follow | T6.16 | The dedupe-conflict replay shows the dashboard's `409` message in a live run | done: 9a72092; live run: 409 "Requeue refused: …", the job stays failed | Sonnet | `worker/pyproject.toml`, `worker/uv.lock`, `worker/tests/dataplane/test_pgq_tools_pg.py`, `docs/operations.md` |
 
 **Gate:** T6.2 passes.
