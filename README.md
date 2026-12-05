@@ -102,7 +102,7 @@ Stafett is a webhook queue on your own Postgres. It is the wrong tool when:
 ## Repo layout
 
 - `worker/`: the self-hosted image, `ghcr.io/janbjorge/stafett`; its command picks the role (Python, pgqueuer)
-- `deploy/`: the Dockerfile and the Helm chart
+- `deploy/`: the Dockerfile, the Helm chart, and the production Compose file
 - `examples/`: the quickstart Compose stack
 - `docs/`: public documentation
-- `notes/`: internal direction, release plan, and ADRs
+- `notes/`: the maintainers' working notes: direction, roadmap, release plan, and ADRs

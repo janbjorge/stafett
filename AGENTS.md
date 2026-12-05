@@ -24,7 +24,8 @@ GitHub Issues is the backlog; close one with `Closes #N` in its commit.
   One image, built by `deploy/Dockerfile`; its command picks the role:
   `enqueue` serves the HTTP API, `deliver` delivers, `setup` installs the
   `stafett` schema with pgqueuer's own upgrade (ADR 0004).
-- `docs/` is public. `notes/` is internal and never published.
+- `docs/` is the user documentation, rendered on stafett.dev. `notes/` is
+  the maintainers' working notes: in the repository, never on the site.
 
 Python 3.14, `uv`, mypy strict, PostgreSQL 17. Versions live in
 `worker/pyproject.toml` and `worker/uv.lock`. From `worker/`:
