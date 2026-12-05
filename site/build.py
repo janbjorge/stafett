@@ -4,8 +4,9 @@ Run from the repository root:
 
     uv run --no-project --with markdown==3.11.4 python site/build.py
 
-Copies site/ (minus build.py and docs.html) and the quickstart Compose file,
-and renders docs/*.md through site/docs.html. Exits 1 on a broken docs anchor or a page without an h1.
+Copies site/ (minus build.py and docs.html) and the quickstart and production
+Compose files, and renders docs/*.md through site/docs.html. Exits 1 on a
+broken docs anchor or a page without an h1.
 """
 
 import html
@@ -103,6 +104,13 @@ def main() -> int:
     (OUT / "quickstart").mkdir()
     shutil.copyfile(
         ROOT / "examples" / "quickstart" / "compose.yaml", OUT / "quickstart" / "compose.yaml"
+    )
+    (OUT / "production").mkdir()
+    shutil.copyfile(
+        ROOT / "deploy" / "compose" / "compose.yaml", OUT / "production" / "compose.yaml"
+    )
+    shutil.copyfile(
+        ROOT / "deploy" / "compose" / ".env.example", OUT / "production" / "env.example"
     )
     (OUT / "docs").mkdir()
     for name, content in pages.items():

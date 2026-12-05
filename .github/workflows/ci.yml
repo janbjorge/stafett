@@ -166,7 +166,7 @@ jobs:
               r"Stafett/(\d+\.\d+\.\d+)",
               r'"version": "(\d+\.\d+\.\d+)"',
           ]
-          docs = [*sorted(glob.glob("docs/*.md")), "deploy/helm/stafett/README.md", "examples/quickstart/compose.yaml"]
+          docs = [*sorted(glob.glob("docs/*.md")), "deploy/helm/stafett/README.md", "examples/quickstart/compose.yaml", "deploy/compose/compose.yaml"]
           for path in docs:
               for n, line in enumerate(open(path), 1):
                   for pin in pins:

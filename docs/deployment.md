@@ -211,16 +211,32 @@ Old and new `deliver` pods can share the queue during the rollout.
 
 ## Docker Compose
 
-`examples/quickstart/compose.yaml` runs Postgres, `setup`, `enqueue`,
-`deliver`, and a signature-verifying receiver. It is the
-[Getting started](getting-started.md) stack. For a single host against
-your own Postgres, keep its `setup`, `enqueue`, and `deliver` services, point
-`DATABASE_URL` at your database, and generate your own signing secret.
-Publish the `enqueue` port on loopback or a private interface only.
+`examples/quickstart/compose.yaml` is for a laptop: it brings its own
+Postgres and a receiver. For a single host against your own Postgres, use
+`deploy/compose/compose.yaml`. It runs `setup`, `enqueue`, and `deliver`
+with restart policies, a healthcheck, a read-only root filesystem, and capped
+logs.
 
-The example's Stafett services have no healthchecks or restart policies. A
-`deliver` that lost
-its database connection stays down until restarted; see
+```bash
+curl -fsSLO https://stafett.dev/production/compose.yaml
+curl -fsSL https://stafett.dev/production/env.example -o .env
+# edit .env: DATABASE_URL and STAFETT_SIGNING_SECRET
+docker compose up -d --wait
+```
+
+`enqueue` listens on `127.0.0.1:8000` only, because it has no
+authentication. Delete the `STAFETT_SIGNING_SECRET` line in
+`compose.yaml` to deliver unsigned.
+
+- **Upgrade:** change the image tag in `compose.yaml`, then
+  `docker compose pull && docker compose up -d --wait`. `setup` runs first.
+- **Scale:** `docker compose up -d --wait --scale deliver=3`. Budget
+  Postgres connections as under [Scale](#scale).
+- **Logs:** `docker compose logs -f deliver`.
+- **Dashboard:** `ssh -L 8000:127.0.0.1:8000 host`, then open
+  http://localhost:8000/dashboard/.
+
+A `deliver` that loses its database connection exits and restarts; see
 [Troubleshooting](operations.md#jobs-stay-queued-and-nothing-is-delivered).
 
 ## Uninstall

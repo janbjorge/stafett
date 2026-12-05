@@ -1,0 +1,77 @@
+# Stafett on one host, against your own Postgres: setup, enqueue, deliver.
+# Download this file and an env file, then run it:
+#
+#   curl -fsSLO https://stafett.dev/production/compose.yaml
+#   curl -fsSL https://stafett.dev/production/env.example -o .env
+#   # edit .env: DATABASE_URL and STAFETT_SIGNING_SECRET
+#   docker compose up -d --wait
+#
+# Upgrade: change the image tag below, then
+#   docker compose pull && docker compose up -d --wait
+# (setup runs again first.)
+#
+# More delivery throughput:
+#   docker compose up -d --wait --scale deliver=3
+
+# One published image for every service. The command picks the role.
+x-image: &image
+  image: ghcr.io/janbjorge/stafett:0.3.0
+
+# Read-only root, no capabilities, and capped logs so they cannot fill the disk.
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+x-database: &database
+  DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env}
+
+services:
+  # Installs the schema once, and again after each upgrade (ADR 0004).
+  setup:
+    <<: [*image, *hardening]
+    command: ["setup"]
+    environment: *database
+
+  enqueue:
+    <<: [*image, *hardening]
+    command: ["enqueue"]
+    restart: unless-stopped
+    environment: *database
+    # Loopback only: the API has no auth (ADR 0004).
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+
+  deliver:
+    <<: [*image, *hardening]
+    command: ["deliver"]
+    # Exits when it loses Postgres; restart reconnects.
+    restart: unless-stopped
+    # Keep above STAFETT_DELIVERY_TIMEOUT_SECONDS (30 s by default) so
+    # deliveries in flight finish instead of being sent twice.
+    stop_grace_period: 60s
+    environment:
+      <<: *database
+      # Only deliver signs. Delete this line to deliver unsigned; an empty
+      # value is not "unsigned".
+      STAFETT_SIGNING_SECRET: ${STAFETT_SIGNING_SECRET:?set STAFETT_SIGNING_SECRET in .env}
+      # Optional, from .env; the defaults are the worker's own.
+      STAFETT_CONCURRENCY: ${STAFETT_CONCURRENCY:-10}
+      STAFETT_DELIVERY_TIMEOUT_SECONDS: ${STAFETT_DELIVERY_TIMEOUT_SECONDS:-30.0}
+      STAFETT_MAX_DELIVERY_ATTEMPTS: ${STAFETT_MAX_DELIVERY_ATTEMPTS:-5}
+    depends_on:
+      setup:
+        condition: service_completed_successfully
