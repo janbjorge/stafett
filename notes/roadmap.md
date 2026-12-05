@@ -26,26 +26,27 @@ pre-commit runs it when this file changes.
 
 ## 1. Session handoff (rewrite at the end of every session)
 
-- **Updated:** 2026-12-04.
-- **Stage:** phases 0 to 3 and 5 are done. Phase 6 waits on jb's
-  launch: `v0.3.0` is tagged on `38f0e45` and release run 47339765254
-  published the image (amd64, arm64) and the chart, still private. 0.3.0
-  serves pgqueuer's dashboard at `/dashboard` and metrics at `/metrics`,
-  runs on pgqueuer 2.3.1, and `setup` applies the autovacuum settings.
-  The site and the docs build; Pages goes live at launch. T6.13, the
-  redrawn charts, waits for jb's look. T4.1 is dropped (D4 amended).
-- **Next action:** launch is deferred (jb, 2026-12-04): T6.5, T6.9,
-  T6.13, and with them T6.4, T6.6, and phase 7 wait for jb's go. No row
-  is ready. When launch resumes:
-  the main session fixes `AGENTS.md:27` and `README.md:109`, then jb
-  deletes the `v0.1.0` and `v0.2.0` draft releases, makes both ghcr
-  packages public, publishes `v0.3.0`, and makes this repository public.
-- **For jb, outside the repo:** the Fly app `stafett` still serves its last
-  deploy of stafett.dev, and nothing updates it now. Stop the app, remove
-  the repository secret `FLY_API_TOKEN`, and decide on the domain. The
-  ignored file `portal/.logfire/logfire_credentials.json` holds a Logfire
-  credential: revoke it or keep it, then delete `portal/` (only ignored
-  local files are left there).
+- **Updated:** 2026-12-05.
+- **Stage:** phases 0 to 3 and 5 are done; phase 8 is done but T8.12
+  and T8.13. `v0.3.0` is tagged on `38f0e45`; its image and its chart,
+  `charts/stafett-worker`, are published and still private. jb made the
+  repository public on 2026-12-05, so the Pages job runs from now on.
+  CI run 47530794384 failed on T8.12's production Compose step: the job's
+  `DATABASE_URL` beat `.env`. 9d68716 fixes it.
+- **Next action:** push on jb's word and watch CI; green closes T8.12.
+  Then T8.13: 0.4.0 on every version line and a CHANGELOG section, and
+  jb tags `v0.4.0`, the first version of the chart `stafett` that the
+  docs install. jb, for the launch: T6.9 (Pages with source "GitHub
+  Actions", the custom domain `stafett.dev`, the DNS records, then run
+  the Pages workflow) and the rest of T6.5 (private vulnerability
+  reporting, Discussions, both ghcr packages public, the `v0.4.0`
+  release published, the older drafts deleted).
+- **For jb, outside the repo:** once stafett.dev serves from Pages, stop
+  the Fly app `stafett` and remove the repository secret
+  `FLY_API_TOKEN`. The ignored file
+  `portal/.logfire/logfire_credentials.json` holds a Logfire credential:
+  revoke it or keep it, then delete `portal/` (only ignored local files
+  are left there).
 - **In progress:** none.
 - **Not committed:** none.
 - **Earlier handoff text:** `git show 0df3aad:notes/roadmap.md`. The
@@ -226,11 +227,11 @@ Every step here is visible outside. jb approves each one.
 | T6.2 | Install from the published artifacts on a clean machine: Compose and kind | T6.1 | Verified delivery on both | done: Compose with the private `v0.1.0` image: 202, a verified delivery, a dead job, a replay. kind: the chart installed from OCI as documented into a namespace that enforces `restricted`, a verified delivery, then `helm upgrade --reset-then-reuse-values`. The private image was side-loaded (`docker save --platform linux/arm64` + `kind load image-archive`) | main session | |
 | T6.3 | List the chart on Artifact Hub. Parked if D6-T holds | T6.1 | The listing is live | dropped: parked until a go (D6-T) | jb | |
 | T6.4 | Announcement drafts (no pgqueuer recipe, D7 amended): pgqueuer README and docs, Show HN, r/PostgreSQL, r/selfhosted | T6.2, T6.5, T6.9, T6.10 | jb posted them | todo | main session drafts, jb posts | |
-| T6.5 | Launch: jb makes both ghcr packages public (a public package cannot go private again), publishes the draft release, and makes this repository public (D1 amended): jb changes its visibility and turns on private vulnerability reporting (SECURITY.md sends reports there) and Discussions (T6.6). Before that, `AGENTS.md:27` and `README.md:109` stop calling `notes/` internal and never published | phase 3 | `docker pull ghcr.io/janbjorge/stafett:0.3.0` works without login; the repository is public; its Security tab offers "Report a vulnerability" | blocked: deferred by jb on 2026-12-04 | jb, main session | `AGENTS.md`, `README.md` |
+| T6.5 | Launch: jb makes both ghcr packages public (a public package cannot go private again), publishes the draft release, and makes this repository public (D1 amended): jb changes its visibility and turns on private vulnerability reporting (SECURITY.md sends reports there) and Discussions (T6.6). Before that, `AGENTS.md:27` and `README.md:109` stop calling `notes/` internal and never published | phase 3 | `docker pull ghcr.io/janbjorge/stafett:0.3.0` works without login; the repository is public; its Security tab offers "Report a vulnerability" | doing: jb made the repository public on 2026-12-05; c260f93 fixes `AGENTS.md` and `README.md`; left for jb: private vulnerability reporting, Discussions, the packages, the release | jb, main session | `AGENTS.md`, `README.md` |
 | T6.6 | Pin a GitHub Discussion, "Running Stafett? Say hello" (D2) | T6.5 | The Discussion is pinned | todo | jb | |
 | T6.7 | v0.2.0, so the published chart carries the T5.6 README: every version line moves to 0.2.0 (pyproject, `__version__`, `uv.lock`, Chart `version` and `appVersion`, a CHANGELOG section, the quickstart image tag, the docs' `--version` and version examples). CI's "Versions agree" step also checks the docs and quickstart pins | T6.2 | The step fails on a planted docs mismatch and passes without it; `rg '0\.1\.0'` outside `notes/`, `CHANGELOG.md`, and `uv.lock` finds nothing | done: c613cbf; tag `v0.2.0`, release run 47310489035; the published chart's README installs from OCI | Sonnet | `.github/workflows/ci.yml`, `worker/pyproject.toml`, `worker/src/stafett_worker/__init__.py`, `worker/uv.lock`, `deploy/helm/stafett-worker/Chart.yaml`, `CHANGELOG.md`, `docs/deployment.md`, `docs/reference.md`, `deploy/helm/stafett-worker/README.md`, `examples/quickstart/docker-compose.yml` |
 | T6.8 | One static page for stafett.dev in the portal's original theme (`0df3aad`: `site.css`, `theme.js`, `landing.html`): what Stafett is, how delivery works, the quickstart, when not to use it, and a section for destination operators who see the `Stafett/x.y` User-Agent. Every claim comes from README.md or docs/. No build, no htmx | T6.2 | jb approved the rendered page | done: 514b937; jb reviews it with the docs under T6.10 | Sonnet | `site/index.html`, `site/site.css`, `site/theme.js`, `site/favicon.svg` |
-| T6.9 | GitHub Pages deploys `site/` to stafett.dev on push to `main`; jb enables Pages, points the DNS, stops the Fly app `stafett`, and removes the secret `FLY_API_TOKEN` | T6.10 | https://stafett.dev serves the page | blocked: workflow landed 6de6ff3; it is skipped while the repository is private and goes live at launch | Sonnet, jb | `.github/workflows/pages.yml` (new) |
+| T6.9 | GitHub Pages deploys `site/` to stafett.dev on push to `main`; jb enables Pages, points the DNS, stops the Fly app `stafett`, and removes the secret `FLY_API_TOKEN` | T6.10 | https://stafett.dev serves the page | doing: workflow landed 6de6ff3; the repository is public, so the job runs; jb enables Pages, sets the domain, and points the DNS | Sonnet, jb | `.github/workflows/pages.yml` (new) |
 | T6.10 | The docs on stafett.dev, so readers never need GitHub to learn Stafett (jb). `site/build.py` renders `docs/*.md` into the site's theme at build time (Python-Markdown, pinned, run with `uv run --no-project --with`), rewrites links between docs pages, sends other repository links to GitHub, and fails on a broken anchor. The Pages workflow deploys the build; CI builds it on every push. The landing page links to the docs pages on the site | T6.8 | `site/build.py` exits 0 and fails on a planted broken anchor; CI runs it; jb approved the rendered docs pages | done: 4ccd1d6; jb's remaining site feedback is T6.13 | Sonnet | `site/build.py`, `site/docs.html`, `site/site.css`, `site/index.html`, `.gitignore`, `.github/workflows/pages.yml`, `.github/workflows/ci.yml` |
 | T6.11 | Withdraw the pgqueuer recipe (D7 amended): Stafett is the abstraction over pgqueuer, so the docs and the site show no code that needs pgqueuer. Remove `docs/reference.md`'s "Enqueue in your own transaction" and every pointer to it, delete `test_recipe_pg.py`, amend ADR 0001, and point to pgqueuer's own docs in one sentence | T6.10 | `rg 'enqueue-in-your-own-transaction\|from_asyncpg_connection' docs README.md site` finds nothing; the site build passes | done: bbe0b80 | Sonnet | `docs/reference.md`, `README.md`, `site/index.html`, `worker/tests/test_recipe_pg.py`, `notes/decisions/0001-self-hosted-on-the-customers-postgres.md` |
 | T6.12 | The site opens in the light theme, whatever the OS prefers; the visitor's choice sticks across pages and visits (localStorage) (jb) | T6.8 | `rg prefers-color-scheme site` finds nothing; a toggled theme survives a reload | done: a1f3813 | Sonnet | `site/theme.js`, `site/site.css` |
@@ -267,7 +268,7 @@ docs keep `--version 0.3.0` until T8.13 publishes `charts/stafett` 0.4.0.
 | T8.7 | kind run of the packaged chart (main session): a `restricted` namespace, a Postgres Secret with key `uri`, 2 replicas each, NetworkPolicy on, a verified delivery, `helm test` | T8.6 | All pass; the result goes in this row | done: kind v1.37, restricted namespace, Secret pg-app key uri, 2 replicas each: install --wait, helm test Succeeded, enqueue from the allowed namespace 202 and the receiver logged verified, a Pod in another namespace timed out, both PDBs | main session | |
 | T8.10 | The quickstart is one file anyone can download: `examples/quickstart/compose.yaml` with the receiver inlined as a Compose `configs` block, healthchecks so `docker compose up --wait` returns when a request can succeed. The site serves it at `/quickstart/compose.yaml`; the docs start with `curl -fsSLO` and `docker compose up --wait` | T6.17 | From an empty directory holding only the file, `up --wait` exits 0, the enqueue gets `202`, and the receiver logs `verified` | done: 267f913; live: up --wait from an empty directory, 202, the receiver logged verified | Sonnet | `examples/quickstart/**`, `site/build.py`, `site/index.html`, `docs/getting-started.md`, `docs/deployment.md`, `README.md`, `.github/workflows/ci.yml` |
 | T8.11 | Production Compose for one host and your own Postgres: `deploy/compose/compose.yaml` (`setup`, `enqueue`, `deliver`), `.env.example`, restart policies, the enqueue healthcheck, loopback port, `up -d --wait`, upgrade by tag then `pull` and `up`, `--scale deliver=N`. Docs' "Docker Compose" teaches it; the site serves it at `/production/` | T8.10 | Against a Postgres container, `up -d --wait` exits 0 and an enqueue gets `202`; CI's version check covers its tag | done: d9ad68d; live: up -d --wait, 202, --scale deliver=2 | Sonnet | `deploy/compose/**`, `docs/deployment.md`, `site/build.py`, `.github/workflows/ci.yml` |
-| T8.12 | CI runs both Compose files on the image it builds: the quickstart to a verified delivery, the production file to a `202` | T8.11 | A CI run is green with both steps | doing: landed fb0dec5; both scripts pass locally; waits for a CI run after a push | Sonnet | `.github/workflows/ci.yml` |
+| T8.12 | CI runs both Compose files on the image it builds: the quickstart to a verified delivery, the production file to a `202` | T8.11 | A CI run is green with both steps | doing: landed fb0dec5; run 47530794384 failed: the job's `DATABASE_URL` beat `.env`; 9d68716 fixes it; waits for a CI run after a push | Sonnet | `.github/workflows/ci.yml` |
 | T8.13 | v0.4.0: every version line moves to 0.4.0, with a CHANGELOG section for the chart rename, its new values, and the Compose files; jb tags `v0.4.0` | T8.7, T8.12 | CI's "Versions agree" passes on 0.4.0 | todo | Sonnet, jb | the T6.17 files under their new paths |
 
 ### Parked until a go in T7.2
