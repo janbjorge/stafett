@@ -1,6 +1,17 @@
 apiVersion: v2
 name: stafett
 description: Self-hosted webhook delivery on your own Postgres.
+home: https://stafett.dev
+sources:
+  - https://github.com/janbjorge/stafett
+icon: https://stafett.dev/favicon.svg
+keywords:
+  - webhooks
+  - webhook-delivery
+  - postgres
+  - queue
+  - standard-webhooks
+kubeVersion: ">=1.25.0-0"
 type: application
 version: 0.3.0
 # The image tag when image.tag is unset.

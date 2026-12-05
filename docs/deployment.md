@@ -190,6 +190,16 @@ helm install stafett oci://ghcr.io/janbjorge/charts/stafett \
   --set signing.existingSecret=stafett-signing --wait
 ```
 
+### Rotate a secret
+
+Pods read Secrets only at start, so after a Secret changes, restart both
+roles. For a new signing secret, follow
+[Signing secret rotation](operations.md#signing-secret-rotation) first.
+
+```bash
+kubectl -n stafett rollout restart deployment -l app.kubernetes.io/instance=stafett
+```
+
 ### Values
 
 The chart's [values.yaml](../deploy/helm/stafett/values.yaml) has
