@@ -117,6 +117,44 @@ jobs:
           test "$(docker inspect -f '{{.State.Running}}' "$id")" = true
           docker stop "$id"
 
+      - name: The quickstart delivers, as downloaded
+        run: |
+          image=$(grep -oE 'ghcr\.io/janbjorge/stafett:[0-9.]+' examples/quickstart/compose.yaml | head -1)
+          docker tag stafett:ci "$image"
+          dir=$(mktemp -d)
+          cp examples/quickstart/compose.yaml "$dir"
+          cd "$dir"
+          trap 'docker compose down -v' EXIT
+          docker compose up --wait
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST localhost:8000/enqueue \
+            -H 'content-type: application/json' \
+            -H 'stafett-url: http://receiver:9000/' --data-binary '{"hello": "world"}')
+          test "$code" = 202
+          for _ in $(seq 30); do
+            docker compose logs receiver | grep -q 'verified' && exit 0
+            sleep 1
+          done
+          docker compose logs
+          exit 1
+
+      - name: The production Compose file starts
+        run: |
+          image=$(grep -oE 'ghcr\.io/janbjorge/stafett:[0-9.]+' deploy/compose/compose.yaml | head -1)
+          docker tag stafett:ci "$image"
+          host=$(ip -4 -o addr show docker0 | awk '{sub("/.*", "", $4); print $4}')
+          dir=$(mktemp -d)
+          cp deploy/compose/compose.yaml "$dir"
+          cd "$dir"
+          echo "DATABASE_URL=postgresql://postgres:postgres@$host:5432/postgres" > .env
+          echo "STAFETT_SIGNING_SECRET=whsec_$(openssl rand -base64 24)" >> .env
+          trap 'docker compose down' EXIT
+          docker compose up -d --wait
+          code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST localhost:8000/enqueue \
+            -H 'content-type: application/json' \
+            -H 'stafett-url: https://example.invalid/' --data-binary '{"hello": "world"}')
+          test "$code" = 202
+          docker compose up -d --wait --scale deliver=2
+
   # Docs are rendered into the site; a broken docs anchor fails here.
   site:
     runs-on: ubuntu-latest
