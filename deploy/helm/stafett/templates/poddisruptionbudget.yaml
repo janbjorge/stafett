@@ -1,0 +1,17 @@
+{{- /* With one replica a budget would only block node drains. */}}
+{{- range $role := list "enqueue" "deliver" }}
+{{- if gt (int (index $.Values $role).replicas) 1 }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "stafett.fullname" $ }}-{{ $role }}
+  labels:
+    {{- include "stafett.labels" (dict "root" $ "component" $role) | nindent 4 }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      {{- include "stafett.selectorLabels" (dict "root" $ "component" $role) | nindent 6 }}
+{{- end }}
+{{- end }}

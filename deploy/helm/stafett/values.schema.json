@@ -125,6 +125,25 @@
     "priorityClassName": {
       "type": "string"
     },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "serviceMonitor": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "labels": {
+              "type": "object",
+              "additionalProperties": {"type": "string"}
+            },
+            "interval": {"type": "string", "pattern": "^([0-9]+(ms|s|m|h))*$"},
+            "scrapeTimeout": {"type": "string", "pattern": "^([0-9]+(ms|s|m|h))*$"}
+          }
+        }
+      }
+    },
     "nodeSelector": {
       "type": "object",
       "additionalProperties": {"type": "string"}

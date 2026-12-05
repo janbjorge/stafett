@@ -73,3 +73,14 @@ affinity: {}
 #     whenUnsatisfiable: ScheduleAnyway
 topologySpreadConstraints: []
 priorityClassName: ""
+
+metrics:
+  # A Prometheus Operator ServiceMonitor that scrapes /metrics on the enqueue
+  # Service. labels: the ones your Prometheus selects ServiceMonitors by, e.g.
+  # {release: kube-prometheus-stack}. Empty interval and scrapeTimeout use
+  # Prometheus's own.
+  serviceMonitor:
+    enabled: false
+    labels: {}
+    interval: ""
+    scrapeTimeout: ""

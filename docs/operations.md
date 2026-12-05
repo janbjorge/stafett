@@ -73,6 +73,11 @@ kills the job again on its first attempt.
 table by `entrypoint` and `status`, and `pgqueuer_logs_count` counts log
 entries of the last 5 minutes by the same labels. Stafett's entrypoint is `stafett.deliver`.
 
+The Helm chart can create a Prometheus Operator ServiceMonitor for `/metrics`:
+`--set metrics.serviceMonitor.enabled=true` and
+`--set metrics.serviceMonitor.labels.release=kube-prometheus-stack`, where the
+label is the one your Prometheus selects ServiceMonitors by.
+
 Stafett logs to stderr. It never logs payloads, destination URLs, headers, or
 the signing secret. A `deliver` pod whose delivery loop stopped logs the
 error only when the process exits.
