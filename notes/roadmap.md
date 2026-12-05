@@ -89,6 +89,7 @@ Decided:
 | 2026-12-04 | No management container: `setup`, already the init container, also applies pgqueuer's autovacuum settings; log pruning stays SQL in the docs (T6.16) (jb) |
 | 2026-12-04 | Launch deferred: T6.5 (and with it T6.4, T6.6, T6.9) and jb's look at the T6.13 charts wait for jb's go. The 0.3.0 image and chart stay private (jb) |
 | 2026-12-04 | D4 amended: Stafett never sets up or tests a Postgres instance for its users; they run their own. The docs ask only for a direct connection. T4.1 dropped (jb) |
+| 2026-12-05 | Helm and Compose must be a dream to work with: phase 8. The chart is renamed `stafett` before launch (jb) |
 
 ## 3. Tasks
 
@@ -248,6 +249,26 @@ Every step here is visible outside. jb approves each one.
 |---|---|---|---|---|---|---|
 | T7.1 | Add one row a week to section 6 | T6.4, T6.6 | 13 rows | todo | main session | |
 | T7.2 | Go or kill | T7.1, D8 | Decision written in section 2 | todo | jb | |
+
+### Phase 8: Helm and Compose users love (jb, 2026-12-05)
+
+jb: Helm and Compose "shall be a dream to work with". The chart is renamed
+before launch, while its packages are private and nobody installs it. The
+docs keep `--version 0.3.0` until T8.13 publishes `charts/stafett` 0.4.0.
+
+| ID | Task | Needs | Done when | Status | Owner | Files |
+|---|---|---|---|---|---|---|
+| T8.1 | Rename the chart `stafett-worker` to `stafett`: `deploy/helm/stafett/`, `oci://ghcr.io/janbjorge/charts/stafett`, helpers prefixed `stafett.`, plus `nameOverride` and `fullnameOverride` as `helm create` does. The docs install release `stafett` from Secret `stafett`. The Python package keeps its name | T6.17 | `helm template stafett deploy/helm/stafett` names `stafett-enqueue` and `stafett-deliver`; `rg stafett-worker` outside `notes/`, `CHANGELOG.md`, and `worker/` finds nothing | todo | Sonnet | `deploy/helm/stafett/**`, `docs/deployment.md`, `docs/operations.md`, `docs/reference.md`, `.github/workflows/ci.yml`, `.github/workflows/release.yml` |
+| T8.2 | Point the chart at Secrets users already have: `database.existingSecret` (required) and `database.key` (default `DATABASE_URL`); `signing.existingSecret` (default: the database Secret) and `signing.key` (default `STAFETT_SIGNING_SECRET`, optional). Replaces `secret.existingSecret`. The chart README shows a CloudNativePG `<cluster>-app` Secret, key `uri` | T8.1 | `helm template` with `database.existingSecret=pg-app,database.key=uri` reads `DATABASE_URL` from `pg-app`/`uri` in all three containers; the schema rejects `secret` | todo | Sonnet | `deploy/helm/stafett/**`, `docs/deployment.md`, `.github/workflows/ci.yml` |
+| T8.3 | The pod settings users expect, on both roles: `podAnnotations`, `podLabels`, `affinity`, `topologySpreadConstraints`, `priorityClassName`, and `image.digest` (wins over the tag) | T8.2 | `helm template` renders each on both Deployments; `helm lint --strict` and `kubeconform -strict` pass | todo | Sonnet | `deploy/helm/stafett/**` |
+| T8.4 | Prometheus and disruptions: `metrics.serviceMonitor.enabled` (off by default; `labels`, `interval`, `scrapeTimeout`) renders a ServiceMonitor for the enqueue Service's `/metrics`; each role gets a PodDisruptionBudget (`maxUnavailable: 1`) when its replicas exceed 1 | T8.3 | `helm template` renders the ServiceMonitor only when enabled and a PDB only above 1 replica | todo | Sonnet | `deploy/helm/stafett/**`, `docs/operations.md` |
+| T8.5 | `networkPolicy.enabled` (off by default): enqueue accepts port 8000 only from `networkPolicy.from` (NetworkPolicy peers; empty means the release namespace); deliver accepts nothing. Egress stays open. And `helm test`: a hook Pod calls the enqueue Service's `/healthz` under the `restricted` profile | T8.4 | `helm template` renders both policies only when enabled; `helm test` passes on kind | todo | Sonnet | `deploy/helm/stafett/**`, `docs/deployment.md` |
+| T8.6 | Chart metadata and README: `home`, `sources`, `icon`, `keywords`, `kubeVersion`; README sections for Secrets, metrics, NetworkPolicy, `helm test`, and secret rotation (`kubectl rollout restart`); docs links go to stafett.dev | T8.5 | `helm lint --strict` prints nothing at INFO | todo | Sonnet | `deploy/helm/stafett/Chart.yaml`, `deploy/helm/stafett/README.md`, `docs/deployment.md` |
+| T8.7 | kind run of the packaged chart (main session): a `restricted` namespace, a Postgres Secret with key `uri`, 2 replicas each, NetworkPolicy on, a verified delivery, `helm test` | T8.6 | All pass; the result goes in this row | todo | main session | |
+| T8.10 | The quickstart is one file anyone can download: `examples/quickstart/compose.yaml` with the receiver inlined as a Compose `configs` block, healthchecks so `docker compose up --wait` returns when a request can succeed. The site serves it at `/quickstart/compose.yaml`; the docs start with `curl -fsSLO` and `docker compose up --wait` | T6.17 | From an empty directory holding only the file, `up --wait` exits 0, the enqueue gets `202`, and the receiver logs `verified` | todo | Sonnet | `examples/quickstart/**`, `site/build.py`, `site/index.html`, `docs/getting-started.md`, `docs/deployment.md`, `README.md`, `.github/workflows/ci.yml` |
+| T8.11 | Production Compose for one host and your own Postgres: `deploy/compose/compose.yaml` (`setup`, `enqueue`, `deliver`), `.env.example`, restart policies, the enqueue healthcheck, loopback port, `up -d --wait`, upgrade by tag then `pull` and `up`, `--scale deliver=N`. Docs' "Docker Compose" teaches it; the site serves it at `/production/` | T8.10 | Against a Postgres container, `up -d --wait` exits 0 and an enqueue gets `202`; CI's version check covers its tag | todo | Sonnet | `deploy/compose/**`, `docs/deployment.md`, `site/build.py`, `.github/workflows/ci.yml` |
+| T8.12 | CI runs both Compose files on the image it builds: the quickstart to a verified delivery, the production file to a `202` | T8.11 | A CI run is green with both steps | todo | Sonnet | `.github/workflows/ci.yml` |
+| T8.13 | v0.4.0: every version line moves to 0.4.0, with a CHANGELOG section for the chart rename, its new values, and the Compose files; jb tags `v0.4.0` | T8.7, T8.12 | CI's "Versions agree" passes on 0.4.0 | todo | Sonnet, jb | the T6.17 files under their new paths |
 
 ### Parked until a go in T7.2
 
