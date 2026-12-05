@@ -21,7 +21,11 @@
 
 {{/* The one image; the container's args pick the role. */}}
 {{- define "stafett.image" -}}
+{{- if .root.Values.image.digest -}}
+{{ .root.Values.image.repository }}@{{ .root.Values.image.digest }}
+{{- else -}}
 {{ .root.Values.image.repository }}:{{ .root.Values.image.tag | default .root.Chart.AppVersion }}
+{{- end -}}
 {{- end -}}
 
 {{/* Selector labels; call with (dict "root" $ "component" "enqueue"). */}}
@@ -80,6 +84,23 @@ nodeSelector:
 {{- with $root.Values.tolerations }}
 tolerations:
   {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- with $root.Values.affinity }}
+affinity:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- with $root.Values.topologySpreadConstraints }}
+topologySpreadConstraints:
+  {{- range . }}
+  {{- $c := deepCopy . }}
+  {{- if not $c.labelSelector }}
+  {{- $_ := set $c "labelSelector" (dict "matchLabels" (include "stafett.selectorLabels" (dict "root" $root "component" $.role) | fromYaml)) }}
+  {{- end }}
+  - {{ toYaml $c | nindent 4 | trim }}
+  {{- end }}
+{{- end }}
+{{- with $root.Values.priorityClassName }}
+priorityClassName: {{ . }}
 {{- end }}
 initContainers:
   - name: setup

@@ -26,6 +26,11 @@
           "type": ["string", "number"],
           "description": "Tag of the image. Empty: the chart's appVersion."
         },
+        "digest": {
+          "type": "string",
+          "pattern": "^(sha256:[a-f0-9]{64})?$",
+          "description": "Pins the image by digest; wins over the tag."
+        },
         "pullPolicy": {
           "enum": ["Always", "IfNotPresent", "Never"]
         }
@@ -101,6 +106,24 @@
       "properties": {
         "resources": {"$ref": "#/definitions/resources"}
       }
+    },
+    "podAnnotations": {
+      "type": "object",
+      "additionalProperties": {"type": "string"}
+    },
+    "podLabels": {
+      "type": "object",
+      "additionalProperties": {"type": "string"}
+    },
+    "affinity": {
+      "type": "object"
+    },
+    "topologySpreadConstraints": {
+      "type": "array",
+      "items": {"type": "object"}
+    },
+    "priorityClassName": {
+      "type": "string"
     },
     "nodeSelector": {
       "type": "object",

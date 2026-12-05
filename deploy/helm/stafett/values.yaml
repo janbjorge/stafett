@@ -8,6 +8,8 @@ image:
   repository: ghcr.io/janbjorge/stafett
   # Defaults to the chart's appVersion.
   tag: ""
+  # Pins the image by digest (sha256:...); wins over the tag.
+  digest: ""
   pullPolicy: IfNotPresent
 
 # For a private registry, e.g. [{name: regcred}].
@@ -57,6 +59,17 @@ setup:
     requests: {cpu: 50m, memory: 128Mi}
     limits: {memory: 256Mi}
 
-# Both apply to enqueue and deliver.
+# These apply to the enqueue and the deliver pods.
+podAnnotations: {}
+# Added to the chart's own labels; do not repeat those.
+podLabels: {}
 nodeSelector: {}
 tolerations: []
+affinity: {}
+# A constraint without a labelSelector gets one that matches its own role's
+# pods, so this spreads each role across zones:
+#   - maxSkew: 1
+#     topologyKey: topology.kubernetes.io/zone
+#     whenUnsatisfiable: ScheduleAnyway
+topologySpreadConstraints: []
+priorityClassName: ""

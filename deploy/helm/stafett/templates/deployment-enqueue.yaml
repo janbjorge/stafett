@@ -11,8 +11,15 @@ spec:
       {{- include "stafett.selectorLabels" (dict "root" $ "component" "enqueue") | nindent 6 }}
   template:
     metadata:
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       labels:
         {{- include "stafett.labels" (dict "root" $ "component" "enqueue") | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
     spec:
       {{- include "stafett.podSpec" (dict "root" $ "role" "enqueue") | nindent 6 }}
       containers:
