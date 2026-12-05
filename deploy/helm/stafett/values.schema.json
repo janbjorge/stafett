@@ -144,6 +144,18 @@
         }
       }
     },
+    "networkPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "from": {
+          "type": "array",
+          "items": {"type": "object"},
+          "description": "NetworkPolicyPeers allowed to reach enqueue. Empty: pods in the release's namespace."
+        }
+      }
+    },
     "nodeSelector": {
       "type": "object",
       "additionalProperties": {"type": "string"}

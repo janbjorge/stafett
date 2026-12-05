@@ -84,3 +84,11 @@ metrics:
     labels: {}
     interval: ""
     scrapeTimeout: ""
+
+networkPolicy:
+  # Only these peers reach enqueue on port 8000, and deliver accepts no
+  # traffic at all. Egress stays open: deliver must reach Postgres and every
+  # destination. Empty from: pods in the release's namespace. With the
+  # ServiceMonitor on, add your Prometheus's namespace here.
+  enabled: false
+  from: []

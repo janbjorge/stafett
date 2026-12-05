@@ -156,6 +156,23 @@ request = u.Request('http://localhost:8000/enqueue', data=b'{\"hello\": \"world\
 print(u.urlopen(request).read().decode())"
 ```
 
+`helm test stafett -n stafett` runs a check of `/healthz` as a Pod.
+
+### Network policy
+
+The enqueue API has no auth. With `networkPolicy.enabled=true`, only the
+peers in `networkPolicy.from` reach enqueue on port 8000 (default: pods in
+the release's namespace), and nothing reaches deliver. Egress stays open.
+With the ServiceMonitor on, add your Prometheus's namespace to `from`. It
+needs a CNI that enforces NetworkPolicy.
+
+```bash
+helm upgrade --install stafett oci://ghcr.io/janbjorge/charts/stafett \
+  --version 0.3.0 -n stafett \
+  --set database.existingSecret=stafett --set networkPolicy.enabled=true \
+  --set 'networkPolicy.from[0].namespaceSelector.matchLabels.kubernetes\.io/metadata\.name=apps'
+```
+
 ### Use an existing Secret
 
 A Secret an operator made works too, if it is in the release's namespace.
