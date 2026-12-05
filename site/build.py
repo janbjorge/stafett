@@ -4,8 +4,8 @@ Run from the repository root:
 
     uv run --no-project --with markdown==3.11.4 python site/build.py
 
-Copies site/ (minus build.py and docs.html) and renders docs/*.md through
-site/docs.html. Exits 1 on a broken docs anchor or a page without an h1.
+Copies site/ (minus build.py and docs.html) and the quickstart Compose file,
+and renders docs/*.md through site/docs.html. Exits 1 on a broken docs anchor or a page without an h1.
 """
 
 import html
@@ -99,6 +99,10 @@ def main() -> int:
     shutil.rmtree(OUT, ignore_errors=True)
     shutil.copytree(
         ROOT / "site", OUT, ignore=shutil.ignore_patterns("build.py", "docs.html", "__pycache__")
+    )
+    (OUT / "quickstart").mkdir()
+    shutil.copyfile(
+        ROOT / "examples" / "quickstart" / "compose.yaml", OUT / "quickstart" / "compose.yaml"
     )
     (OUT / "docs").mkdir()
     for name, content in pages.items():

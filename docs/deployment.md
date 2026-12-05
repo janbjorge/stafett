@@ -194,7 +194,7 @@ Old and new `deliver` pods can share the queue during the rollout.
 
 ## Docker Compose
 
-`examples/quickstart/docker-compose.yml` runs Postgres, `setup`, `enqueue`,
+`examples/quickstart/compose.yaml` runs Postgres, `setup`, `enqueue`,
 `deliver`, and a signature-verifying receiver. It is the
 [Getting started](getting-started.md) stack. For a single host against
 your own Postgres, keep its `setup`, `enqueue`, and `deliver` services, point

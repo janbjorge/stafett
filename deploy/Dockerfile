@@ -1,4 +1,4 @@
-# Build context is the repo root (see examples/quickstart/docker-compose.yml).
+# Build context is the repo root (see examples/quickstart/compose.yaml).
 # One image. The command picks the role: enqueue, deliver, or setup.
 #
 # Keep the uv and python bases on the same Python and Debian release: the venv

@@ -4,15 +4,15 @@ Run Stafett on your laptop with Docker Compose, send one job, and watch a
 receiver verify its signature. It takes about five minutes. For a cluster,
 continue with [Deployment](deployment.md) afterwards.
 
-You need Docker with Compose and a checkout of the Stafett repository, for
-the Compose file and `receiver.py`. Nothing is built: Compose pulls the image.
+You need Docker with Compose. Nothing is built: Compose pulls the image. The
+Compose file is one self-contained file, also at
+`examples/quickstart/compose.yaml` in the repository.
 
 ## 1. Start the stack
 
-From the repository root:
-
 ```bash
-docker compose -f examples/quickstart/docker-compose.yml up
+curl -fsSLO https://stafett.dev/quickstart/compose.yaml
+docker compose up --wait
 ```
 
 This starts five containers:
@@ -50,7 +50,7 @@ Stafett answers `202 Accepted` once the job is committed to Postgres:
 The receiver logs each delivery it verified:
 
 ```bash
-docker compose -f examples/quickstart/docker-compose.yml logs receiver
+docker compose logs receiver
 ```
 
 ```text
@@ -77,7 +77,7 @@ payload = webhook.verify(raw_body, headers)  # raises if the signature is bad
 
 Verify the bytes you received. Parsing the JSON and re-encoding it first
 breaks the signature. The quickstart's receiver is
-`examples/quickstart/receiver.py`.
+the `receiver` config in the Compose file.
 
 Delivery is at-least-once: a job can occasionally arrive more than once, for
 example after a timeout. Dedupe on `webhook-id`; it is the same for every

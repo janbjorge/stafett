@@ -1,12 +1,13 @@
 # Stafett on your laptop: Postgres, enqueue, deliver, and a receiver that
-# verifies signatures. From the repository root:
+# verifies signatures. Download this one file and run it:
 #
-#   docker compose -f examples/quickstart/docker-compose.yml up
+#   curl -fsSLO https://stafett.dev/quickstart/compose.yaml
+#   docker compose up --wait
 #   curl -X POST localhost:8000/enqueue -H 'content-type: application/json' \
 #     -H 'stafett-url: http://receiver:9000/' --data-binary '{"hello": "world"}'
 #
 # The receiver logs each verified delivery:
-#   docker compose -f examples/quickstart/docker-compose.yml logs receiver
+#   docker compose logs receiver
 
 # One published image for every service. The command picks the role.
 x-image: &image
@@ -49,6 +50,11 @@ services:
     # Loopback only: the API has no auth (ADR 0004).
     ports:
       - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
     depends_on:
       setup:
         condition: service_completed_successfully
@@ -69,5 +75,45 @@ services:
     <<: *image
     entrypoint: ["python", "/receiver/receiver.py"]
     environment: *secret
-    volumes:
-      - ./receiver.py:/receiver/receiver.py:ro
+    configs:
+      - source: receiver
+        target: /receiver/receiver.py
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 9000))"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+configs:
+  receiver:
+    content: |
+      """A webhook receiver that verifies Stafett's signature before trusting a body.
+
+      Port 9000, any path. A valid delivery gets 204 and is logged; anything else
+      gets 401. Deliveries are at-least-once: dedupe on the webhook-id header.
+      """
+
+      import os
+      from http.server import BaseHTTPRequestHandler, HTTPServer
+
+      from standardwebhooks import Webhook, WebhookVerificationError
+
+      webhook = Webhook(os.environ["STAFETT_SIGNING_SECRET"])
+
+
+      class Receiver(BaseHTTPRequestHandler):
+          def do_POST(self) -> None:
+              body = self.rfile.read(int(self.headers.get("content-length", 0)))
+              try:
+                  payload = webhook.verify(body, dict(self.headers))
+              except WebhookVerificationError:
+                  self.send_response(401)
+                  self.end_headers()
+                  print("rejected: bad signature", flush=True)
+                  return
+              self.send_response(204)
+              self.end_headers()
+              print(f"verified {self.headers['webhook-id']}: {payload}", flush=True)
+
+
+      HTTPServer(("0.0.0.0", 9000), Receiver).serve_forever()
