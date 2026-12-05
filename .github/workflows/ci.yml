@@ -145,6 +145,8 @@ jobs:
           dir=$(mktemp -d)
           cp deploy/compose/compose.yaml "$dir"
           cd "$dir"
+          # Compose prefers the shell's DATABASE_URL (the job's localhost) to .env.
+          unset DATABASE_URL
           echo "DATABASE_URL=postgresql://postgres:postgres@$host:5432/postgres" > .env
           echo "STAFETT_SIGNING_SECRET=whsec_$(openssl rand -base64 24)" >> .env
           trap 'docker compose down' EXIT
