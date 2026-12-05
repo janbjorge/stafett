@@ -15,8 +15,8 @@
 {{- end -}}
 {{- end -}}
 
-{{- define "stafett.secretName" -}}
-{{- required "secret.existingSecret is required: create a Secret with key DATABASE_URL and pass --set secret.existingSecret=<name>" .Values.secret.existingSecret -}}
+{{- define "stafett.databaseSecret" -}}
+{{- required "database.existingSecret is required: create a Secret with key DATABASE_URL and pass --set database.existingSecret=<name>" .Values.database.existingSecret -}}
 {{- end -}}
 
 {{/* The one image; the container's args pick the role. */}}
@@ -49,8 +49,8 @@ capabilities:
 - name: DATABASE_URL
   valueFrom:
     secretKeyRef:
-      name: {{ include "stafett.secretName" . }}
-      key: DATABASE_URL
+      name: {{ include "stafett.databaseSecret" . }}
+      key: {{ .Values.database.key }}
 {{- end -}}
 
 {{/*

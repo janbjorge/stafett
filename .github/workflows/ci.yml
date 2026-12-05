@@ -182,9 +182,9 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       - name: Lint
-        run: helm lint --strict deploy/helm/stafett --set secret.existingSecret=stafett
+        run: helm lint --strict deploy/helm/stafett --set database.existingSecret=stafett
 
       - name: The schema refuses a misspelt value
         run: >-
           ! helm template stafett deploy/helm/stafett
-          --set secret.existingSecret=stafett --set enqueue.replica=2
+          --set database.existingSecret=stafett --set enqueue.replica=2

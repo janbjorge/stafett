@@ -26,8 +26,8 @@ spec:
             - name: STAFETT_SIGNING_SECRET
               valueFrom:
                 secretKeyRef:
-                  name: {{ include "stafett.secretName" . }}
-                  key: STAFETT_SIGNING_SECRET
+                  name: {{ .Values.signing.existingSecret | default (include "stafett.databaseSecret" .) }}
+                  key: {{ .Values.signing.key }}
                   # Without the key, deliveries go out unsigned (ADR 0003).
                   optional: true
             {{- include "stafett.extraEnv" .Values.deliver.env | nindent 12 }}

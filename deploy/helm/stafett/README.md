@@ -29,10 +29,27 @@ kubectl -n stafett create secret generic stafett \
 
 helm install stafett oci://ghcr.io/janbjorge/charts/stafett \
   --version 0.3.0 -n stafett \
-  --set secret.existingSecret=stafett --wait
+  --set database.existingSecret=stafett --wait
 ```
 
 The notes printed after install show the in-cluster enqueue URL.
+
+### Use an existing Secret
+
+A Secret an operator made works too, if it is in the release's namespace.
+CloudNativePG's `<cluster>-app` Secret, here for a cluster named `mydb`,
+holds the connection string under key `uri`, and its role owns the database,
+so `setup` can create schema `stafett`. The signing secret goes in a Secret
+of your own:
+
+```bash
+kubectl -n stafett create secret generic stafett-signing \
+  --from-literal=STAFETT_SIGNING_SECRET="whsec_$(openssl rand -base64 24)"
+helm install stafett oci://ghcr.io/janbjorge/charts/stafett \
+  --version 0.3.0 -n stafett \
+  --set database.existingSecret=mydb-app --set database.key=uri \
+  --set signing.existingSecret=stafett-signing --wait
+```
 
 ## Upgrade
 

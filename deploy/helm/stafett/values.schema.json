@@ -41,14 +41,34 @@
         }
       }
     },
-    "secret": {
+    "database": {
       "type": "object",
       "additionalProperties": false,
       "required": ["existingSecret"],
       "properties": {
         "existingSecret": {
           "type": "string",
-          "description": "A Secret with key DATABASE_URL, and STAFETT_SIGNING_SECRET to sign."
+          "description": "The Secret holding the database connection string."
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The key in that Secret holding the connection string."
+        }
+      }
+    },
+    "signing": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "existingSecret": {
+          "type": "string",
+          "description": "The Secret holding the signing secret; defaults to the database Secret."
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The key in that Secret holding the signing secret."
         }
       }
     },
