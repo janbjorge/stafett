@@ -1,4 +1,4 @@
-# stafett-worker
+# stafett
 
 Self-hosted webhook delivery on your own Postgres. Your services call
 `POST /enqueue`; Stafett commits the job, then delivers it with retries,
@@ -23,13 +23,13 @@ upgrades schema `stafett`.
 
 ```bash
 kubectl create namespace stafett
-kubectl -n stafett create secret generic stafett-worker \
+kubectl -n stafett create secret generic stafett \
   --from-literal=DATABASE_URL='postgresql://user:password@host:5432/db' \
   --from-literal=STAFETT_SIGNING_SECRET="whsec_$(openssl rand -base64 24)"
 
-helm install stafett-worker oci://ghcr.io/janbjorge/charts/stafett-worker \
+helm install stafett oci://ghcr.io/janbjorge/charts/stafett \
   --version 0.3.0 -n stafett \
-  --set secret.existingSecret=stafett-worker --wait
+  --set secret.existingSecret=stafett --wait
 ```
 
 The notes printed after install show the in-cluster enqueue URL.
@@ -39,14 +39,14 @@ The notes printed after install show the in-cluster enqueue URL.
 A new release is a new chart version. Pass it as `--version`:
 
 ```bash
-helm upgrade stafett-worker oci://ghcr.io/janbjorge/charts/stafett-worker \
+helm upgrade stafett oci://ghcr.io/janbjorge/charts/stafett \
   --version <new version> -n stafett \
   --reset-then-reuse-values --wait
 ```
 
 ## Values
 
-`helm show values oci://ghcr.io/janbjorge/charts/stafett-worker --version 0.3.0`
+`helm show values oci://ghcr.io/janbjorge/charts/stafett --version 0.3.0`
 prints every value with its comments. `values.schema.json` checks them on
 install and upgrade, so a misspelt key fails before anything reaches the
 cluster.

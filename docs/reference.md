@@ -105,7 +105,7 @@ containers.
 
 The image run with the `enqueue` command serves this HTTP API on port 8000. In Kubernetes
 the base URL is the Service, e.g.
-`http://stafett-worker-enqueue.stafett:8000`. In the quickstart it is
+`http://stafett-enqueue.stafett:8000`. In the quickstart it is
 `http://localhost:8000`.
 
 There is no authentication. Anyone who can reach the port can enqueue a POST

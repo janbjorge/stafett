@@ -1,11 +1,17 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "stafett-worker values",
+  "title": "stafett values",
   "type": "object",
   "additionalProperties": false,
   "properties": {
     "global": {
       "type": "object"
+    },
+    "nameOverride": {
+      "type": "string"
+    },
+    "fullnameOverride": {
+      "type": "string"
     },
     "image": {
       "type": "object",

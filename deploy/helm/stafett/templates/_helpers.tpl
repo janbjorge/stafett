@@ -1,46 +1,55 @@
-{{- define "stafett-worker.fullname" -}}
-{{- if contains .Chart.Name .Release.Name -}}
+{{- define "stafett.name" -}}
+{{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
+{{- define "stafett.fullname" -}}
+{{- if .Values.fullnameOverride -}}
+{{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" -}}
+{{- else -}}
+{{- $name := default .Chart.Name .Values.nameOverride -}}
+{{- if contains $name .Release.Name -}}
 {{- .Release.Name | trunc 63 | trimSuffix "-" -}}
 {{- else -}}
-{{- printf "%s-%s" .Release.Name .Chart.Name | trunc 63 | trimSuffix "-" -}}
+{{- printf "%s-%s" .Release.Name $name | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 
-{{- define "stafett-worker.secretName" -}}
+{{- define "stafett.secretName" -}}
 {{- required "secret.existingSecret is required: create a Secret with key DATABASE_URL and pass --set secret.existingSecret=<name>" .Values.secret.existingSecret -}}
 {{- end -}}
 
 {{/* The one image; the container's args pick the role. */}}
-{{- define "stafett-worker.image" -}}
+{{- define "stafett.image" -}}
 {{ .root.Values.image.repository }}:{{ .root.Values.image.tag | default .root.Chart.AppVersion }}
 {{- end -}}
 
 {{/* Selector labels; call with (dict "root" $ "component" "enqueue"). */}}
-{{- define "stafett-worker.selectorLabels" -}}
-app.kubernetes.io/name: {{ .root.Chart.Name }}
+{{- define "stafett.selectorLabels" -}}
+app.kubernetes.io/name: {{ include "stafett.name" .root }}
 app.kubernetes.io/instance: {{ .root.Release.Name }}
 app.kubernetes.io/component: {{ .component }}
 {{- end -}}
 
-{{- define "stafett-worker.labels" -}}
-{{ include "stafett-worker.selectorLabels" . }}
+{{- define "stafett.labels" -}}
+{{ include "stafett.selectorLabels" . }}
 app.kubernetes.io/version: {{ .root.Chart.AppVersion | quote }}
 app.kubernetes.io/managed-by: {{ .root.Release.Service }}
 helm.sh/chart: {{ printf "%s-%s" .root.Chart.Name .root.Chart.Version }}
 {{- end -}}
 
-{{- define "stafett-worker.containerSecurityContext" -}}
+{{- define "stafett.containerSecurityContext" -}}
 allowPrivilegeEscalation: false
 readOnlyRootFilesystem: true
 capabilities:
   drop: ["ALL"]
 {{- end -}}
 
-{{- define "stafett-worker.dbEnv" -}}
+{{- define "stafett.dbEnv" -}}
 - name: DATABASE_URL
   valueFrom:
     secretKeyRef:
-      name: {{ include "stafett-worker.secretName" . }}
+      name: {{ include "stafett.secretName" . }}
       key: DATABASE_URL
 {{- end -}}
 
@@ -51,7 +60,7 @@ schema "stafett" (ADR 0004) as an init container, so no pod starts on a schema
 older than its image. It is idempotent, and pgqueuer's schema lock serialises
 concurrent runs.
 */}}
-{{- define "stafett-worker.podSpec" -}}
+{{- define "stafett.podSpec" -}}
 {{- $root := .root -}}
 automountServiceAccountToken: false
 enableServiceLinks: false
@@ -74,13 +83,13 @@ tolerations:
 {{- end }}
 initContainers:
   - name: setup
-    image: {{ include "stafett-worker.image" (dict "root" $root) }}
+    image: {{ include "stafett.image" (dict "root" $root) }}
     imagePullPolicy: {{ $root.Values.image.pullPolicy }}
     args: ["setup"]
     env:
-      {{- include "stafett-worker.dbEnv" $root | nindent 6 }}
+      {{- include "stafett.dbEnv" $root | nindent 6 }}
     securityContext:
-      {{- include "stafett-worker.containerSecurityContext" $root | nindent 6 }}
+      {{- include "stafett.containerSecurityContext" $root | nindent 6 }}
     {{- /* `helm upgrade --reuse-values` from a release older than this value
     carries no "setup" key, so the lookup must tolerate it. */}}
     {{- with ($root.Values.setup | default dict).resources }}
@@ -89,7 +98,7 @@ initContainers:
     {{- end }}
 {{- end -}}
 
-{{- define "stafett-worker.extraEnv" -}}
+{{- define "stafett.extraEnv" -}}
 {{- range $name, $value := . }}
 - name: {{ $name }}
   value: {{ $value | quote }}

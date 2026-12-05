@@ -1,0 +1,37 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "stafett.fullname" . }}-deliver
+  labels:
+    {{- include "stafett.labels" (dict "root" $ "component" "deliver") | nindent 4 }}
+spec:
+  replicas: {{ .Values.deliver.replicas }}
+  selector:
+    matchLabels:
+      {{- include "stafett.selectorLabels" (dict "root" $ "component" "deliver") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "stafett.labels" (dict "root" $ "component" "deliver") | nindent 8 }}
+    spec:
+      {{- include "stafett.podSpec" (dict "root" $ "role" "deliver") | nindent 6 }}
+      terminationGracePeriodSeconds: {{ .Values.deliver.terminationGracePeriodSeconds }}
+      containers:
+        - name: deliver
+          image: {{ include "stafett.image" (dict "root" $) }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["deliver"]
+          env:
+            {{- include "stafett.dbEnv" . | nindent 12 }}
+            - name: STAFETT_SIGNING_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "stafett.secretName" . }}
+                  key: STAFETT_SIGNING_SECRET
+                  # Without the key, deliveries go out unsigned (ADR 0003).
+                  optional: true
+            {{- include "stafett.extraEnv" .Values.deliver.env | nindent 12 }}
+          securityContext:
+            {{- include "stafett.containerSecurityContext" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.deliver.resources | nindent 12 }}

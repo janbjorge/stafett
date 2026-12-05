@@ -21,17 +21,17 @@ stafett.dev.
 
 | What | Where |
 |---|---|
-| Helm chart | `oci://ghcr.io/janbjorge/charts/stafett-worker` |
-| Chart values, with comments | [values.yaml](../deploy/helm/stafett-worker/values.yaml) |
-| Values schema | [values.schema.json](../deploy/helm/stafett-worker/values.schema.json) |
+| Helm chart | `oci://ghcr.io/janbjorge/charts/stafett` |
+| Chart values, with comments | [values.yaml](../deploy/helm/stafett/values.yaml) |
+| Values schema | [values.schema.json](../deploy/helm/stafett/values.schema.json) |
 | Image | `ghcr.io/janbjorge/stafett` |
 
 Install with Helm:
 
 ```bash
-helm install stafett-worker oci://ghcr.io/janbjorge/charts/stafett-worker \
+helm install stafett oci://ghcr.io/janbjorge/charts/stafett \
   --version 0.3.0 -n stafett \
-  --set secret.existingSecret=stafett-worker
+  --set secret.existingSecret=stafett
 ```
 
 The full steps, the Secret included, are under "Install with Helm" below.
@@ -40,7 +40,7 @@ Editors that read a `$schema` comment, such as VS Code with a YAML
 extension, check and complete your own values file against the schema:
 
 ```yaml
-# yaml-language-server: $schema=<checkout>/deploy/helm/stafett-worker/values.schema.json
+# yaml-language-server: $schema=<checkout>/deploy/helm/stafett/values.schema.json
 enqueue:
   replicas: 2
 ```
@@ -70,9 +70,9 @@ The command picks the role:
  namespace: stafett
  ┌────────────────────────────────────────────────────────────────┐
  │  your services                                                 │
- │      │ http://stafett-worker-enqueue:8000/enqueue              │
+ │      │ http://stafett-enqueue:8000/enqueue                     │
  │      ▼                                                         │
- │  Service stafett-worker-enqueue (ClusterIP)                    │
+ │  Service stafett-enqueue (ClusterIP)                           │
  │      │                                                         │
  │      ▼                                                         │
  │  Deployment ...-enqueue (N)       Deployment ...-deliver (M)   │
@@ -110,16 +110,16 @@ The command picks the role:
 
 ## Install with Helm
 
-The chart is `oci://ghcr.io/janbjorge/charts/stafett-worker`.
+The chart is `oci://ghcr.io/janbjorge/charts/stafett`.
 
 To read the chart before you install it:
 
 ```bash
-helm show readme oci://ghcr.io/janbjorge/charts/stafett-worker --version 0.3.0   # what it installs, in short
-helm show values oci://ghcr.io/janbjorge/charts/stafett-worker --version 0.3.0   # every value, with comments
-helm template stafett-worker oci://ghcr.io/janbjorge/charts/stafett-worker \
+helm show readme oci://ghcr.io/janbjorge/charts/stafett --version 0.3.0   # what it installs, in short
+helm show values oci://ghcr.io/janbjorge/charts/stafett --version 0.3.0   # every value, with comments
+helm template stafett oci://ghcr.io/janbjorge/charts/stafett \
   --version 0.3.0 \
-  --set secret.existingSecret=stafett-worker  # the exact objects it applies
+  --set secret.existingSecret=stafett  # the exact objects it applies
 ```
 
 Create the Secret yourself, so the database password and signing secret never
@@ -127,28 +127,28 @@ appear in Helm values or release history:
 
 ```bash
 kubectl create namespace stafett
-kubectl -n stafett create secret generic stafett-worker \
+kubectl -n stafett create secret generic stafett \
   --from-literal=DATABASE_URL='postgresql://user:password@host:5432/db' \
   --from-literal=STAFETT_SIGNING_SECRET="whsec_$(openssl rand -base64 24)"
 # Leave out the STAFETT_SIGNING_SECRET line to deliver unsigned.
 
-helm install stafett-worker oci://ghcr.io/janbjorge/charts/stafett-worker \
+helm install stafett oci://ghcr.io/janbjorge/charts/stafett \
   --version 0.3.0 -n stafett \
-  --set secret.existingSecret=stafett-worker \
+  --set secret.existingSecret=stafett \
   --wait
 ```
 
-Release name `stafett-worker` gives these object names: Service
-`stafett-worker-enqueue`, Deployments `stafett-worker-enqueue` and
-`stafett-worker-deliver`. `--wait` fails the install if `setup` fails, for example on a missing privilege. The notes printed after
-install show the in-cluster enqueue URL.
+Release name `stafett` gives these object names: Service `stafett-enqueue`,
+Deployments `stafett-enqueue` and `stafett-deliver`. `--wait` fails the
+install if `setup` fails, for example on a missing privilege. The notes
+printed after install show the in-cluster enqueue URL.
 
 Check it from inside the cluster. A namespace that enforces the `restricted`
 Pod Security Standard refuses an ad-hoc `kubectl run curl` pod, so this runs
 in the enqueue container, which has Python:
 
 ```bash
-kubectl -n stafett exec deploy/stafett-worker-enqueue -c enqueue -- python -c "
+kubectl -n stafett exec deploy/stafett-enqueue -c enqueue -- python -c "
 import urllib.request as u
 request = u.Request('http://localhost:8000/enqueue', data=b'{\"hello\": \"world\"}',
                     headers={'content-type': 'application/json',
@@ -158,7 +158,7 @@ print(u.urlopen(request).read().decode())"
 
 ### Values
 
-The chart's [values.yaml](../deploy/helm/stafett-worker/values.yaml) has
+The chart's [values.yaml](../deploy/helm/stafett/values.yaml) has
 every default, with comments.
 
 `values.schema.json` checks every value on install and upgrade. A misspelt
@@ -168,7 +168,7 @@ reaches the cluster.
 ### Upgrade
 
 ```bash
-helm upgrade stafett-worker oci://ghcr.io/janbjorge/charts/stafett-worker \
+helm upgrade stafett oci://ghcr.io/janbjorge/charts/stafett \
   --version <new version> -n stafett \
   --reset-then-reuse-values --wait
 ```
@@ -209,7 +209,7 @@ its database connection stays down until restarted; see
 ## Uninstall
 
 ```bash
-helm uninstall stafett-worker -n stafett
+helm uninstall stafett -n stafett
 ```
 
 This removes the Deployments and the Service. It leaves your Secret, and

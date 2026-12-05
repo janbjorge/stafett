@@ -13,7 +13,7 @@ metrics at `/metrics`. They read schema `stafett` only.
 - **Kubernetes:** forward the port, then open the same URL:
 
   ```bash
-  kubectl -n stafett port-forward svc/stafett-worker-enqueue 8000:8000
+  kubectl -n stafett port-forward svc/stafett-enqueue 8000:8000
   ```
 
 The dashboard has no auth. It shows every job's URL, headers, and payload,
@@ -105,7 +105,7 @@ There is one signing secret per install, and no overlap window yet. Rotating
 it means:
 
 1. Update `STAFETT_SIGNING_SECRET` in the Secret.
-2. Restart `deliver` (`kubectl rollout restart deploy/stafett-worker-deliver`).
+2. Restart `deliver` (`kubectl rollout restart deploy/stafett-deliver`).
 3. Update every receiver.
 
 Deliveries between steps 2 and 3 fail verification at the receiver. If the
@@ -131,7 +131,7 @@ The schema is not installed. Run `docker run <image> setup` with either
 image, or let the chart's init container do it. If the init container itself fails, read its log:
 
 ```bash
-kubectl -n stafett logs deploy/stafett-worker-enqueue -c setup
+kubectl -n stafett logs deploy/stafett-enqueue -c setup
 ```
 
 A permission error there means the role in `DATABASE_URL` can neither create

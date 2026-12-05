@@ -26,8 +26,8 @@ jobs:
           echo "VERSION=$v" >> "$GITHUB_ENV"
           grep -qxF "version = \"$v\"" worker/pyproject.toml
           grep -qxF "__version__ = \"$v\"" worker/src/stafett_worker/__init__.py
-          grep -qxF "version: $v" deploy/helm/stafett-worker/Chart.yaml
-          grep -qxF "appVersion: \"$v\"" deploy/helm/stafett-worker/Chart.yaml
+          grep -qxF "version: $v" deploy/helm/stafett/Chart.yaml
+          grep -qxF "appVersion: \"$v\"" deploy/helm/stafett/Chart.yaml
           grep -qE "^## ${v//./\\.} \([0-9]{4}-[0-9]{2}-[0-9]{2}\)$" CHANGELOG.md
           awk -v h="## $v " 'index($0, h) == 1 {on = 1; next} /^## / {on = 0} on' CHANGELOG.md > notes.md
           test -s notes.md
@@ -62,9 +62,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          helm package deploy/helm/stafett-worker
+          helm package deploy/helm/stafett
           echo "$GH_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          helm push "stafett-worker-$VERSION.tgz" oci://ghcr.io/janbjorge/charts
+          helm push "stafett-$VERSION.tgz" oci://ghcr.io/janbjorge/charts
 
       - name: Draft the GitHub release
         env:

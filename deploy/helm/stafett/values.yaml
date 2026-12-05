@@ -1,3 +1,8 @@
+# Replaces the chart name in object names and labels.
+nameOverride: ""
+# Replaces the whole object-name prefix.
+fullnameOverride: ""
+
 image:
   # One image; the command picks the role.
   repository: ghcr.io/janbjorge/stafett
