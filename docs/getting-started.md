@@ -94,7 +94,9 @@ curl -X POST localhost:8000/enqueue \
   --data-binary '{}'
 ```
 
-After five attempts (about 20 seconds) the job is dead. Open
+After five attempts (about 20 seconds) the job is dead. The quickstart sets
+`STAFETT_MAX_DELIVERY_ATTEMPTS` to 5 for this demo; the default is 20
+attempts, about an hour. Open
 <http://localhost:8000/dashboard/failures>, select the job, and choose
 "Requeue selected". The job goes back to the queue. The dashboard has no auth
 and shows every job's URL, headers, and payload, so keep port 8000 internal.

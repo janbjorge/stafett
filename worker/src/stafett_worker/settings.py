@@ -41,8 +41,10 @@ class WorkerSettings(BaseSettings):
         gt=0,
         validation_alias="STAFETT_DELIVERY_TIMEOUT_SECONDS",
     )
+    # 20 attempts retry for about an hour: long enough to ride out a
+    # receiver's deploy or a short outage before the job is dead.
     max_delivery_attempts: int = Field(
-        default=5,
+        default=20,
         ge=1,
         validation_alias="STAFETT_MAX_DELIVERY_ATTEMPTS",
     )

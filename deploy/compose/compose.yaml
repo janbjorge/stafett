@@ -71,7 +71,7 @@ services:
       # Optional, from .env; the defaults are the worker's own.
       STAFETT_CONCURRENCY: ${STAFETT_CONCURRENCY:-10}
       STAFETT_DELIVERY_TIMEOUT_SECONDS: ${STAFETT_DELIVERY_TIMEOUT_SECONDS:-30.0}
-      STAFETT_MAX_DELIVERY_ATTEMPTS: ${STAFETT_MAX_DELIVERY_ATTEMPTS:-5}
+      STAFETT_MAX_DELIVERY_ATTEMPTS: ${STAFETT_MAX_DELIVERY_ATTEMPTS:-20}
     depends_on:
       setup:
         condition: service_completed_successfully

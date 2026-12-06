@@ -39,13 +39,14 @@ All optional. They apply to `deliver`.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `STAFETT_MAX_DELIVERY_ATTEMPTS` | `5` | Attempts before a job is dead. At least 1. |
+| `STAFETT_MAX_DELIVERY_ATTEMPTS` | `20` | Attempts before a job is dead. At least 1. |
 | `STAFETT_DELIVERY_TIMEOUT_SECONDS` | `30.0` | Longest wait for each read or write during an attempt. A destination that keeps trickling data can hold an attempt longer. |
 | `STAFETT_CONCURRENCY` | `10` | Deliveries in flight per `deliver` process. At least 2. |
 
 The wait before attempt *n + 1* is
-`1 s × 2^(n − 1)`, capped at the maximum. With the defaults that
-is 1 s, 2 s, 4 s, then 8 s. A retry never runs early, but it can run up to
+`1 s × 2^(n − 1)`, capped at the maximum. With the defaults the
+waits are 1 s, 2 s, 4 s, and so on up to 256 s, then 300 s: about 58 minutes
+from the first attempt to the last. A retry never runs early, but it can run up to
 5 seconds late, when `deliver` finds it on its 5-second poll instead of
 waking for it. Waits under 5 seconds often stretch to about 5 seconds.
 
@@ -354,8 +355,8 @@ your service      enqueue         Postgres           deliver       destination
                      └── Requeue in /dashboard (replay) ──► queued
 ```
 
-- Default budget: 5 attempts. Waits between them are 1 s, 2 s, 4 s, 8 s,
-  doubling up to a 5-minute cap. A retry never starts early, but it can start
+- Default budget: 20 attempts, about 58 minutes. Waits between them start
+  at 1 s and double up to a 5-minute cap. A retry never starts early, but it can start
   up to 5 seconds late, when `deliver` picks it up on its 5-second poll
   instead of on time. Waits under 5 seconds, such as the first three
   defaults, often stretch to about 5 seconds. All of it is configurable

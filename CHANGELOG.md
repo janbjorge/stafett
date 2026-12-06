@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The default `STAFETT_MAX_DELIVERY_ATTEMPTS` is 20, up from 5. A failing job now retries for about 58 minutes instead of about 15 seconds before it is dead, so a receiver's deploy or a short outage no longer fills the dead-letter queue. Set it to 5 to keep the old behaviour. The quickstart keeps 5 so its failure demo stays short.
+
 ## 0.4.0 (2026-12-06)
 
 - The chart is now `oci://ghcr.io/janbjorge/charts/stafett`, renamed from `stafett-worker`. `helm install stafett` creates `stafett-enqueue` and `stafett-deliver`. The chart gains `nameOverride` and `fullnameOverride`.
