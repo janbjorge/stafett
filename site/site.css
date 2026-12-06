@@ -3,13 +3,21 @@
  * Design tokens and hairline-grid conventions: zero border-radius, no shadows,
  * --ink for structural borders and --line for internal dividers.
  *
- * Inter is loaded as a webfont in index.html because the design leans on its
- * 850 display weight and nothing here synthesises it. The stack keeps a
- * locally installed Inter ahead of the webfont and system-ui behind it, so the
- * page still renders if the font origin is blocked or offline.
+ * Inter is self-hosted from fonts/ because the design leans on its 850
+ * display weight and nothing here synthesises it. Serving it ourselves keeps
+ * visitors' requests off third-party font origins. system-ui stays behind it
+ * in the stack.
  *
  * Mono stays on the platform stack: no second face.
  */
+
+@font-face {
+  font-family: Inter;
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("fonts/InterVariable.woff2") format("woff2");
+}
 
 :root {
   /* Palette lifted from Linear's light theme (linear.app/data): white

@@ -8,10 +8,12 @@
 <!-- Synchronous on purpose: it must set data-theme on <html> before first paint. -->
 <script src="theme.js"></script>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;850&amp;display=swap">
+<link rel="preload" href="fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin>
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://stafett.dev/">
+<meta property="og:title" content="Stafett: self-hosted webhook delivery on your own Postgres">
+<meta property="og:description" content="A self-hosted HTTP callback queue for teams that already run Postgres. Retries, backoff, a dead-letter queue, and optional Standard Webhooks signing.">
+<meta name="twitter:card" content="summary">
 <link rel="stylesheet" href="site.css">
 </head>
 <body>

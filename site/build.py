@@ -5,8 +5,9 @@ Run from the repository root:
     uv run --no-project --with markdown==3.11.4 python site/build.py
 
 Copies site/ (minus build.py and docs.html) and the quickstart and production
-Compose files, and renders docs/*.md through site/docs.html. Exits 1 on a
-broken docs anchor or a page without an h1.
+Compose files, renders docs/*.md through site/docs.html, and writes
+sitemap.xml. Exits 1 on a broken docs anchor, a page without an h1, or a
+page that loads anything from Google Fonts.
 """
 
 import html
@@ -21,6 +22,7 @@ import markdown
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "_site"
 REPO = "https://github.com/janbjorge/stafett/blob/main/"
+SITE = "https://stafett.dev/"
 PAGES = {
     "getting-started": "Getting started",
     "deployment": "Deployment",
@@ -124,6 +126,20 @@ def main() -> int:
             .replace("{{content}}", content)
         )
         (OUT / "docs" / f"{name}.html").write_text(page)
+    # /docs/ would 404 on GitHub Pages without an index.
+    shutil.copyfile(OUT / "docs" / "getting-started.html", OUT / "docs" / "index.html")
+    urls = [SITE, *(f"{SITE}docs/{n}.html" for n in PAGES)]
+    (OUT / "sitemap.xml").write_text(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+        + "".join(f"  <url><loc>{u}</loc></url>\n" for u in urls)
+        + "</urlset>\n"
+    )
+    # Visitor IPs stay off third-party font origins.
+    leaks = [p for p in OUT.rglob("*.html") if "fonts.g" in p.read_text()]
+    if leaks:
+        print("\n".join(f"{p.relative_to(ROOT)}: loads Google Fonts" for p in leaks))
+        return 1
     for path in sorted(OUT.rglob("*")):
         if path.is_file():
             print(path.relative_to(ROOT))
