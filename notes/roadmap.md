@@ -26,22 +26,17 @@ pre-commit runs it when this file changes.
 
 ## 1. Session handoff (rewrite at the end of every session)
 
-- **Updated:** 2026-12-05.
-- **Stage:** phases 0 to 3 and 5 are done; phase 8 is done but T8.12
-  and T8.13. `v0.3.0` is tagged on `38f0e45`; its image and its chart,
+- **Updated:** 2026-12-06.
+- **Stage:** phases 0 to 3 and 5 are done; phase 8 is done but T8.13. `v0.3.0` is tagged on `38f0e45`; its image and its chart,
   `charts/stafett-worker`, are published and still private. jb made the
-  repository public on 2026-12-05, so the Pages job runs from now on.
-  CI run 47530794384 failed on T8.12's production Compose step: the job's
-  `DATABASE_URL` beat `.env`. 9d68716 fixes it.
-- **Next action:** push on jb's word and watch CI; green closes T8.12.
-  Then T8.13: 0.4.0 on every version line and a CHANGELOG section, and
+  repository public on 2026-12-05; https://stafett.dev serves from Pages
+  (T6.9). CI run 47559843640 is green with both Compose steps (T8.12).
+- **Next action:** T8.13: 0.4.0 on every version line and a CHANGELOG section, and
   jb tags `v0.4.0`, the first version of the chart `stafett` that the
-  docs install. jb, for the launch: T6.9 (Pages with source "GitHub
-  Actions", the custom domain `stafett.dev`, the DNS records, then run
-  the Pages workflow) and the rest of T6.5 (private vulnerability
+  docs install. jb, for the launch: the rest of T6.5 (private vulnerability
   reporting, Discussions, both ghcr packages public, the `v0.4.0`
   release published, the older drafts deleted).
-- **For jb, outside the repo:** once stafett.dev serves from Pages, stop
+- **For jb, outside the repo:** stafett.dev serves from Pages, so stop
   the Fly app `stafett` and remove the repository secret
   `FLY_API_TOKEN`. The ignored file
   `portal/.logfire/logfire_credentials.json` holds a Logfire credential:
@@ -231,7 +226,7 @@ Every step here is visible outside. jb approves each one.
 | T6.6 | Pin a GitHub Discussion, "Running Stafett? Say hello" (D2) | T6.5 | The Discussion is pinned | todo | jb | |
 | T6.7 | v0.2.0, so the published chart carries the T5.6 README: every version line moves to 0.2.0 (pyproject, `__version__`, `uv.lock`, Chart `version` and `appVersion`, a CHANGELOG section, the quickstart image tag, the docs' `--version` and version examples). CI's "Versions agree" step also checks the docs and quickstart pins | T6.2 | The step fails on a planted docs mismatch and passes without it; `rg '0\.1\.0'` outside `notes/`, `CHANGELOG.md`, and `uv.lock` finds nothing | done: c613cbf; tag `v0.2.0`, release run 47310489035; the published chart's README installs from OCI | Sonnet | `.github/workflows/ci.yml`, `worker/pyproject.toml`, `worker/src/stafett_worker/__init__.py`, `worker/uv.lock`, `deploy/helm/stafett-worker/Chart.yaml`, `CHANGELOG.md`, `docs/deployment.md`, `docs/reference.md`, `deploy/helm/stafett-worker/README.md`, `examples/quickstart/docker-compose.yml` |
 | T6.8 | One static page for stafett.dev in the portal's original theme (`0df3aad`: `site.css`, `theme.js`, `landing.html`): what Stafett is, how delivery works, the quickstart, when not to use it, and a section for destination operators who see the `Stafett/x.y` User-Agent. Every claim comes from README.md or docs/. No build, no htmx | T6.2 | jb approved the rendered page | done: 514b937; jb reviews it with the docs under T6.10 | Sonnet | `site/index.html`, `site/site.css`, `site/theme.js`, `site/favicon.svg` |
-| T6.9 | GitHub Pages deploys `site/` to stafett.dev on push to `main`; jb enables Pages, points the DNS, stops the Fly app `stafett`, and removes the secret `FLY_API_TOKEN` | T6.10 | https://stafett.dev serves the page | doing: 3971629 splits build and deploy (actions/deploy-pages#451); run 47559843632 deployed; DNS points at GitHub; waits for GitHub's certificate, then jb enforces HTTPS and retires Fly | Sonnet, jb | `.github/workflows/pages.yml` (new) |
+| T6.9 | GitHub Pages deploys `site/` to stafett.dev on push to `main`; jb enables Pages, points the DNS, stops the Fly app `stafett`, and removes the secret `FLY_API_TOKEN` | T6.10 | https://stafett.dev serves the page | done: 3971629 splits build and deploy (actions/deploy-pages#451); run 47559843632 deployed; https://stafett.dev serves the page with a Let's Encrypt certificate and HTTP redirects to HTTPS (2026-12-06); jb still retires Fly | Sonnet, jb | `.github/workflows/pages.yml` (new) |
 | T6.10 | The docs on stafett.dev, so readers never need GitHub to learn Stafett (jb). `site/build.py` renders `docs/*.md` into the site's theme at build time (Python-Markdown, pinned, run with `uv run --no-project --with`), rewrites links between docs pages, sends other repository links to GitHub, and fails on a broken anchor. The Pages workflow deploys the build; CI builds it on every push. The landing page links to the docs pages on the site | T6.8 | `site/build.py` exits 0 and fails on a planted broken anchor; CI runs it; jb approved the rendered docs pages | done: 4ccd1d6; jb's remaining site feedback is T6.13 | Sonnet | `site/build.py`, `site/docs.html`, `site/site.css`, `site/index.html`, `.gitignore`, `.github/workflows/pages.yml`, `.github/workflows/ci.yml` |
 | T6.11 | Withdraw the pgqueuer recipe (D7 amended): Stafett is the abstraction over pgqueuer, so the docs and the site show no code that needs pgqueuer. Remove `docs/reference.md`'s "Enqueue in your own transaction" and every pointer to it, delete `test_recipe_pg.py`, amend ADR 0001, and point to pgqueuer's own docs in one sentence | T6.10 | `rg 'enqueue-in-your-own-transaction\|from_asyncpg_connection' docs README.md site` finds nothing; the site build passes | done: bbe0b80 | Sonnet | `docs/reference.md`, `README.md`, `site/index.html`, `worker/tests/test_recipe_pg.py`, `notes/decisions/0001-self-hosted-on-the-customers-postgres.md` |
 | T6.12 | The site opens in the light theme, whatever the OS prefers; the visitor's choice sticks across pages and visits (localStorage) (jb) | T6.8 | `rg prefers-color-scheme site` finds nothing; a toggled theme survives a reload | done: a1f3813 | Sonnet | `site/theme.js`, `site/site.css` |
