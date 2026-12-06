@@ -27,15 +27,14 @@ pre-commit runs it when this file changes.
 ## 1. Session handoff (rewrite at the end of every session)
 
 - **Updated:** 2026-12-06.
-- **Stage:** phases 0 to 3 and 5 are done; phase 8 is done but T8.13. `v0.3.0` is tagged on `38f0e45`; its image and its chart,
-  `charts/stafett-worker`, are published and still private. jb made the
-  repository public on 2026-12-05; https://stafett.dev serves from Pages
-  (T6.9). CI run 47559843640 is green with both Compose steps (T8.12).
-- **Next action:** T8.13: 0.4.0 on every version line and a CHANGELOG section, and
-  jb tags `v0.4.0`, the first version of the chart `stafett` that the
-  docs install. jb, for the launch: the rest of T6.5 (private vulnerability
-  reporting, both ghcr packages public, the `v0.4.0`
-  release published, the older drafts deleted).
+- **Stage:** phases 0 to 3, 5, and 8 are done. `v0.4.0` is tagged on
+  `7815202` and its release is published (2026-12-06); image
+  `ghcr.io/janbjorge/stafett:0.4.0` and chart `charts/stafett` 0.4.0 pull
+  without a login. The repository is public, and https://stafett.dev serves
+  from Pages and installs 0.4.0.
+- **Next action:** jb, for the launch: the rest of T6.5 (private
+  vulnerability reporting, the draft releases `v0.1.0` to `v0.3.0` deleted),
+  then the Show HN post.
 - **For jb, outside the repo:** stafett.dev serves from Pages, so stop
   the Fly app `stafett` and remove the repository secret
   `FLY_API_TOKEN`. The ignored file
@@ -223,7 +222,7 @@ Every step here is visible outside. jb approves each one.
 | T6.2 | Install from the published artifacts on a clean machine: Compose and kind | T6.1 | Verified delivery on both | done: Compose with the private `v0.1.0` image: 202, a verified delivery, a dead job, a replay. kind: the chart installed from OCI as documented into a namespace that enforces `restricted`, a verified delivery, then `helm upgrade --reset-then-reuse-values`. The private image was side-loaded (`docker save --platform linux/arm64` + `kind load image-archive`) | main session | |
 | T6.3 | List the chart on Artifact Hub. Parked if D6-T holds | T6.1 | The listing is live | dropped: parked until a go (D6-T) | jb | |
 | T6.4 | Announcement drafts (no pgqueuer recipe, D7 amended): pgqueuer README and docs, Show HN, r/PostgreSQL, r/selfhosted | T6.2, T6.5, T6.9, T6.10 | jb posted them | todo | main session drafts, jb posts | |
-| T6.5 | Launch: jb makes both ghcr packages public (a public package cannot go private again), publishes the draft release, and makes this repository public (D1 amended): jb changes its visibility and turns on private vulnerability reporting (SECURITY.md sends reports there) and Discussions (T6.6). Before that, `AGENTS.md:27` and `README.md:109` stop calling `notes/` internal and never published | phase 3 | `docker pull ghcr.io/janbjorge/stafett:0.3.0` works without login; the repository is public; its Security tab offers "Report a vulnerability" | doing: jb made the repository public on 2026-12-05; c260f93 fixes `AGENTS.md` and `README.md`; 2026-12-06: the repository description and topics are set and Discussions are on; left for jb: private vulnerability reporting, the packages, the release | jb, main session | `AGENTS.md`, `README.md` |
+| T6.5 | Launch: jb makes both ghcr packages public (a public package cannot go private again), publishes the draft release, and makes this repository public (D1 amended): jb changes its visibility and turns on private vulnerability reporting (SECURITY.md sends reports there) and Discussions (T6.6). Before that, `AGENTS.md:27` and `README.md:109` stop calling `notes/` internal and never published | phase 3 | `docker pull ghcr.io/janbjorge/stafett:0.3.0` works without login; the repository is public; its Security tab offers "Report a vulnerability" | doing: jb made the repository public on 2026-12-05; c260f93 fixes `AGENTS.md` and `README.md`; 2026-12-06: the repository description and topics are set, Discussions are on, the `v0.4.0` release is published, and the image and chart pull without a login; left for jb: private vulnerability reporting, the old drafts deleted | jb, main session | `AGENTS.md`, `README.md` |
 | T6.6 | Pin a GitHub Discussion, "Running Stafett? Say hello" (D2) | T6.5 | The Discussion is pinned | todo | jb | |
 | T6.7 | v0.2.0, so the published chart carries the T5.6 README: every version line moves to 0.2.0 (pyproject, `__version__`, `uv.lock`, Chart `version` and `appVersion`, a CHANGELOG section, the quickstart image tag, the docs' `--version` and version examples). CI's "Versions agree" step also checks the docs and quickstart pins | T6.2 | The step fails on a planted docs mismatch and passes without it; `rg '0\.1\.0'` outside `notes/`, `CHANGELOG.md`, and `uv.lock` finds nothing | done: c613cbf; tag `v0.2.0`, release run 47310489035; the published chart's README installs from OCI | Sonnet | `.github/workflows/ci.yml`, `worker/pyproject.toml`, `worker/src/stafett_worker/__init__.py`, `worker/uv.lock`, `deploy/helm/stafett-worker/Chart.yaml`, `CHANGELOG.md`, `docs/deployment.md`, `docs/reference.md`, `deploy/helm/stafett-worker/README.md`, `examples/quickstart/docker-compose.yml` |
 | T6.8 | One static page for stafett.dev in the portal's original theme (`0df3aad`: `site.css`, `theme.js`, `landing.html`): what Stafett is, how delivery works, the quickstart, when not to use it, and a section for destination operators who see the `Stafett/x.y` User-Agent. Every claim comes from README.md or docs/. No build, no htmx | T6.2 | jb approved the rendered page | done: 514b937; jb reviews it with the docs under T6.10 | Sonnet | `site/index.html`, `site/site.css`, `site/theme.js`, `site/favicon.svg` |
@@ -265,7 +264,7 @@ docs keep `--version 0.3.0` until T8.13 publishes `charts/stafett` 0.4.0.
 | T8.10 | The quickstart is one file anyone can download: `examples/quickstart/compose.yaml` with the receiver inlined as a Compose `configs` block, healthchecks so `docker compose up --wait` returns when a request can succeed. The site serves it at `/quickstart/compose.yaml`; the docs start with `curl -fsSLO` and `docker compose up --wait` | T6.17 | From an empty directory holding only the file, `up --wait` exits 0, the enqueue gets `202`, and the receiver logs `verified` | done: 267f913; live: up --wait from an empty directory, 202, the receiver logged verified | Sonnet | `examples/quickstart/**`, `site/build.py`, `site/index.html`, `docs/getting-started.md`, `docs/deployment.md`, `README.md`, `.github/workflows/ci.yml` |
 | T8.11 | Production Compose for one host and your own Postgres: `deploy/compose/compose.yaml` (`setup`, `enqueue`, `deliver`), `.env.example`, restart policies, the enqueue healthcheck, loopback port, `up -d --wait`, upgrade by tag then `pull` and `up`, `--scale deliver=N`. Docs' "Docker Compose" teaches it; the site serves it at `/production/` | T8.10 | Against a Postgres container, `up -d --wait` exits 0 and an enqueue gets `202`; CI's version check covers its tag | done: d9ad68d; live: up -d --wait, 202, --scale deliver=2 | Sonnet | `deploy/compose/**`, `docs/deployment.md`, `site/build.py`, `.github/workflows/ci.yml` |
 | T8.12 | CI runs both Compose files on the image it builds: the quickstart to a verified delivery, the production file to a `202` | T8.11 | A CI run is green with both steps | done: fb0dec5 and 9d68716; CI run 47559843640 is green with both steps | Sonnet | `.github/workflows/ci.yml` |
-| T8.13 | v0.4.0: every version line moves to 0.4.0, with a CHANGELOG section for the chart rename, its new values, and the Compose files; jb tags `v0.4.0` | T8.7, T8.12 | CI's "Versions agree" passes on 0.4.0 | doing: version lines, `uv.lock`, and the CHANGELOG section are on 0.4.0 (2026-12-06); next the push, the tag, and the release | main session, jb | the T6.17 files under their new paths |
+| T8.13 | v0.4.0: every version line moves to 0.4.0, with a CHANGELOG section for the chart rename, its new values, and the Compose files; jb tags `v0.4.0` | T8.7, T8.12 | CI's "Versions agree" passes on 0.4.0 | done: 7815202; CI run 47658034189 is green; `v0.4.0` tagged, release run 47658298487 is green, and the release is published (2026-12-06) | main session, jb | the T6.17 files under their new paths |
 
 ### Parked until a go in T7.2
 
