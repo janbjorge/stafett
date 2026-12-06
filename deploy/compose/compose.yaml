@@ -15,7 +15,7 @@
 
 # One published image for every service. The command picks the role.
 x-image: &image
-  image: ghcr.io/janbjorge/stafett:0.3.0
+  image: ghcr.io/janbjorge/stafett:0.4.0
 
 # Read-only root, no capabilities, and capped logs so they cannot fill the disk.
 x-hardening: &hardening

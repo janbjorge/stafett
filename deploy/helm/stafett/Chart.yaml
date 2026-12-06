@@ -13,6 +13,6 @@ keywords:
   - standard-webhooks
 kubeVersion: ">=1.25.0-0"
 type: application
-version: 0.3.0
+version: 0.4.0
 # The image tag when image.tag is unset.
-appVersion: "0.3.0"
+appVersion: "0.4.0"

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0 (2026-12-06)
+
+- The chart is now `oci://ghcr.io/janbjorge/charts/stafett`, renamed from `stafett-worker`. `helm install stafett` creates `stafett-enqueue` and `stafett-deliver`. The chart gains `nameOverride` and `fullnameOverride`.
+- Breaking: `database.existingSecret` and `database.key`, and `signing.existingSecret` and `signing.key`, replace `secret.existingSecret`. The chart can read a Secret you already have, such as CloudNativePG's `<cluster>-app` (key `uri`). The signing Secret defaults to the database Secret.
+- New chart values: `podAnnotations`, `podLabels`, `affinity`, `topologySpreadConstraints`, `priorityClassName`, and `image.digest`.
+- `metrics.serviceMonitor.enabled` creates a Prometheus Operator ServiceMonitor for `/metrics`. Each role with more than one replica gets a PodDisruptionBudget.
+- `networkPolicy.enabled` lets only `networkPolicy.from` reach `enqueue`, and nothing reach `deliver`. `helm test` calls the `enqueue` Service's `/healthz`.
+- The quickstart is one file: `curl -fsSLO https://stafett.dev/quickstart/compose.yaml`, then `docker compose up --wait`. No checkout needed.
+- `deploy/compose/compose.yaml` runs Stafett on one host against your own Postgres: see "Docker Compose" in `docs/deployment.md`.
+- No change to the worker.
+
 ## 0.3.0 (2026-12-04)
 
 - `enqueue` serves pgqueuer's dashboard at `/dashboard/`: inspect jobs, see why a job failed, replay dead jobs, and cancel queued ones. It has no auth, so keep port 8000 internal.

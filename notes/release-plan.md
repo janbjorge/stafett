@@ -7,7 +7,7 @@ jb approves each externally visible step.
 
 - Image: `ghcr.io/janbjorge/stafett`. One image, three commands: `enqueue`,
   `deliver`, `setup` (D6-O).
-- Chart: `oci://ghcr.io/janbjorge/charts/stafett-worker`.
+- Chart: `oci://ghcr.io/janbjorge/charts/stafett` (`stafett-worker` up to 0.3.0).
 - Docs: `docs/` in the repository.
 
 ## Versions and tags

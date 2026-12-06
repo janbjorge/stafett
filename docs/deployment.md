@@ -30,7 +30,7 @@ Install with Helm:
 
 ```bash
 helm install stafett oci://ghcr.io/janbjorge/charts/stafett \
-  --version 0.3.0 -n stafett \
+  --version 0.4.0 -n stafett \
   --set database.existingSecret=stafett
 ```
 
@@ -115,10 +115,10 @@ The chart is `oci://ghcr.io/janbjorge/charts/stafett`.
 To read the chart before you install it:
 
 ```bash
-helm show readme oci://ghcr.io/janbjorge/charts/stafett --version 0.3.0   # what it installs, in short
-helm show values oci://ghcr.io/janbjorge/charts/stafett --version 0.3.0   # every value, with comments
+helm show readme oci://ghcr.io/janbjorge/charts/stafett --version 0.4.0   # what it installs, in short
+helm show values oci://ghcr.io/janbjorge/charts/stafett --version 0.4.0   # every value, with comments
 helm template stafett oci://ghcr.io/janbjorge/charts/stafett \
-  --version 0.3.0 \
+  --version 0.4.0 \
   --set database.existingSecret=stafett  # the exact objects it applies
 ```
 
@@ -133,7 +133,7 @@ kubectl -n stafett create secret generic stafett \
 # Leave out the STAFETT_SIGNING_SECRET line to deliver unsigned.
 
 helm install stafett oci://ghcr.io/janbjorge/charts/stafett \
-  --version 0.3.0 -n stafett \
+  --version 0.4.0 -n stafett \
   --set database.existingSecret=stafett \
   --wait
 ```
@@ -168,7 +168,7 @@ needs a CNI that enforces NetworkPolicy.
 
 ```bash
 helm upgrade --install stafett oci://ghcr.io/janbjorge/charts/stafett \
-  --version 0.3.0 -n stafett \
+  --version 0.4.0 -n stafett \
   --set database.existingSecret=stafett --set networkPolicy.enabled=true \
   --set 'networkPolicy.from[0].namespaceSelector.matchLabels.kubernetes\.io/metadata\.name=apps'
 ```
@@ -185,7 +185,7 @@ of your own:
 kubectl -n stafett create secret generic stafett-signing \
   --from-literal=STAFETT_SIGNING_SECRET="whsec_$(openssl rand -base64 24)"
 helm install stafett oci://ghcr.io/janbjorge/charts/stafett \
-  --version 0.3.0 -n stafett \
+  --version 0.4.0 -n stafett \
   --set database.existingSecret=mydb-app --set database.key=uri \
   --set signing.existingSecret=stafett-signing --wait
 ```
