@@ -119,6 +119,10 @@ dashboard, not `/metrics`. Anyone who can reach the port can enqueue a POST
 to any URL, so keep it off the public internet and limit who can reach it
 inside your network.
 
+The dashboard shows each job's URL, payload, and headers, as stored. A token
+you forward, such as `Stafett-Header-Authorization: Bearer …`, is stored in
+plain text with the job and is readable by anyone who can reach the port.
+
 Authentication is out of scope for Stafett, at least for now. We believe
 existing tools already solve it: a reverse proxy such as
 [Caddy](https://caddyserver.com/) in front of the port, or what Kubernetes

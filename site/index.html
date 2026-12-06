@@ -238,6 +238,8 @@ webhook-signature: v1,&lt;base64 HMAC-SHA256&gt;
       <li>compute, since Stafett delivers requests and does not run your code;</li>
       <li>an enqueue API reachable from untrusted networks, since it has no
         authentication yet;</li>
+      <li>binary payloads such as protobuf, msgpack, or gzip, since the body
+        must be UTF-8 text;</li>
       <li>a queue next to a Kafka or Temporal backbone you already run.</li>
     </ul>
   </section>
