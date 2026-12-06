@@ -108,12 +108,21 @@ the base URL is the Service, e.g.
 `http://stafett-enqueue.stafett:8000`. In the quickstart it is
 `http://localhost:8000`.
 
-There is no authentication. Anyone who can reach the port can enqueue a POST
+FastAPI serves the schema at `/openapi.json` and an explorer at `/docs` on the
+same port.
+
+### Why no auth
+
+Nothing on port 8000 asks who is calling: not `POST /enqueue`, not the
+dashboard, not `/metrics`. Anyone who can reach the port can enqueue a POST
 to any URL, so keep it off the public internet and limit who can reach it
 inside your network.
 
-FastAPI serves the schema at `/openapi.json` and an explorer at `/docs` on the
-same port.
+Authentication is out of scope for Stafett, at least for now. We believe
+existing tools already solve it: a reverse proxy such as
+[Caddy](https://caddyserver.com/) in front of the port, or what Kubernetes
+has built in, such as a [NetworkPolicy](deployment.md#network-policy), an
+ingress controller that authenticates, or a service mesh.
 
 ### Enqueue
 

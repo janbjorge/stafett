@@ -86,6 +86,7 @@ Decided:
 | 2026-12-04 | Launch deferred: T6.5 (and with it T6.4, T6.6, T6.9) and jb's look at the T6.13 charts wait for jb's go. The 0.3.0 image and chart stay private (jb) |
 | 2026-12-04 | D4 amended: Stafett never sets up or tests a Postgres instance for its users; they run their own. The docs ask only for a direct connection. T4.1 dropped (jb) |
 | 2026-12-05 | Helm and Compose must be a dream to work with: phase 8. The chart is renamed `stafett` before launch (jb) |
+| 2026-12-06 | Authentication is out of scope for now. The docs say why in `docs/reference.md`, "Why no auth", and point to a reverse proxy such as Caddy and to Kubernetes-native tools; they give no proxy recipe (jb) |
 
 ## 3. Tasks
 
