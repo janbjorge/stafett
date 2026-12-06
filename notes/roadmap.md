@@ -41,6 +41,16 @@ pre-commit runs it when this file changes.
   `portal/.logfire/logfire_credentials.json` holds a Logfire credential:
   revoke it or keep it, then delete `portal/` (only ignored local files
   are left there).
+- **Review follow-up (2026-12-06):** done and pushed: the default
+  retry budget is 20 attempts (about 58 minutes), docs say forwarded tokens
+  show on the dashboard and payloads are UTF-8 only, release.yml runs CI
+  before it publishes (first exercised on the next tag), and the site
+  self-hosts Inter and has Open Graph tags, robots.txt, sitemap.xml, and
+  `/docs/`. Kept as decided: no auth (reference "Why no auth"), `host` is
+  the caller's (ADR 0005), light theme by default. Not built, no decision
+  yet: a Helm hook Job for `setup` so the runtime role needs no DDL, and a
+  liveness check for `deliver` (it has no HTTP server; it exits when it
+  loses Postgres).
 - **In progress:** none.
 - **Not committed:** none.
 - **Earlier handoff text:** `git show 0df3aad:notes/roadmap.md`. The
