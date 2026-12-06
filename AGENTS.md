@@ -6,7 +6,8 @@ commits the job before answering `202`. A second deployment of the same
 image delivers a signed HTTPS POST with retries, backoff, and a dead-letter
 queue.
 **Status:** pre-alpha. `docs/` describes the self-hosted worker. The portal
-and the stafett.dev site were deleted on 2026-12-03; read them at `0df3aad`.
+was deleted on 2026-12-03; read it at `0df3aad`. stafett.dev is built from
+`site/` by `site/build.py` and deployed by `.github/workflows/pages.yml`.
 
 ## Start here
 
